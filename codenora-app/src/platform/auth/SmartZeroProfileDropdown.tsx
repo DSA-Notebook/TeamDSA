@@ -7,7 +7,8 @@ import React, { useRef, useEffect, useState } from "react";
 import type { AppUserProfile } from "../../shell/types";
 import { resolveDomOwnership } from "../utils/domOwnership";
 import { SZ_LAYERS } from "../constants/layers";
-import { glassSurfaceStyle, SZ_GLASS } from "../constants/liquidGlass";
+import { useLiquidGlass } from "../../dsa-mcp/useLiquidGlass";
+import { useAnimatedPresence } from "../../dsa-mcp/liquid-glass/useAnimatedPresence";
 import {
   SmartZeroPortal,
   computeAnchoredOverlayPosition,
@@ -43,6 +44,20 @@ export const SmartZeroProfileDropdown: React.FC<SmartZeroProfileDropdownProps> =
   ownerWindow,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const { shouldRender, state: presenceState } = useAnimatedPresence(isOpen, 165);
+  const glassRef = useLiquidGlass<HTMLDivElement>(
+    "canvasCard",
+    {
+      radius: 22,
+      refraction: 20,
+      bezel: 0.36,
+      chroma: 0.16,
+      blur: 0.5,
+      specular: 0.84,
+      specularWidth: 2,
+    },
+    shouldRender,
+  );
   const { doc, win } = resolveDomOwnership(
     containerRef.current || anchorEl || null,
     ownerDocument,
@@ -107,7 +122,7 @@ export const SmartZeroProfileDropdown: React.FC<SmartZeroProfileDropdownProps> =
     };
   }, [isOpen, onClose, doc, anchorEl]);
 
-  if (!isOpen) return null;
+  if (!shouldRender) return null;
 
   const isAuthenticated = Boolean(user);
   const displayName = user?.name || "Guest User";
@@ -122,13 +137,16 @@ export const SmartZeroProfileDropdown: React.FC<SmartZeroProfileDropdownProps> =
 
   const dropdownNode = (
     <div
-      ref={containerRef}
+      ref={(node) => {
+        (containerRef as React.MutableRefObject<HTMLDivElement | null>).current = node;
+        (glassRef as React.MutableRefObject<HTMLDivElement | null>).current = node;
+      }}
       role="menu"
       aria-label="Account menu"
       data-testid="app-shell-profile-dropdown"
-      className="sz-glass-overlay sz-glass-scrollbar"
+      data-state={presenceState}
+      className="dsa-lg-dropdown-panel dsa-slim-scroll"
       style={{
-        ...glassSurfaceStyle("overlay"),
         position: "fixed",
         top: coords ? `${coords.top}px` : "70px",
         left: coords ? `${coords.left}px` : undefined,
@@ -136,23 +154,23 @@ export const SmartZeroProfileDropdown: React.FC<SmartZeroProfileDropdownProps> =
         width: "280px",
         maxWidth: "calc(100vw - 20px)",
         maxHeight: coords ? `${coords.maxHeight}px` : "calc(100vh - 90px)",
-        borderRadius: SZ_GLASS.radiusMd,
+        borderRadius: "22px",
+        padding: 0,
         zIndex: SZ_LAYERS.POPOVERS,
         overflowY: "auto",
         overflowX: "hidden",
         pointerEvents: "auto",
-        animation: "szGlassPopIn 160ms var(--sz-ease-liquid)",
       }}
     >
       {/* Header Info */}
       <div
         style={{
           padding: "16px 18px",
-          borderBottom: "1px solid var(--sz-glass-border-ambient)",
+          borderBottom: "1px solid rgba(15, 23, 42, 0.07)",
           display: "flex",
           alignItems: "center",
           gap: "12px",
-          background: "var(--sz-glass-bg-control)",
+          background: "transparent",
         }}
       >
         <div
@@ -203,10 +221,11 @@ export const SmartZeroProfileDropdown: React.FC<SmartZeroProfileDropdownProps> =
                 fontSize: "10px",
                 fontWeight: 700,
                 textTransform: "uppercase",
-                padding: "2px 6px",
-                borderRadius: "4px",
-                backgroundColor: isTeacher ? "#dbeafe" : isAuthenticated ? "#e0e7ff" : "#f1f5f9",
-                color: isTeacher ? "#1d4ed8" : isAuthenticated ? "#4338ca" : "#475569",
+                padding: "2px 8px",
+                borderRadius: "9999px",
+                backgroundColor: isAuthenticated ? "rgba(37, 99, 235, 0.12)" : "rgba(15, 23, 42, 0.06)",
+                color: isAuthenticated ? "#1d4ed8" : "#475569",
+                border: isAuthenticated ? "1px solid rgba(37, 99, 235, 0.22)" : "1px solid transparent",
               }}
             >
               {user?.role || "guest"}
@@ -234,7 +253,7 @@ export const SmartZeroProfileDropdown: React.FC<SmartZeroProfileDropdownProps> =
         <div
           style={{
             padding: "10px 18px",
-            borderBottom: "1px solid rgba(226, 232, 240, 0.7)",
+            borderBottom: "1px solid rgba(15, 23, 42, 0.07)",
             fontSize: "11px",
             color: "#64748b",
             display: "flex",
@@ -267,7 +286,7 @@ export const SmartZeroProfileDropdown: React.FC<SmartZeroProfileDropdownProps> =
               alignItems: "center",
               gap: "10px",
               padding: "8px 12px",
-              borderRadius: "8px",
+              borderRadius: "9999px",
               border: "none",
               backgroundColor: "transparent",
               color: "#2563eb",
@@ -304,7 +323,7 @@ export const SmartZeroProfileDropdown: React.FC<SmartZeroProfileDropdownProps> =
               alignItems: "center",
               gap: "10px",
               padding: "8px 12px",
-              borderRadius: "8px",
+              borderRadius: "9999px",
               border: "none",
               backgroundColor: "transparent",
               color: "#334155",
@@ -343,7 +362,7 @@ export const SmartZeroProfileDropdown: React.FC<SmartZeroProfileDropdownProps> =
               alignItems: "center",
               gap: "10px",
               padding: "8px 12px",
-              borderRadius: "8px",
+              borderRadius: "9999px",
               border: "none",
               backgroundColor: "transparent",
               color: "#334155",
@@ -379,7 +398,7 @@ export const SmartZeroProfileDropdown: React.FC<SmartZeroProfileDropdownProps> =
               alignItems: "center",
               gap: "10px",
               padding: "8px 12px",
-              borderRadius: "8px",
+              borderRadius: "9999px",
               border: "none",
               backgroundColor: "transparent",
               color: "#334155",
@@ -415,7 +434,7 @@ export const SmartZeroProfileDropdown: React.FC<SmartZeroProfileDropdownProps> =
               alignItems: "center",
               gap: "10px",
               padding: "8px 12px",
-              borderRadius: "8px",
+              borderRadius: "9999px",
               border: "none",
               backgroundColor: "transparent",
               color: "#334155",
@@ -442,15 +461,14 @@ export const SmartZeroProfileDropdown: React.FC<SmartZeroProfileDropdownProps> =
         <div
           style={{
             padding: "8px",
-            borderTop: "1px solid var(--sz-glass-border-ambient)",
-            background: "var(--sz-glass-bg-control)",
+            borderTop: "1px solid rgba(15, 23, 42, 0.07)",
+            background: "transparent",
           }}
         >
           <button
             type="button"
             role="menuitem"
             data-testid="profile-logout-btn"
-            className="sz-glass-control"
             onClick={() => {
               onLogout();
               onClose();
@@ -461,14 +479,23 @@ export const SmartZeroProfileDropdown: React.FC<SmartZeroProfileDropdownProps> =
               alignItems: "center",
               gap: "10px",
               padding: "8px 12px",
-              borderRadius: "10px",
-              border: "none",
+              borderRadius: "9999px",
+              border: "1px solid transparent",
               background: "transparent",
               color: "#dc2626",
               fontSize: "12px",
               fontWeight: 600,
               cursor: "pointer",
               textAlign: "left",
+              transition: "background 0.15s ease, border-color 0.15s ease",
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "rgba(220, 38, 38, 0.08)";
+              e.currentTarget.style.borderColor = "rgba(220, 38, 38, 0.18)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+              e.currentTarget.style.borderColor = "transparent";
             }}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

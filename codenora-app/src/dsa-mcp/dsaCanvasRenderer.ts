@@ -39,6 +39,10 @@ import type {
   DsaPointer,
   UserCanvasSyncPayload,
 } from "../../../server/dsa/dsaStateModel";
+import {
+  detectUdveManualEdits,
+  renderUdveStateToElements,
+} from "./udveCanvasRenderer";
 
 export type DsaLayoutOverrides = Record<
   string,
@@ -974,11 +978,14 @@ export function reconcileDsaCanvas(
     }
   }
 
-  const freshDsaElements = renderDsaStateToElements(
-    state,
-    layoutOverrides,
-    preservedUserElements,
-  );
+  const freshDsaElements = [
+    ...renderDsaStateToElements(
+      state,
+      layoutOverrides,
+      preservedUserElements,
+    ),
+    ...renderUdveStateToElements(state.udve),
+  ];
   const reconciledDsa = freshDsaElements.map((fresh) => {
     const key = fresh.customData?.dsaKey as string | undefined;
     const prev = key ? existingDsaByKey.get(key) : undefined;
@@ -1248,6 +1255,20 @@ export function detectManualCanvasEdits(params: {
     hasSemanticUpdates = true;
   }
 
+  // Detect manual drags/edits/deletes on generic UDVE components & relationships
+  const udveDetection = detectUdveManualEdits({
+    prevElements,
+    currentElements,
+    udve: currentState?.udve,
+  });
+  if (udveDetection.hasUpdates) {
+    syncPayload.udve = udveDetection.payload;
+    hasSemanticUpdates = true;
+  }
+  if (udveDetection.needsLocalReconcile) {
+    needsLocalReconcile = true;
+  }
+
   // Extract current selection summary
   const selectedIds = selectedElementIds
     ? Object.entries(selectedElementIds)
@@ -1296,6 +1317,29 @@ export function detectManualCanvasEdits(params: {
           dsaTargets.push({
             kind: "variable",
             variableName: String(el.customData.dsaVariableName),
+          });
+        }
+      } else if (kind === "udve_component" && el.customData.udveId) {
+        const compId = String(el.customData.udveId);
+        const key = `udve_comp:${compId}`;
+        if (!seenTargets.has(key)) {
+          seenTargets.add(key);
+          dsaTargets.push({
+            kind: "udve_component",
+            componentId: compId,
+            componentType: el.customData.udveType
+              ? String(el.customData.udveType)
+              : undefined,
+          });
+        }
+      } else if (kind === "udve_relationship" && el.customData.udveRelationshipId) {
+        const relId = String(el.customData.udveRelationshipId);
+        const key = `udve_rel:${relId}`;
+        if (!seenTargets.has(key)) {
+          seenTargets.add(key);
+          dsaTargets.push({
+            kind: "udve_relationship",
+            relationshipId: relId,
           });
         }
       }

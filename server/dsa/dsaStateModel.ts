@@ -14,6 +14,14 @@ import {
   type Relationship,
   type SemanticState,
 } from "../../codenora-app/ai/semantic-world";
+import {
+  UdveError,
+  createEmptyUdveState,
+  ensureUdveState,
+  type UdveCanvasState,
+  type UdveUserCanvasSyncPayload,
+} from "../udve/types";
+import { defaultVisualOperationService } from "../udve/operations";
 
 // ============================================================================
 // Core Semantic Types
@@ -138,13 +146,16 @@ export interface CanvasUserAnnotation {
 }
 
 export interface CanvasSelectionTarget {
-  kind: "array_element" | "pointer" | "variable" | "annotation";
+  kind: "array_element" | "pointer" | "variable" | "annotation" | "udve_component" | "udve_relationship";
   structureId?: string;
   elementId?: string;
   index?: number;
   pointerId?: string;
   variableName?: string;
   annotationId?: string;
+  componentId?: string;
+  componentType?: string;
+  relationshipId?: string;
 }
 
 export interface CanvasSelectionSummary {
@@ -164,6 +175,7 @@ export interface DsaNotebookState {
   comparisons: DsaComparison[];
   userAnnotations: CanvasUserAnnotation[];
   selection: CanvasSelectionSummary;
+  udve?: UdveCanvasState;
 }
 
 export interface UserCanvasSyncPayload {
@@ -182,6 +194,7 @@ export interface UserCanvasSyncPayload {
   deletedVariableNames?: string[];
   userAnnotations?: CanvasUserAnnotation[];
   selection?: CanvasSelectionSummary;
+  udve?: UdveUserCanvasSyncPayload;
 }
 
 // ============================================================================
@@ -329,12 +342,53 @@ export class DsaStateEngine {
   }
 
   public isEmpty(): boolean {
+    const udve = this.state.udve;
+    const udveHasContent = Boolean(
+      udve &&
+        (Object.keys(udve.instances).length > 0 ||
+          Object.keys(udve.relationships).length > 0 ||
+          Object.keys(udve.groups).length > 0),
+    );
     return (
       Object.keys(this.state.structures).length === 0 &&
       Object.keys(this.state.pointers).length === 0 &&
       Object.keys(this.state.variables).length === 0 &&
-      this.state.userAnnotations.length === 0
+      this.state.userAnnotations.length === 0 &&
+      !udveHasContent
     );
+  }
+
+  public getUdveState(): UdveCanvasState {
+    return ensureUdveState(this.state);
+  }
+
+  public getUdveSnapshot(): UdveCanvasState {
+    return cloneValue(ensureUdveState(this.state));
+  }
+
+  public markUdveMutated(): void {
+    this.bumpVersion();
+  }
+
+  public resetUdveState(): void {
+    this.state.udve = createEmptyUdveState();
+    this.bumpVersion();
+  }
+
+  public runUdveOperation<T>(fn: (udve: UdveCanvasState) => T, bump = true): T {
+    const udve = ensureUdveState(this.state);
+    try {
+      const result = fn(udve);
+      if (bump) {
+        this.bumpVersion();
+      }
+      return result;
+    } catch (err) {
+      if (err instanceof UdveError) {
+        throw new DsaStateError(err.code, err.message, err.details);
+      }
+      throw err;
+    }
   }
 
   public getSnapshot(): DsaNotebookState {
@@ -1375,6 +1429,89 @@ export class DsaStateEngine {
       }
     }
 
+    if (payload.udve) {
+      const udve = ensureUdveState(this.state);
+      const now = Date.now();
+      let udveChanged = false;
+
+      if (payload.udve.deletedInstanceIds) {
+        for (const id of payload.udve.deletedInstanceIds) {
+          if (udve.instances[id]) {
+            defaultVisualOperationService.instances.delete(udve, id);
+            defaultVisualOperationService.relationships.removeDependents(udve, id);
+            udveChanged = true;
+          }
+        }
+      }
+
+      if (payload.udve.deletedRelationshipIds) {
+        for (const relId of payload.udve.deletedRelationshipIds) {
+          if (udve.relationships[relId]) {
+            delete udve.relationships[relId];
+            udveChanged = true;
+          }
+        }
+      }
+
+      if (payload.udve.movedInstances) {
+        for (const move of payload.udve.movedInstances) {
+          const inst = udve.instances[move.id];
+          if (!inst) continue;
+          const nextX = Math.round(move.x);
+          const nextY = Math.round(move.y);
+          const nextW = move.width !== undefined ? Math.max(8, Math.round(move.width)) : inst.dimensions.width;
+          const nextH = move.height !== undefined ? Math.max(8, Math.round(move.height)) : inst.dimensions.height;
+          if (
+            inst.position.x !== nextX ||
+            inst.position.y !== nextY ||
+            inst.dimensions.width !== nextW ||
+            inst.dimensions.height !== nextH
+          ) {
+            inst.position = { x: nextX, y: nextY };
+            inst.dimensions = { width: nextW, height: nextH };
+            inst.version += 1;
+            inst.updatedAt = now;
+            udve.layout.overrides[move.id] = { x: nextX, y: nextY };
+            defaultVisualOperationService.relationships.reanchorForComponent(udve, move.id);
+            udveChanged = true;
+          }
+        }
+      }
+
+      if (payload.udve.editedInstances) {
+        for (const edit of payload.udve.editedInstances) {
+          const inst = udve.instances[edit.id];
+          if (!inst) continue;
+          const raw = edit.text.replace(/\r?\n/g, " ").trim();
+          const key =
+            "value" in inst.properties
+              ? "value"
+              : "text" in inst.properties
+                ? "text"
+                : "char" in inst.properties
+                  ? "char"
+                  : "call" in inst.properties
+                    ? "call"
+                    : "label";
+          const prev = inst.properties[key];
+          const nextVal =
+            key === "value"
+              ? parseEditedPrimitive(raw, (typeof prev === "number" || typeof prev === "string" || typeof prev === "boolean" || prev === null) ? prev : null)
+              : raw;
+          if (prev !== nextVal) {
+            inst.properties[key] = nextVal;
+            inst.version += 1;
+            inst.updatedAt = now;
+            udveChanged = true;
+          }
+        }
+      }
+
+      if (udveChanged) {
+        semanticChanged = true;
+      }
+    }
+
     if (semanticChanged) {
       this.bumpVersion();
     }
@@ -1483,6 +1620,50 @@ export class DsaStateEngine {
           },
         ),
       );
+    }
+
+    if (this.state.udve) {
+      for (const inst of Object.values(this.state.udve.instances)) {
+        const displayLabel = String(
+          inst.properties.label ??
+            inst.properties.value ??
+            inst.properties.text ??
+            inst.properties.call ??
+            inst.properties.name ??
+            inst.properties.char ??
+            inst.id,
+        );
+        entities.set(
+          inst.id,
+          createSemanticEntity(
+            inst.id,
+            inst.type,
+            displayLabel,
+            {
+              category: inst.category,
+              position: inst.position,
+              dimensions: inst.dimensions,
+              ...inst.properties,
+            },
+            {
+              value: inst.properties.value,
+              state: inst.visualState,
+              semanticRole: inst.category.toUpperCase(),
+            },
+          ),
+        );
+      }
+      for (const rel of Object.values(this.state.udve.relationships)) {
+        relationships.set(
+          rel.id,
+          createSemanticRelationship(
+            rel.id,
+            rel.sourceId,
+            rel.targetId,
+            rel.kind,
+          ),
+        );
+      }
     }
 
     return createSemanticState(this.state.version, `dsa-state-${this.state.version}`, {

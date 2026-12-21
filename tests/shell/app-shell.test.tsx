@@ -51,6 +51,9 @@ describe("SMART ZERO AppShell Experience Router", () => {
     expect(screen.getByText("DSA Notebook")).toBeInTheDocument();
     expect(screen.getByTestId("mock-standalone-canvas")).toBeInTheDocument();
     expect(screen.getByTestId("notebook-workspace-bar")).toBeInTheDocument();
+
+    // Open notebook selector menu to access MCP status and Notebooks library (clean Stitch floating navbar)
+    fireEvent.click(screen.getByTestId("active-notebook-title-btn"));
     expect(screen.getByTestId("mcp-status-btn")).toBeInTheDocument();
 
     // Switching to Notebooks opens the legacy library/classroom landing view
@@ -99,7 +102,8 @@ describe("SMART ZERO AppShell Experience Router", () => {
     fireEvent.click(whiteboardBtn);
     expect(screen.getByTestId("mock-standalone-canvas")).toBeInTheDocument();
 
-    // Switch back to Teacher Studio
+    // Switch back to Teacher Studio via notebook selector menu
+    fireEvent.click(screen.getByTestId("active-notebook-title-btn"));
     const teacherBtn = screen.getByTestId("switch-mode-teacher-btn");
     fireEvent.click(teacherBtn);
     expect(screen.getByTestId("mock-teacher-studio")).toBeInTheDocument();

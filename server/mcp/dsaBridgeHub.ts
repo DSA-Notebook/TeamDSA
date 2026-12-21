@@ -30,6 +30,26 @@ import {
   type LearningSessionState,
   type LearningStepOperation,
 } from "../dsa/learningSessionModel";
+import { defaultVisualOperationService } from "../udve/operations";
+import {
+  SlidingWindowRateLimiter,
+  UDVE_SECURITY_LIMITS,
+  isWebSocketOriginAllowed,
+  resolveAllowedCorsOrigin,
+  verifyMcpRequestAuth,
+} from "../udve/security";
+import {
+  type AnimationAction,
+  type CreateInstanceInput,
+  type LayoutStrategy,
+  type Position2D,
+  type RelationshipDirection,
+  type RelationshipKind,
+  type UdveOperation,
+  type VisualComponentCategory,
+  type VisualRelationship,
+  type VisualStateKind,
+} from "../udve/types";
 
 export interface BridgeSessionInfo {
   sessionId: string;
@@ -121,6 +141,34 @@ export type BrowserToServerMessage =
       mode?: InteractionStyle;
     }
   | {
+      type: "udve_action";
+      toolName: string;
+      args: Record<string, unknown>;
+    }
+  | {
+      type: "udve_animation_nav";
+      action:
+        | "play"
+        | "pause"
+        | "resume"
+        | "next"
+        | "previous"
+        | "reset"
+        | "goto"
+        | "set_speed"
+        | "clear";
+      stepIndex?: number;
+      speed?: number;
+    }
+  | {
+      type: "question_submitted";
+      questionId: string;
+      prompt: string;
+      sceneX: number;
+      sceneY: number;
+      timestamp: number;
+    }
+  | {
       type: "ping";
     };
 
@@ -137,11 +185,22 @@ export class DsaBridgeHub {
   private engines = new Map<string, DsaStateEngine>();
   private learningEngines = new Map<string, LearningSessionEngine>();
   private pendingOperations = new Map<string, LearningStepOperation[]>();
+  private pendingQuestions = new Map<
+    string,
+    Array<{
+      questionId: string;
+      prompt: string;
+      sceneX: number;
+      sceneY: number;
+      timestamp: number;
+    }>
+  >();
   private sessions = new Map<string, InternalBridgeSession>();
   private activeSessionId: string | null = null;
   private attachedServers = new WeakSet<object>();
   private activeHttpMcpSessions = 0;
   private lastStdioActivityAt = 0;
+  private bridgeRateLimiter = new SlidingWindowRateLimiter();
 
   constructor() {
     this.wss = new WebSocketServer({ noServer: true });
@@ -250,6 +309,17 @@ export class DsaBridgeHub {
     head: Buffer,
     url: URL,
   ): void {
+    if (!isWebSocketOriginAllowed(req)) {
+      socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    const auth = verifyMcpRequestAuth(req, url.searchParams.get("token"));
+    if (!auth.authorized) {
+      socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+      socket.destroy();
+      return;
+    }
     const sessionId =
       url.searchParams.get("sessionId")?.trim() || `sess_${randomUUID().slice(0, 8)}`;
     const notebookId =
@@ -395,6 +465,20 @@ export class DsaBridgeHub {
       return;
     }
 
+    if (msg.type === "question_submitted") {
+      const key = engineKey(session.notebookId, session.pageId);
+      const list = this.pendingQuestions.get(key) ?? [];
+      list.push({
+        questionId: msg.questionId,
+        prompt: String(msg.prompt || "").slice(0, 4000),
+        sceneX: Number(msg.sceneX) || 0,
+        sceneY: Number(msg.sceneY) || 0,
+        timestamp: Number(msg.timestamp) || Date.now(),
+      });
+      this.pendingQuestions.set(key, list.slice(-50));
+      return;
+    }
+
     if (msg.type === "notebook_switch") {
       session.notebookId = msg.notebookId || DEFAULT_NOTEBOOK_ID;
       session.notebookTitle = msg.notebookTitle || session.notebookTitle;
@@ -537,6 +621,64 @@ export class DsaBridgeHub {
         );
       } catch {
         // Ignore out-of-bounds navigation requests cleanly
+      }
+      return;
+    }
+
+    if (msg.type === "udve_action") {
+      const engine = this.getOrCreateEngine(session.notebookId, session.pageId);
+      const learning = this.getOrCreateLearningEngine(
+        session.notebookId,
+        session.pageId,
+      );
+      try {
+        const res = this.applyUdveTool(
+          engine,
+          session.notebookId,
+          session.pageId,
+          msg.toolName,
+          msg.args ?? {},
+        );
+        if (res && res.mutating) {
+          const latest = engine.getSnapshot();
+          learning.syncUserModification(latest);
+          this.broadcastStateToNotebook(
+            session.notebookId,
+            session.pageId,
+            msg.toolName,
+            latest,
+            learning.getState(),
+          );
+        }
+      } catch {
+        // Ignore invalid UI-triggered UDVE mutations cleanly
+      }
+      return;
+    }
+
+    if (msg.type === "udve_animation_nav") {
+      const engine = this.getOrCreateEngine(session.notebookId, session.pageId);
+      const learning = this.getOrCreateLearningEngine(
+        session.notebookId,
+        session.pageId,
+      );
+      try {
+        engine.runUdveOperation((udve) =>
+          defaultVisualOperationService.animation.control(udve, msg.action, {
+            stepIndex: msg.stepIndex,
+            speed: msg.speed,
+          }),
+        );
+        const latest = engine.getSnapshot();
+        this.broadcastStateToNotebook(
+          session.notebookId,
+          session.pageId,
+          `udve_animation_${msg.action}`,
+          latest,
+          learning.getState(),
+        );
+      } catch {
+        // Ignore out-of-bounds animation navigation cleanly
       }
     }
   }
@@ -829,6 +971,466 @@ export class DsaBridgeHub {
     }
   }
 
+  private applyUdveTool(
+    engine: DsaStateEngine,
+    notebookId: string,
+    pageId: string,
+    toolName: string,
+    args: Record<string, unknown>,
+  ): { mutating: boolean; payload: Record<string, unknown> } | null {
+    const ops = defaultVisualOperationService;
+
+    switch (toolName) {
+      case "discover_components": {
+        const catalog = ops.registry.getCatalogSummary({
+          category: args.category as VisualComponentCategory | undefined,
+          type: args.type as string | undefined,
+          includeSchemas: args.includeSchemas as boolean | undefined,
+        });
+        return { mutating: false, payload: catalog };
+      }
+
+      case "create_components": {
+        const result = engine.runUdveOperation((udve) => {
+          const items = Array.isArray(args.components)
+            ? (args.components as CreateInstanceInput[])
+            : args.type
+              ? [args as unknown as CreateInstanceInput]
+              : [];
+          if (items.length === 0) {
+            throw new DsaStateError(
+              "INVALID_INPUT",
+              "create_components requires a non-empty 'components' array.",
+            );
+          }
+          const created = items.map((item) =>
+            ops.instances.create(udve, item, { overwrite: Boolean(args.overwrite) }),
+          );
+          const inlineRels = Array.isArray(args.relationships)
+            ? (args.relationships as Array<{
+                id?: string;
+                kind?: RelationshipKind;
+                sourceId: string;
+                targetId: string;
+                label?: string;
+                weight?: number | string;
+                direction?: RelationshipDirection;
+                curved?: boolean;
+                visualState?: VisualStateKind;
+              }>)
+            : [];
+          const createdRels = inlineRels.map((rel) =>
+            ops.relationships.create(udve, {
+              ...rel,
+              overwrite: Boolean(args.overwrite),
+            }),
+          );
+          let layoutResult: Record<string, unknown> | undefined;
+          if (typeof args.layout === "string" && args.layout.trim()) {
+            layoutResult = ops.layout.arrange(udve, {
+              strategy: args.layout as LayoutStrategy,
+              componentIds: created.map((c) => c.id),
+              origin: args.origin as Position2D | undefined,
+              rootId: args.rootId as string | undefined,
+              columns: args.columns as number | undefined,
+            });
+          }
+          return {
+            components: created,
+            relationships: createdRels,
+            ...(layoutResult ? { layout: layoutResult } : {}),
+          };
+        });
+        return { mutating: true, payload: result };
+      }
+
+      case "update_components": {
+        const result = engine.runUdveOperation((udve) => {
+          const updates = Array.isArray(args.updates)
+            ? (args.updates as Array<Record<string, unknown>>)
+            : args.id
+              ? [args]
+              : [];
+          if (updates.length === 0) {
+            throw new DsaStateError(
+              "INVALID_INPUT",
+              "update_components requires 'updates' array or component 'id'.",
+            );
+          }
+          const updated = updates.map((u) => {
+            const id = String(u.id ?? "");
+            const inst = ops.instances.update(udve, id, {
+              position: u.position as Partial<Position2D> | undefined,
+              dimensions: u.dimensions as Partial<{ width: number; height: number }> | undefined,
+              properties: u.properties as Record<string, unknown> | undefined,
+              replaceProperties: Boolean(u.replaceProperties),
+              visualState: u.visualState as VisualStateKind | undefined,
+              zOrder: u.zOrder as number | undefined,
+              groupId: u.groupId as string | null | undefined,
+              metadata: u.metadata as Record<string, unknown> | undefined,
+              expectedVersion: u.expectedVersion as number | undefined,
+            });
+            ops.relationships.reanchorForComponent(udve, id);
+            return inst;
+          });
+          return { components: updated };
+        });
+        return { mutating: true, payload: result };
+      }
+
+      case "delete_components": {
+        const result = engine.runUdveOperation((udve) => {
+          const ids = Array.isArray(args.ids)
+            ? (args.ids as string[])
+            : args.id
+              ? [String(args.id)]
+              : [];
+          const removedComponents = [];
+          const removedRelationships = [];
+          for (const id of ids) {
+            removedComponents.push(ops.instances.delete(udve, id));
+            removedRelationships.push(...ops.relationships.removeDependents(udve, id));
+          }
+          return { removedComponents, removedRelationships };
+        });
+        return { mutating: true, payload: result };
+      }
+
+      case "manage_relationships": {
+        const action = String(args.action ?? "list");
+        if (action === "list") {
+          const list = ops.relationships.list(engine.getUdveState(), {
+            sourceId: args.sourceId as string | undefined,
+            targetId: args.targetId as string | undefined,
+            componentId: args.componentId as string | undefined,
+            kind: args.kind as RelationshipKind | undefined,
+            visualState: args.visualState as VisualStateKind | undefined,
+          });
+          return { mutating: false, payload: { relationships: list } };
+        }
+        const result = engine.runUdveOperation((udve) => {
+          if (action === "create") {
+            const rels = Array.isArray(args.relationships)
+              ? (args.relationships as Array<Record<string, unknown>>)
+              : [args];
+            const created = rels.map((r) =>
+              ops.relationships.create(udve, {
+                id: r.id as string | undefined,
+                kind: r.kind as RelationshipKind | undefined,
+                sourceId: String(r.sourceId ?? ""),
+                targetId: String(r.targetId ?? ""),
+                label: r.label as string | undefined,
+                weight: r.weight as number | string | undefined,
+                direction: r.direction as RelationshipDirection | undefined,
+                curved: r.curved as boolean | undefined,
+                visualState: r.visualState as VisualStateKind | undefined,
+                style: r.style as VisualRelationship["style"] | undefined,
+                metadata: r.metadata as Record<string, unknown> | undefined,
+                overwrite: Boolean(r.overwrite ?? args.overwrite),
+              }),
+            );
+            return { relationships: created };
+          }
+          if (action === "update") {
+            const rel = ops.relationships.update(udve, String(args.id ?? ""), {
+              kind: args.kind as RelationshipKind | undefined,
+              sourceId: args.sourceId as string | undefined,
+              targetId: args.targetId as string | undefined,
+              label: args.label as string | undefined,
+              weight: args.weight as number | string | null | undefined,
+              direction: args.direction as RelationshipDirection | undefined,
+              curved: args.curved as boolean | undefined,
+              visualState: args.visualState as VisualStateKind | undefined,
+              style: args.style as VisualRelationship["style"] | undefined,
+              metadata: args.metadata as Record<string, unknown> | undefined,
+            });
+            return { relationship: rel };
+          }
+          if (action === "delete" || action === "disconnect") {
+            if (typeof args.id === "string" && args.id.trim()) {
+              return { removed: [ops.relationships.delete(udve, args.id.trim())] };
+            }
+            return {
+              removed: ops.relationships.disconnectBetween(
+                udve,
+                String(args.sourceId ?? ""),
+                String(args.targetId ?? ""),
+                args.kind as RelationshipKind | undefined,
+              ),
+            };
+          }
+          throw new DsaStateError("INVALID_ACTION", `Unsupported relationship action '${action}'.`);
+        });
+        return { mutating: true, payload: result };
+      }
+
+      case "apply_visual_state": {
+        const result = engine.runUdveOperation((udve) => {
+          if (args.clear) {
+            return ops.executeOperation(udve, {
+              op: "clear_highlights",
+              args: {
+                componentIds: args.componentIds,
+                includeRelationships: args.includeRelationships,
+              },
+            });
+          }
+          const visualState = (args.visualState ?? "current") as VisualStateKind;
+          const compIds = Array.isArray(args.componentIds) ? (args.componentIds as string[]) : [];
+          const relIds = Array.isArray(args.relationshipIds) ? (args.relationshipIds as string[]) : [];
+          const updatedComponents = compIds.map((id) =>
+            ops.instances.update(udve, id, { visualState }),
+          );
+          const updatedRelationships = relIds.map((id) =>
+            ops.relationships.update(udve, id, { visualState }),
+          );
+          if (typeof args.groupId === "string" && args.groupId.trim()) {
+            const groupRes = ops.executeOperation(udve, {
+              op: "highlight_group",
+              args: { groupId: args.groupId.trim(), visualState },
+            });
+            return {
+              components: updatedComponents,
+              relationships: updatedRelationships,
+              group: groupRes.group,
+            };
+          }
+          return {
+            components: updatedComponents,
+            relationships: updatedRelationships,
+          };
+        });
+        return { mutating: true, payload: result };
+      }
+
+      case "arrange_layout": {
+        const result = engine.runUdveOperation((udve) => {
+          if (args.fitToViewOnly) {
+            return {
+              fitToView: ops.layout.fitToView(
+                udve,
+                args.viewport as { width: number; height: number; padding: number } | undefined,
+              ),
+            };
+          }
+          if (args.align) {
+            return {
+              alignedIds: ops.layout.align(
+                udve,
+                Array.isArray(args.componentIds) ? (args.componentIds as string[]) : [],
+                args.align as "left" | "center" | "right" | "top" | "middle" | "bottom",
+              ),
+            };
+          }
+          if (args.distribute) {
+            return {
+              distributedIds: ops.layout.distribute(
+                udve,
+                Array.isArray(args.componentIds) ? (args.componentIds as string[]) : [],
+                args.distribute as "horizontal" | "vertical",
+              ),
+            };
+          }
+          const layout = ops.layout.arrange(udve, {
+            strategy: (args.strategy as LayoutStrategy) ?? "horizontal",
+            componentIds: args.componentIds as string[] | undefined,
+            origin: args.origin as Position2D | undefined,
+            spacingX: args.spacingX as number | undefined,
+            spacingY: args.spacingY as number | undefined,
+            columns: args.columns as number | undefined,
+            rootId: args.rootId as string | undefined,
+            radius: args.radius as number | undefined,
+            iterations: args.iterations as number | undefined,
+            respectOverrides: args.respectOverrides as boolean | undefined,
+            overrides: args.overrides as Record<string, Position2D> | undefined,
+          });
+          return {
+            ...layout,
+            fitToView: ops.layout.fitToView(udve),
+          };
+        });
+        return { mutating: true, payload: result };
+      }
+
+      case "execute_visual_batch": {
+        const operations = Array.isArray(args.operations)
+          ? (args.operations as UdveOperation[])
+          : [];
+        const result = engine.runUdveOperation((udve) =>
+          ops.executeBatch(udve, operations, {
+            atomic: args.atomic !== false,
+            recordAnimationStep: args.recordAnimationStep as
+              | {
+                  title?: string;
+                  explanation: string;
+                  durationMs?: number;
+                  actions?: AnimationAction[];
+                }
+              | undefined,
+          }),
+        );
+        return { mutating: true, payload: result };
+      }
+
+      case "animate_step": {
+        const result = engine.runUdveOperation((udve) => {
+          const operations = Array.isArray(args.operations)
+            ? (args.operations as UdveOperation[])
+            : [];
+          if (operations.length > 0) {
+            ops.executeBatch(udve, operations, { atomic: true });
+          }
+          const step = ops.animation.recordStep(udve, {
+            title: args.title as string | undefined,
+            explanation: String(args.explanation ?? "Step"),
+            durationMs: args.durationMs as number | undefined,
+            operations,
+            actions: Array.isArray(args.actions) ? (args.actions as AnimationAction[]) : undefined,
+            highlightedIds: Array.isArray(args.highlightedIds)
+              ? (args.highlightedIds as string[])
+              : undefined,
+          });
+          return {
+            step,
+            totalSteps: udve.animation.steps.length,
+            currentStepIndex: udve.animation.currentStepIndex,
+          };
+        });
+        return { mutating: true, payload: result };
+      }
+
+      case "control_animation": {
+        const result = engine.runUdveOperation((udve) =>
+          ops.animation.control(
+            udve,
+            args.action as
+              | "play"
+              | "pause"
+              | "resume"
+              | "next"
+              | "previous"
+              | "reset"
+              | "goto"
+              | "set_speed"
+              | "clear",
+            {
+              stepIndex: args.stepIndex as number | undefined,
+              speed: args.speed as number | undefined,
+            },
+          ),
+        );
+        return { mutating: true, payload: result };
+      }
+
+      case "manage_groups": {
+        const action = String(args.action ?? "list");
+        if (action === "list") {
+          return {
+            mutating: false,
+            payload: { groups: Object.values(engine.getUdveState().groups) },
+          };
+        }
+        const result = engine.runUdveOperation((udve) => {
+          if (action === "create") {
+            return {
+              group: ops.instances.createGroup(udve, {
+                id: args.id as string | undefined,
+                label: String(args.label ?? "Group"),
+                memberIds: Array.isArray(args.memberIds) ? (args.memberIds as string[]) : [],
+                color: args.color as string | undefined,
+                backgroundColor: args.backgroundColor as string | undefined,
+                padding: args.padding as number | undefined,
+              }),
+            };
+          }
+          if (action === "update") {
+            return {
+              group: ops.instances.updateGroup(udve, String(args.id ?? ""), {
+                label: args.label as string | undefined,
+                addMemberIds: args.addMemberIds as string[] | undefined,
+                removeMemberIds: args.removeMemberIds as string[] | undefined,
+                color: args.color as string | undefined,
+                backgroundColor: args.backgroundColor as string | undefined,
+                padding: args.padding as number | undefined,
+              }),
+            };
+          }
+          if (action === "delete") {
+            return { removedGroup: ops.instances.deleteGroup(udve, String(args.id ?? "")) };
+          }
+          throw new DsaStateError("INVALID_ACTION", `Unsupported group action '${action}'.`);
+        });
+        return { mutating: true, payload: result };
+      }
+
+      case "get_visualization_state": {
+        const summary = ops.getVisualizationSummary(engine.getUdveState(), {
+          category: args.category as VisualComponentCategory | undefined,
+          type: args.type as string | undefined,
+          groupId: args.groupId as string | undefined,
+          visualState: args.visualState as VisualStateKind | undefined,
+        });
+        const fullState = engine.getCanvasState();
+        return {
+          mutating: false,
+          payload: {
+            ...summary,
+            userAnnotations: fullState.userAnnotations,
+            selection: fullState.selection,
+          },
+        };
+      }
+
+      case "inspect_component": {
+        const udve = engine.getUdveState();
+        if (typeof args.id === "string" && args.id.trim()) {
+          const component = ops.instances.get(udve, args.id.trim());
+          const relationships = ops.relationships.list(udve, { componentId: component.id });
+          const metadata = ops.registry.get(component.type).getMetadata();
+          return {
+            mutating: false,
+            payload: { component, relationships, metadata },
+          };
+        }
+        const components = ops.instances.list(udve, {
+          category: args.category as VisualComponentCategory | undefined,
+          type: args.type as string | undefined,
+          groupId: args.groupId as string | undefined,
+          visualState: args.visualState as VisualStateKind | undefined,
+        });
+        return { mutating: false, payload: { count: components.length, components } };
+      }
+
+      case "manage_visualization_session": {
+        const action = String(args.action ?? "list") as
+          | "create"
+          | "init"
+          | "save"
+          | "restore"
+          | "reset"
+          | "list"
+          | "close";
+        const mutating = action !== "list";
+        const result = engine.runUdveOperation(
+          (udve) =>
+            ops.manageSession(udve, action, {
+              id: args.id as string | undefined,
+              name: args.name as string | undefined,
+              domain: args.domain as string | undefined,
+              notebookId,
+              pageId,
+              metadata: args.metadata as Record<string, unknown> | undefined,
+            }),
+          mutating,
+        );
+        return { mutating, payload: result };
+      }
+
+      default:
+        return null;
+    }
+  }
+
   public async executeTool(
     toolName: string,
     args: Record<string, unknown> = {},
@@ -842,6 +1444,15 @@ export class DsaBridgeHub {
       };
     }
 
+    if (toolName === "discover_components") {
+      const catalog = defaultVisualOperationService.registry.getCatalogSummary({
+        category: args.category as VisualComponentCategory | undefined,
+        type: args.type as string | undefined,
+        includeSchemas: args.includeSchemas as boolean | undefined,
+      });
+      return { ...catalog };
+    }
+
     const target = this.resolveTarget(args);
     const { engine, notebookId, pageId, sessionId, session } = target;
     const learningEngine = this.getOrCreateLearningEngine(notebookId, pageId);
@@ -850,8 +1461,17 @@ export class DsaBridgeHub {
     let isReplay = false;
     let payload: Record<string, unknown>;
 
-    const dsaMutationPayload = this.applyDsaMutationTool(engine, toolName, args);
-    if (dsaMutationPayload !== null) {
+    const udveResult = this.applyUdveTool(engine, notebookId, pageId, toolName, args);
+    const dsaMutationPayload = udveResult
+      ? null
+      : this.applyDsaMutationTool(engine, toolName, args);
+    if (udveResult) {
+      mutating = udveResult.mutating;
+      payload = udveResult.payload;
+      if (mutating) {
+        this.recordPendingOperation(notebookId, pageId, toolName, args);
+      }
+    } else if (dsaMutationPayload !== null) {
       mutating = true;
       payload = dsaMutationPayload;
       this.recordPendingOperation(notebookId, pageId, toolName, args);
@@ -980,6 +1600,13 @@ export class DsaBridgeHub {
           };
           break;
         }
+        case "get_pending_questions": {
+          const key = engineKey(notebookId, pageId);
+          payload = {
+            questions: this.pendingQuestions.get(key) ?? [],
+          };
+          break;
+        }
         default: {
           throw new DsaStateError(
             "UNKNOWN_TOOL",
@@ -1028,6 +1655,19 @@ export class DsaBridgeHub {
       return false;
     }
 
+    const corsOrigin = resolveAllowedCorsOrigin(req);
+    res.setHeader("Access-Control-Allow-Origin", corsOrigin);
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Authorization, X-MCP-Token, X-UDVE-Token",
+    );
+    if (req.method === "OPTIONS") {
+      res.statusCode = 204;
+      res.end();
+      return true;
+    }
+
     if (req.method === "GET" && pathPart === "/api/mcp-bridge/health") {
       res.statusCode = 200;
       res.setHeader("Content-Type", "application/json");
@@ -1037,6 +1677,19 @@ export class DsaBridgeHub {
           activeSessionId: this.activeSessionId,
           sessions: this.listSessions(),
           activeMcpClients: this.getActiveMcpClientCount(),
+        }),
+      );
+      return true;
+    }
+
+    const auth = verifyMcpRequestAuth(req);
+    if (!auth.authorized) {
+      res.statusCode = 401;
+      res.setHeader("Content-Type", "application/json");
+      res.end(
+        JSON.stringify({
+          ok: false,
+          error: { code: "UNAUTHORIZED", message: auth.reason ?? "Unauthorized" },
         }),
       );
       return true;
@@ -1056,6 +1709,23 @@ export class DsaBridgeHub {
     }
 
     if (req.method === "POST" && pathPart === "/api/mcp-bridge/execute") {
+      const rate = this.bridgeRateLimiter.check(this.bridgeRateLimiter.getClientKey(req));
+      if (!rate.allowed) {
+        res.statusCode = 429;
+        res.setHeader("Content-Type", "application/json");
+        res.end(
+          JSON.stringify({
+            ok: false,
+            error: {
+              code: "RATE_LIMITED",
+              message: "Too many MCP bridge requests.",
+              details: { retryAfterMs: rate.retryAfterMs },
+            },
+          }),
+        );
+        return true;
+      }
+
       let rawBody = "";
       let totalBytes = 0;
 
@@ -1063,8 +1733,8 @@ export class DsaBridgeHub {
         await new Promise<void>((resolve, reject) => {
           req.on("data", (chunk: Buffer) => {
             totalBytes += chunk.length;
-            if (totalBytes > MAX_BRIDGE_BODY_BYTES) {
-              reject(new DsaStateError("BODY_TOO_LARGE", "Request body exceeds 2 MB."));
+            if (totalBytes > Math.max(MAX_BRIDGE_BODY_BYTES, UDVE_SECURITY_LIMITS.MAX_HTTP_BODY_BYTES)) {
+              reject(new DsaStateError("BODY_TOO_LARGE", "Request body exceeds limit."));
               return;
             }
             rawBody += chunk.toString("utf-8");

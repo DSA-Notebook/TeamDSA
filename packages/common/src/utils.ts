@@ -125,6 +125,13 @@ export const getFontFamilyString = ({
 }: {
   fontFamily: FontFamilyValues;
 }) => {
+  if (fontFamily === FONT_FAMILY.Helvetica) {
+    return `"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto${getFontFamilyFallbacks(
+      fontFamily,
+    )
+      .map((x) => `, ${x}`)
+      .join("")}`;
+  }
   for (const [fontFamilyString, id] of Object.entries(FONT_FAMILY)) {
     if (id === fontFamily) {
       return `${fontFamilyString}${getFontFamilyFallbacks(id)

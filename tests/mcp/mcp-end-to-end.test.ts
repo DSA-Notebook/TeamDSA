@@ -1,3 +1,4 @@
+// @vitest-environment node
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";

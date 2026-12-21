@@ -1,0 +1,909 @@
+/**
+ * DSA Notebook — Minimal White Liquid Canvas Design System
+ *
+ * Canonical tokens derived from Google Stitch project:
+ *   "DSA Notebook Canvas Redesign" (projects/7616102056068858066)
+ *   Design System: "DSA Notebook - Minimal White Liquid Canvas"
+ */
+
+:root {
+  /* Palette (strictly light mode) */
+  --dsa-surface: #ffffff;
+  --dsa-on-surface: #17171c;
+  --dsa-surface-secondary: #fafafc;
+  --dsa-on-surface-secondary: #73737c;
+  --dsa-outline: #e8e8ee;
+  --dsa-outline-strong: #d4d4de;
+
+  --dsa-primary: var(--sz-accent, #2563eb);
+  --dsa-on-primary: #ffffff;
+  --dsa-primary-soft: var(--sz-home-electric, #3b82f6);
+  --dsa-primary-container: #eff6ff;
+  --dsa-on-primary-container: #1e3a8a;
+
+  --dsa-success: #16a34a;
+  --dsa-success-container: #f0fdf4;
+  --dsa-on-success-container: #14532d;
+
+  --dsa-error: #dc2626;
+  --dsa-error-container: #fef2f2;
+  --dsa-on-error-container: #7f1d1d;
+
+  --dsa-info: #2563eb;
+  --dsa-info-container: #eff6ff;
+  --dsa-on-info-container: #1e3a8a;
+
+  /* Typography */
+  --dsa-font-display: "Inter", "Instrument Sans", -apple-system,
+    BlinkMacSystemFont, sans-serif;
+  --dsa-font-sans: "Inter", "Instrument Sans", -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --dsa-font-mono: "JetBrains Mono", "Red Hat Mono", "Fira Code", Menlo,
+    monospace;
+
+  /* Spacing (4px / 8px grid) */
+  --dsa-gutter-xs: 4px;
+  --dsa-gutter-sm: 8px;
+  --dsa-gutter-md: 12px;
+  --dsa-gutter-lg: 16px;
+  --dsa-gutter-xl: 24px;
+
+  /* Elevation */
+  --dsa-shadow-canvas-object: 0 8px 28px -6px rgba(23, 23, 28, 0.08),
+    0 2px 6px -1px rgba(23, 23, 28, 0.04);
+  --dsa-shadow-primary-glow: 0 12px 36px -8px rgba(37, 99, 235, 0.14),
+    0 2px 8px -1px rgba(23, 23, 28, 0.05);
+  --dsa-shadow-drawer: 0 12px 36px -8px rgba(23, 23, 28, 0.1);
+
+  /* Motion */
+  --dsa-ease-liquid: cubic-bezier(0.22, 1, 0.36, 1);
+  --dsa-dur-state: 120ms;
+  --dsa-dur-slide: 220ms;
+  --dsa-dur-morph: 260ms;
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   GENUINE TRANSPARENT LIQUID GLASS MATERIAL (Sharp 0px geometry)
+   - Transparent optical surface (NOT frosted opaque glass)
+   - Real SVG refraction & edge magnification via backdrop-filter hook
+   - Specular top-left bevel catch & internal reflection sheen
+   - Subtle chromatic dispersion prism rim
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+.dsa-liquid-glass {
+  position: relative;
+  border-radius: 9999px;
+  background: linear-gradient(
+    140deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.08) 48%,
+    rgba(235, 245, 255, 0.15) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  border-top-color: #ffffff;
+  border-left-color: #ffffff;
+  border-right-color: rgba(147, 197, 253, 0.82);
+  border-bottom-color: rgba(96, 165, 250, 0.68);
+  box-shadow:
+    /* Luminous directional specular rim highlights */
+    inset 2px 2px 0 0 #ffffff,
+    inset -1.5px -1.5px 0 0 rgba(255, 255, 255, 0.82),
+    /* Vivid chromatic dispersion along inner opposite edges */
+    inset 3px 0 0 -1.5px rgba(56, 189, 248, 0.36),
+    inset -3px 0 0 -1.5px rgba(37, 99, 235, 0.3),
+    /* +50% luminous internal backlight bounce */
+    inset 0 0 28px 0 rgba(255, 255, 255, 0.42),
+    /* +50% brand-blue ambient halo + grounded elevation shadow */
+    0 0 0 1px rgba(37, 99, 235, 0.13),
+    0 0 20px -2px rgba(59, 130, 246, 0.14),
+    0 14px 38px -10px rgba(37, 99, 235, 0.22),
+    0 4px 14px -4px rgba(15, 23, 42, 0.1);
+  font-family: var(--dsa-font-sans);
+  color: var(--dsa-on-surface);
+  box-sizing: border-box;
+}
+
+/* Specular diagonal reflection plane + luminous lens rim sheen */
+.dsa-liquid-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.68) 0%,
+      rgba(255, 255, 255, 0.18) 24%,
+      transparent 48%,
+      rgba(219, 234, 254, 0.16) 76%,
+      rgba(255, 255, 255, 0.44) 100%
+    ),
+    /* Brand-blue luminous rim sheen */
+    linear-gradient(
+      90deg,
+      rgba(56, 189, 248, 0.095) 0%,
+      transparent 14%,
+      transparent 86%,
+      rgba(37, 99, 235, 0.11) 100%
+    );
+}
+
+/* Optical edge magnification band inside border */
+.dsa-liquid-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 0 rgba(23, 23, 28, 0.05);
+}
+
+/* Fully rounded capsule modifier for the floating navbar */
+.dsa-liquid-glass--capsule {
+  border-radius: 9999px;
+}
+
+.dsa-liquid-glass > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Optical refraction is driven at runtime by `liquid-glass-web`
+   (`useLiquidGlass` -> `createGlass` in ./lib/liquid-glass.js).
+   Do NOT hardcode `backdrop-filter: url(#...)` here — the engine handles
+   per-engine displacement maps, WebKit caching, and frosted fallbacks. */
+
+/* Graceful fallback if backdrop-filter is unavailable */
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  .dsa-liquid-glass {
+    background: rgba(255, 255, 255, 0.94);
+  }
+}
+
+/* Accessibility: honor reduced transparency and high-contrast preferences */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .dsa-liquid-glass,
+  .dsa-component-drawer,
+  .dsa-question-card,
+  .dsa-explanation-card {
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-color: var(--dsa-outline-strong) !important;
+  }
+}
+
+/* Sharp glass icon buttons used inside navbar, toolbar, execution & zoom bars */
+.dsa-glass-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--dsa-on-surface-secondary);
+  cursor: pointer;
+  padding: 0;
+  font-family: var(--dsa-font-sans);
+  transition: background var(--dsa-dur-state) ease-out,
+    color var(--dsa-dur-state) ease-out,
+    border-color var(--dsa-dur-state) ease-out;
+}
+
+.dsa-glass-btn:hover:not(:disabled) {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(37, 99, 235, 0.05) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 2px 8px -3px rgba(15, 23, 42, 0.12);
+  color: var(--dsa-on-surface);
+}
+
+.dsa-glass-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--dsa-primary);
+}
+
+.dsa-glass-btn.is-active {
+  background: linear-gradient(
+    180deg,
+    rgba(239, 246, 255, 0.36) 0%,
+    rgba(37, 99, 235, 0.1) 100%
+  );
+  border-color: rgba(37, 99, 235, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.86);
+  color: var(--dsa-primary);
+}
+
+.dsa-glass-btn.is-playing {
+  background: var(--dsa-primary-container);
+  color: var(--dsa-primary);
+  border-color: rgba(37, 99, 235, 0.28);
+}
+
+.dsa-glass-btn.is-playing:hover:not(:disabled) {
+  background: rgba(37, 99, 235, 0.16);
+  color: var(--dsa-primary);
+}
+
+.dsa-glass-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+/* Text-bearing buttons inside rounded Liquid Glass capsules use smooth pill geometry */
+.dsa-glass-btn--label {
+  border-radius: 9999px;
+}
+
+/* Standalone circular icon buttons (sidebar, canvas cards, modals) */
+.dsa-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--dsa-on-surface-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--dsa-dur-state) ease-out,
+    color var(--dsa-dur-state) ease-out,
+    border-color var(--dsa-dur-state) ease-out;
+}
+
+.dsa-icon-btn:hover:not(:disabled) {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.32) 0%,
+    rgba(37, 99, 235, 0.06) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 2px 6px -2px rgba(15, 23, 42, 0.1);
+  color: var(--dsa-primary);
+}
+
+.dsa-icon-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.28);
+}
+
+.dsa-icon-btn.is-active {
+  background: rgba(37, 99, 235, 0.1);
+  border-color: rgba(37, 99, 235, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  color: var(--dsa-primary);
+}
+
+.dsa-icon-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+/* Circular icon badge inside Universal Component Library tool rows */
+.dsa-tool-icon-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dsa-on-surface-secondary);
+  flex-shrink: 0;
+  transition: background var(--dsa-dur-state) ease-out,
+    color var(--dsa-dur-state) ease-out;
+}
+
+.dsa-tool-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--dsa-on-surface);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--dsa-font-sans);
+  transition:
+    background var(--dsa-dur-state) ease-out,
+    border-color var(--dsa-dur-state) ease-out,
+    box-shadow var(--dsa-dur-state) ease-out,
+    color var(--dsa-dur-state) ease-out;
+}
+
+.dsa-tool-row:hover {
+  /* Translucent optical hover layer — dotted canvas stays visible right through it */
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(37, 99, 235, 0.04) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 0 rgba(15, 23, 42, 0.04),
+    0 3px 10px -4px rgba(15, 23, 42, 0.12);
+}
+
+.dsa-tool-row:hover .dsa-tool-icon-circle {
+  background: rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  color: var(--dsa-primary);
+}
+
+.dsa-tool-row.is-active {
+  background: linear-gradient(
+    135deg,
+    rgba(239, 246, 255, 0.34) 0%,
+    rgba(37, 99, 235, 0.09) 100%
+  );
+  border-color: rgba(37, 99, 235, 0.26);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.88),
+    0 2px 8px -3px rgba(37, 99, 235, 0.18);
+  color: var(--dsa-on-primary-container);
+}
+
+.dsa-tool-row.is-active .dsa-tool-icon-circle {
+  background: rgba(37, 99, 235, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82);
+  color: var(--dsa-primary);
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   WORKSPACE SHELL & SCOPED EXCALIDRAW CHROME HIDING
+   Only active inside the redesigned DSA Notebook whiteboard mode.
+   Teacher Studio, Student Space, and Homepage remain completely untouched.
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+.dsa-redesign-workspace {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background-color: var(--dsa-surface);
+  overflow: hidden;
+  font-family: var(--dsa-font-sans);
+  color: var(--dsa-on-surface);
+}
+
+/* Override Excalidraw's default purple selection/primary tokens to brand blue */
+.dsa-redesign-workspace .excalidraw {
+  --color-selection: #2563eb !important;
+  --color-primary: #2563eb !important;
+  --color-primary-darker: #1d4ed8 !important;
+  --color-primary-darkest: #1e40af !important;
+  --color-primary-light: #eff6ff !important;
+  --color-primary-light-darker: #dbeafe !important;
+  --color-primary-hover: #1d4ed8 !important;
+  --focus-highlight-color: #2563eb !important;
+}
+
+/* Make Excalidraw's outer container AND canvases completely transparent
+   and disable the legacy static CSS dot-grid so ONLY the single uniform
+   CursorReactiveDotGrid renders across the entire canvas. */
+.dsa-redesign-workspace .excalidraw,
+.dsa-redesign-workspace .excalidraw .excalidraw-canvas-container,
+.dsa-redesign-workspace .excalidraw-container,
+.dsa-redesign-workspace .excalidraw .canvas-bg,
+.dsa-redesign-workspace .excalidraw canvas.interactive,
+.dsa-redesign-workspace .excalidraw canvas.static {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Keep Excalidraw's canvas interactive above the dot background layer */
+.dsa-redesign-workspace .shared-whiteboard-canvas-root {
+  background: transparent !important;
+  z-index: 2;
+}
+
+/* Hide default Excalidraw chrome that is replaced by our Liquid Glass UI */
+.dsa-redesign-workspace .App-toolbar-container,
+.dsa-redesign-workspace .App-toolbar,
+.dsa-redesign-workspace .App-toolbar-content,
+.dsa-redesign-workspace .App-menu_top__left,
+.dsa-redesign-workspace .App-menu_top .layer-ui__wrapper__top-right,
+.dsa-redesign-workspace .layer-ui__wrapper__footer,
+.dsa-redesign-workspace .layer-ui__wrapper__footer-left,
+.dsa-redesign-workspace .layer-ui__wrapper__footer-center,
+.dsa-redesign-workspace .layer-ui__wrapper__footer-right,
+.dsa-redesign-workspace .scroll-back-to-content,
+.dsa-redesign-workspace .HelpDialog__btn,
+.dsa-redesign-workspace .sidebar-trigger,
+.dsa-redesign-workspace .ToolIcon_type_button[aria-label="Library"],
+.dsa-redesign-workspace .welcome-screen-center,
+.dsa-redesign-workspace .welcome-screen-decor {
+  display: none !important;
+}
+
+/* Ensure selected-shape properties panel doesn't collide with our top navbar/toolbar */
+.dsa-redesign-workspace .App-menu__left {
+  top: 132px !important;
+  left: 68px !important;
+  border-radius: 0px !important;
+}
+
+/* Component library drawer — crystal-clear optical Liquid Glass panel.
+   Refraction & rim bending are driven live by `liquid-glass-web` (`useLiquidGlass("sidebar")`).
+   Low alpha tint ensures the real dotted canvas shines crisply through every layer. */
+.dsa-component-drawer {
+  border-radius: 28px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(255, 255, 255, 0.07) 48%,
+    rgba(235, 245, 255, 0.15) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  border-top-color: #ffffff;
+  border-left-color: #ffffff;
+  border-right-color: rgba(147, 197, 253, 0.8);
+  border-bottom-color: rgba(96, 165, 250, 0.68);
+  box-shadow:
+    /* Crisp luminous specular inner bevel */
+    inset 2px 2px 0 0 #ffffff,
+    inset -1.5px -1.5px 0 0 rgba(255, 255, 255, 0.78),
+    /* Enhanced chromatic dispersion prism edges */
+    inset 3px 0 0 -1.5px rgba(56, 189, 248, 0.34),
+    inset -3px 0 0 -1.5px rgba(37, 99, 235, 0.28),
+    /* +50% luminous internal backlight glow */
+    inset 0 0 38px 0 rgba(255, 255, 255, 0.36),
+    /* +50% brand-blue ambient halo + grounded elevation shadow */
+    0 0 0 1px rgba(37, 99, 235, 0.13),
+    0 0 24px -4px rgba(59, 130, 246, 0.14),
+    0 20px 50px -14px rgba(37, 99, 235, 0.23),
+    0 4px 14px -4px rgba(15, 23, 42, 0.09);
+  transition: transform var(--dsa-dur-slide) var(--dsa-ease-liquid),
+    opacity var(--dsa-dur-slide) var(--dsa-ease-liquid);
+}
+
+/* Specular diagonal sheen plane over the sidebar glass shell */
+.dsa-component-drawer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.58) 0%,
+    rgba(255, 255, 255, 0.12) 26%,
+    transparent 52%,
+    rgba(219, 234, 254, 0.14) 76%,
+    rgba(255, 255, 255, 0.38) 100%
+  );
+}
+
+.dsa-component-drawer > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Question card morph animation & refined optical surface */
+.dsa-question-card {
+  backdrop-filter: blur(14px) saturate(1.35);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35);
+  transition:
+    width var(--dsa-dur-morph) var(--dsa-ease-liquid),
+    box-shadow var(--dsa-dur-morph) var(--dsa-ease-liquid),
+    border-color var(--dsa-dur-state) ease-out;
+}
+
+.dsa-explanation-card {
+  backdrop-filter: blur(14px) saturate(1.35);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35);
+}
+
+@keyframes dsaLiquidShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+.dsa-shimmer-bar {
+  animation: dsaLiquidShimmer 1.6s var(--dsa-ease-liquid) infinite;
+}
+
+/* Transparent multi-layer glass pills for Question / Explanation / UDVE items inside sidebar */
+.dsa-sidebar-glass-pill {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0.1) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  border-radius: 9999px;
+  box-shadow:
+    inset 0 1.5px 0 0 #ffffff,
+    inset 0 -1px 0 0 rgba(147, 197, 253, 0.52),
+    0 0 0 1px rgba(37, 99, 235, 0.1),
+    0 0 12px -2px rgba(59, 130, 246, 0.12),
+    0 4px 14px -4px rgba(37, 99, 235, 0.19);
+  transition:
+    background var(--dsa-dur-state) ease-out,
+    border-color var(--dsa-dur-state) ease-out,
+    box-shadow var(--dsa-dur-state) ease-out;
+}
+
+.dsa-sidebar-glass-pill:hover {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(37, 99, 235, 0.05) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.98),
+    0 4px 14px -4px rgba(37, 99, 235, 0.18);
+}
+
+.dsa-sidebar-glass-pill--accent {
+  border-color: rgba(37, 99, 235, 0.62);
+  background: linear-gradient(
+    135deg,
+    rgba(239, 246, 255, 0.26) 0%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.94),
+    0 3px 12px -4px rgba(37, 99, 235, 0.22);
+}
+
+/* Subtle custom scrollbars inside drawers — zero native arrows */
+.dsa-slim-scroll::-webkit-scrollbar {
+  width: 3px;
+  height: 3px;
+}
+.dsa-slim-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.dsa-slim-scroll::-webkit-scrollbar-track {
+  margin-block: 16px;
+  background: transparent;
+}
+.dsa-slim-scroll::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 9999px;
+}
+.dsa-slim-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.45);
+}
+
+/* Responsive adjustments for 1366x768 and smaller desktop screens */
+@media (max-width: 1100px) {
+  .dsa-floating-navbar {
+    width: calc(100% - 24px) !important;
+    padding-inline: 12px !important;
+  }
+  .dsa-floating-toolbar {
+    max-width: calc(100% - 112px);
+    overflow-x: auto;
+  }
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   CONTEXTUAL FORMATTING & MATERIAL VARIANT BAR (Selection-Only)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+.dsa-format-bar {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 42px;
+  padding: 0 8px;
+  max-width: calc(100vw - 260px);
+}
+
+.dsa-format-group {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.dsa-format-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--dsa-on-surface);
+  font-family: var(--dsa-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dsa-dur-state) ease-out,
+    color var(--dsa-dur-state) ease-out;
+}
+
+.dsa-format-pill:hover {
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--dsa-primary);
+}
+
+.dsa-format-pill--compact {
+  padding: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dsa-format-pill__label {
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dsa-format-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--dsa-outline);
+  margin: 0 3px;
+  flex-shrink: 0;
+}
+
+.dsa-format-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #ffffff;
+  border: 1px solid var(--dsa-outline);
+  border-radius: 16px;
+  box-shadow: 0 16px 40px -10px rgba(23, 23, 28, 0.14),
+    0 2px 8px -2px rgba(23, 23, 28, 0.06);
+  padding: 8px;
+  z-index: 60;
+}
+
+.dsa-font-picker {
+  width: 248px;
+}
+
+.dsa-font-picker__search {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  border: 1px solid var(--dsa-outline);
+  background: var(--dsa-surface-secondary);
+  color: var(--dsa-on-surface);
+  font-family: var(--dsa-font-sans);
+  font-size: 12px;
+  outline: none;
+  box-sizing: border-box;
+  margin-bottom: 6px;
+}
+
+.dsa-font-picker__search:focus {
+  border-color: var(--dsa-primary);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+  background: #ffffff;
+}
+
+.dsa-font-picker__list {
+  max-height: 268px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.dsa-font-picker__section + .dsa-font-picker__section {
+  margin-top: 6px;
+}
+
+.dsa-font-picker__heading {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--dsa-on-surface-secondary);
+  padding: 4px 8px 2px;
+}
+
+.dsa-font-picker__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--dsa-on-surface);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--dsa-dur-state) ease-out,
+    color var(--dsa-dur-state) ease-out;
+}
+
+.dsa-font-picker__item:hover {
+  background: rgba(37, 99, 235, 0.06);
+}
+
+.dsa-font-picker__item.is-active {
+  background: var(--dsa-primary-container);
+  color: var(--dsa-primary);
+}
+
+.dsa-font-picker__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsa-primary);
+  flex-shrink: 0;
+}
+
+.dsa-font-picker__empty {
+  padding: 12px 8px;
+  font-size: 12px;
+  color: var(--dsa-on-surface-secondary);
+  text-align: center;
+}
+
+.dsa-format-menu {
+  min-width: 176px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dsa-format-menu__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--dsa-on-surface);
+  font-family: var(--dsa-font-sans);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.dsa-format-menu__item:hover {
+  background: rgba(37, 99, 235, 0.06);
+}
+
+.dsa-format-menu__item.is-active {
+  background: var(--dsa-primary-container);
+  color: var(--dsa-primary);
+}
+
+.dsa-format-menu__meta {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--dsa-on-surface-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dsa-material-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1px solid;
+  flex-shrink: 0;
+}
+
+.dsa-color-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(23, 23, 28, 0.14);
+  display: block;
+}
+
+.dsa-color-popover {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+}
+
+.dsa-swatch-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.dsa-swatch-btn:hover {
+  background: rgba(37, 99, 235, 0.08);
+}
+
+.dsa-swatch-btn.is-active {
+  border-color: var(--dsa-primary);
+}
+
+.dsa-spacing-popover {
+  width: 220px;
+}
+
+.dsa-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 4px;
+}
+
+.dsa-chip {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--dsa-outline);
+  background: #ffffff;
+  color: var(--dsa-on-surface);
+  font-family: var(--dsa-font-sans);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.dsa-chip:hover {
+  border-color: rgba(37, 99, 235, 0.35);
+}
+
+.dsa-chip.is-active {
+  background: var(--dsa-primary-container);
+  border-color: var(--dsa-primary);
+  color: var(--dsa-primary);
+}
+
+/* Accessibility: respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .dsa-liquid-glass,
+  .dsa-glass-btn,
+  .dsa-component-drawer,
+  .dsa-question-card {
+    transition: none !important;
+    animation: none !important;
+  }
+  .dsa-shimmer-bar {
+    animation: none !important;
+    transform: none !important;
+    width: 100% !important;
+    opacity: 0.65;
+  }
+}

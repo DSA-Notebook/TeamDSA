@@ -599,7 +599,14 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
               onClick={() => {
                 if (canUndo) onUndo();
               }}
-              style={toolbarBtnStyle(false, false, !canUndo)}
+              style={{
+                ...toolbarBtnStyle(false, false, !canUndo),
+                width: "28px",
+                height: "28px",
+                minHeight: "28px",
+                padding: 0,
+                borderRadius: "50%",
+              }}
             >
               ↶
             </button>
@@ -612,7 +619,14 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
               onClick={() => {
                 if (canRedo) onRedo();
               }}
-              style={toolbarBtnStyle(false, false, !canRedo)}
+              style={{
+                ...toolbarBtnStyle(false, false, !canRedo),
+                width: "28px",
+                height: "28px",
+                minHeight: "28px",
+                padding: 0,
+                borderRadius: "50%",
+              }}
             >
               ↷
             </button>

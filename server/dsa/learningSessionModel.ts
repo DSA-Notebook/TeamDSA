@@ -165,12 +165,45 @@ function stripTransientFields(state: DsaNotebookState) {
     right: cmp.right,
   }));
 
+  const udve = state.udve
+    ? {
+        instances: Object.entries(state.udve.instances)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([id, inst]) => [
+            id,
+            {
+              type: inst.type,
+              position: inst.position,
+              properties: inst.properties,
+              visualState: inst.visualState,
+              groupId: inst.groupId,
+            },
+          ]),
+        relationships: Object.entries(state.udve.relationships)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([id, rel]) => [
+            id,
+            {
+              kind: rel.kind,
+              sourceId: rel.sourceId,
+              targetId: rel.targetId,
+              label: rel.label ?? null,
+              weight: rel.weight ?? null,
+              visualState: rel.visualState,
+            },
+          ]),
+      }
+    : null;
+
   return {
     structures: sortedStructureEntries,
     pointers: sortedPointers,
     variables: sortedVariables,
     highlights: sortedHighlights,
     comparisons,
+    ...(udve && (udve.instances.length > 0 || udve.relationships.length > 0)
+      ? { udve }
+      : {}),
   };
 }
 
@@ -371,6 +404,53 @@ export function computeDsaStateDiff(
         detail: latestCmp.label
           ? `${latestCmp.label}: ${latestCmp.summary}`
           : latestCmp.summary,
+      });
+    }
+  }
+
+  // UDVE generic components & relationships
+  const prevUdveInstances = prev?.udve?.instances ?? {};
+  const nextUdveInstances = next.udve?.instances ?? {};
+  for (const [id, inst] of Object.entries(nextUdveInstances)) {
+    if (!prevUdveInstances[id]) {
+      diffs.push({
+        id: `diff-udve-add-${id}`,
+        kind: "structure",
+        action: "created",
+        label: `${inst.type} ${id} created`,
+        detail: `Added ${inst.type} '${id}'`,
+      });
+    } else if (prevUdveInstances[id].visualState !== inst.visualState) {
+      diffs.push({
+        id: `diff-udve-state-${id}-${inst.version}`,
+        kind: "highlight",
+        action: "highlighted",
+        label: `${id} → ${inst.visualState}`,
+        detail: `Updated ${id} visual state to '${inst.visualState}'`,
+      });
+    } else if (
+      JSON.stringify(prevUdveInstances[id].properties) !==
+      JSON.stringify(inst.properties)
+    ) {
+      diffs.push({
+        id: `diff-udve-upd-${id}-${inst.version}`,
+        kind: "structure",
+        action: "updated",
+        label: `${id} updated`,
+        detail: `Updated properties on ${inst.type} '${id}'`,
+      });
+    }
+  }
+  const prevUdveRels = prev?.udve?.relationships ?? {};
+  const nextUdveRels = next.udve?.relationships ?? {};
+  for (const [id, rel] of Object.entries(nextUdveRels)) {
+    if (!prevUdveRels[id]) {
+      diffs.push({
+        id: `diff-udve-rel-add-${id}`,
+        kind: "pointer",
+        action: "created",
+        label: `${rel.sourceId} → ${rel.targetId}`,
+        detail: `Connected ${rel.sourceId} to ${rel.targetId} (${rel.kind})`,
       });
     }
   }

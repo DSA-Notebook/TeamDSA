@@ -1,0 +1,419 @@
+/**
+ * DSA Notebook — Global Motion & Interaction Design System
+ *
+ * Single source of truth for all animation durations, easings, spring feel,
+ * stagger delays, hover/press responses, and reduced-motion fallbacks.
+ *
+ * Pairs directly with `liquid-glass-web` (`createSpring`) for physical glass
+ * interactions while keeping pure transform/opacity transitions on the GPU.
+ */
+
+:root {
+  /* Durations (ms) */
+  --dsa-dur-press: 95ms;
+  --dsa-dur-hover: 145ms;
+  --dsa-dur-select: 160ms;
+  --dsa-dur-menu-open: 230ms;
+  --dsa-dur-menu-close: 165ms;
+  --dsa-dur-sidebar-open: 300ms;
+  --dsa-dur-sidebar-close: 230ms;
+  --dsa-dur-accordion: 240ms;
+  --dsa-dur-toast-in: 380ms;
+  --dsa-dur-toast-out: 220ms;
+  --dsa-dur-morph: 270ms;
+
+  /* Easing curves */
+  --dsa-ease-liquid: cubic-bezier(0.22, 1, 0.36, 1);
+  --dsa-ease-spring: cubic-bezier(0.34, 1.48, 0.64, 1);
+  --dsa-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Stagger step */
+  --dsa-stagger-step: 22ms;
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   1. TACTILE LIQUID GLASS BUTTONS (Hover + Press Micro-Spring)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+.dsa-glass-btn,
+.dsa-icon-btn,
+.dsa-tool-row,
+.dsa-sidebar-glass-pill,
+.dsa-nav-share-btn {
+  transform-origin: center;
+  will-change: transform;
+  transition:
+    transform var(--dsa-dur-hover) var(--dsa-ease-spring),
+    background var(--dsa-dur-hover) var(--dsa-ease-liquid),
+    border-color var(--dsa-dur-hover) var(--dsa-ease-liquid),
+    box-shadow var(--dsa-dur-hover) var(--dsa-ease-liquid),
+    color var(--dsa-dur-hover) var(--dsa-ease-liquid),
+    opacity var(--dsa-dur-hover) var(--dsa-ease-liquid);
+}
+
+.dsa-glass-btn:hover:not(:disabled),
+.dsa-icon-btn:hover:not(:disabled) {
+  transform: translateY(-0.5px) scale(1.035);
+}
+
+.dsa-glass-btn:active:not(:disabled),
+.dsa-icon-btn:active:not(:disabled) {
+  transform: translateY(0.5px) scale(0.935);
+  transition-duration: var(--dsa-dur-press);
+  transition-timing-function: var(--dsa-ease-liquid);
+}
+
+.dsa-tool-row:hover:not(:disabled) {
+  transform: translateX(1.5px) translateY(-0.5px) scale(1.015);
+}
+
+.dsa-tool-row:active:not(:disabled) {
+  transform: scale(0.965);
+  transition-duration: var(--dsa-dur-press);
+}
+
+.dsa-sidebar-glass-pill:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.018);
+}
+
+.dsa-sidebar-glass-pill:active:not(:disabled) {
+  transform: translateY(0.5px) scale(0.968);
+  transition-duration: var(--dsa-dur-press);
+}
+
+.dsa-nav-share-btn:hover:not(:disabled) {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(37, 99, 235, 0.06) 100%
+  ) !important;
+  border-color: rgba(255, 255, 255, 0.9) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 4px 12px -4px rgba(37, 99, 235, 0.2) !important;
+  color: var(--dsa-primary) !important;
+  transform: translateY(-0.5px) scale(1.03);
+}
+
+.dsa-nav-share-btn:active:not(:disabled) {
+  transform: translateY(0.5px) scale(0.945);
+  transition-duration: var(--dsa-dur-press);
+}
+
+/* Smooth play <-> pause icon swap */
+@keyframes dsaIconSwap {
+  from {
+    opacity: 0;
+    transform: scale(0.72) rotate(-18deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.dsa-icon-swap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: dsaIconSwap 190ms var(--dsa-ease-spring) both;
+}
+
+/* Subtle active pulse ring on Play button while running */
+@keyframes dsaPlayActivePulse {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      0 0 0 0 rgba(37, 99, 235, 0.24);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      0 0 0 5px rgba(37, 99, 235, 0);
+  }
+}
+
+.dsa-glass-btn.is-playing {
+  animation: dsaPlayActivePulse 2.1s ease-in-out infinite;
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   2. ANCHORED DROPDOWN / POPOVER ENTER & EXIT (Never shifts parent bars)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+@keyframes dsaMenuEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.955);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dsaMenuExit {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.96);
+  }
+}
+
+.dsa-lg-dropdown-panel[data-state="open"] {
+  animation: dsaMenuEnter var(--dsa-dur-menu-open) var(--dsa-ease-spring) both;
+  transform-origin: top center;
+}
+
+.dsa-lg-dropdown-panel[data-state="closing"] {
+  animation: dsaMenuExit var(--dsa-dur-menu-close) var(--dsa-ease-exit) both;
+  transform-origin: top center;
+  pointer-events: none !important;
+}
+
+/* Anchor ContextualFormatBar popovers upward without shifting bottom bar */
+@keyframes dsaPopoverUpEnter {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+.dsa-format-popover {
+  animation: dsaPopoverUpEnter 200ms var(--dsa-ease-spring) both;
+  transform-origin: bottom center;
+}
+
+@keyframes dsaFormatBarEnter {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+.dsa-format-bar {
+  animation: dsaFormatBarEnter 230ms var(--dsa-ease-spring) both;
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   3. COMPONENTS SIDEBAR SLIDE/EXPAND/COLLAPSE + STAGGERED ITEMS
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+@keyframes dsaDrawerEnter {
+  from {
+    opacity: 0;
+    transform: translateX(-18px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes dsaDrawerExit {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-16px) scale(0.965);
+  }
+}
+
+.dsa-component-drawer {
+  transform-origin: top left;
+}
+
+.dsa-component-drawer[data-state="open"] {
+  animation: dsaDrawerEnter var(--dsa-dur-sidebar-open) var(--dsa-ease-liquid) both;
+}
+
+.dsa-component-drawer[data-state="closing"] {
+  animation: dsaDrawerExit var(--dsa-dur-sidebar-close) var(--dsa-ease-exit) both;
+  pointer-events: none !important;
+}
+
+@keyframes dsaRailToggleEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.76) rotate(-14deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.dsa-rail-toggle-wrap {
+  animation: dsaRailToggleEnter 240ms var(--dsa-ease-spring) both;
+}
+
+/* Staggered reveal for sidebar sections */
+@keyframes dsaStaggerItem {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dsa-component-drawer[data-state="open"] .dsa-stagger-section {
+  animation: dsaStaggerItem 240ms var(--dsa-ease-liquid) both;
+}
+
+.dsa-component-drawer[data-state="open"] .dsa-stagger-section:nth-child(1) {
+  animation-delay: 40ms;
+}
+.dsa-component-drawer[data-state="open"] .dsa-stagger-section:nth-child(2) {
+  animation-delay: 70ms;
+}
+.dsa-component-drawer[data-state="open"] .dsa-stagger-section:nth-child(3) {
+  animation-delay: 100ms;
+}
+.dsa-component-drawer[data-state="open"] .dsa-stagger-section:nth-child(4) {
+  animation-delay: 130ms;
+}
+.dsa-component-drawer[data-state="open"] .dsa-stagger-section:nth-child(5) {
+  animation-delay: 155ms;
+}
+.dsa-component-drawer[data-state="open"] .dsa-stagger-section:nth-child(6) {
+  animation-delay: 175ms;
+}
+
+/* Smooth CSS grid accordion expansion (zero layout jump) */
+.dsa-accordion-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--dsa-dur-accordion) var(--dsa-ease-liquid),
+    opacity 180ms var(--dsa-ease-liquid);
+}
+
+.dsa-accordion-body[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.dsa-accordion-body__inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.dsa-accordion-chevron {
+  transition: transform 220ms var(--dsa-ease-liquid);
+}
+
+/* Smooth reveal for conditionally mounted sidebar accordion content */
+.dsa-component-drawer [aria-expanded="true"] + div {
+  animation: dsaStaggerItem 210ms var(--dsa-ease-liquid) both;
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   4. QUESTION & EXPLANATION CANVAS OBJECT ENTRANCE / MORPH
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+@keyframes dsaCanvasCardEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.dsa-question-card[data-status="idle"],
+.dsa-question-card[data-status="answered"],
+.dsa-explanation-card {
+  animation: dsaCanvasCardEnter 260ms var(--dsa-ease-spring) both;
+  transform-origin: top left;
+}
+
+@keyframes dsaQuestionMorphIn {
+  from {
+    opacity: 0.65;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.dsa-question-card--editing {
+  animation: dsaQuestionMorphIn 250ms var(--dsa-ease-spring) both;
+  transform-origin: top left;
+}
+
+/* Subtle drag lift while holding Question card */
+.dsa-question-card.is-dragging {
+  transform: scale(1.03);
+  box-shadow:
+    inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.96),
+    0 20px 44px -10px rgba(37, 99, 235, 0.24) !important;
+  z-index: 60 !important;
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   5. PREVENT VERTICAL/HORIZONTAL VIEWPORT SHIFTS ON INTERACTION
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+.dsa-redesign-workspace {
+  contain: layout style;
+}
+
+.dsa-floating-navbar {
+  /* Anchored firmly — never influenced by dropdown child layout */
+  top: 16px !important;
+  bottom: auto !important;
+}
+
+/* Ensure lg-toast floats fixed at top below navbar without colliding or shifting layout */
+.lg-toast-region {
+  top: 80px !important;
+  z-index: 1200 !important;
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   6. REDUCED MOTION COMPLIANCE
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+@media (prefers-reduced-motion: reduce) {
+  .dsa-glass-btn,
+  .dsa-icon-btn,
+  .dsa-tool-row,
+  .dsa-sidebar-glass-pill,
+  .dsa-nav-share-btn,
+  .dsa-accordion-body,
+  .dsa-accordion-chevron,
+  .dsa-component-drawer,
+  .dsa-lg-dropdown-panel,
+  .dsa-format-bar,
+  .dsa-format-popover,
+  .dsa-question-card,
+  .dsa-explanation-card,
+  .dsa-rail-toggle-wrap,
+  .dsa-icon-swap {
+    animation: none !important;
+    transition: opacity 120ms ease-out !important;
+    transform: none !important;
+  }
+}

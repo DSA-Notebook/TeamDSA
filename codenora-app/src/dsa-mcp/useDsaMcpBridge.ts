@@ -32,6 +32,12 @@ import {
   reconcileDsaCanvas,
   type DsaLayoutOverrides,
 } from "./dsaCanvasRenderer";
+import { defaultVisualOperationService } from "../../../server/udve/operations";
+import type {
+  LayoutStrategy,
+  UdveOperation,
+  VisualStateKind,
+} from "../../../server/udve/types";
 
 export interface UseDsaMcpBridgeOptions {
   excalidrawAPI: ExcalidrawImperativeAPI | null;
@@ -77,6 +83,19 @@ export interface DsaMcpBridgeStatus {
     args: Record<string, unknown>,
     dropClientPoint?: { clientX: number; clientY: number },
   ) => DsaActionResult;
+  executeUdveOperation: (
+    operation: UdveOperation,
+    dropClientPoint?: { clientX: number; clientY: number },
+  ) => DsaActionResult;
+  arrangeUdveLayout: (strategy: LayoutStrategy) => DsaActionResult;
+  controlUdveAnimation: (
+    action: "play" | "pause" | "resume" | "next" | "previous" | "reset" | "goto" | "set_speed" | "clear",
+    options?: { stepIndex?: number; speed?: number },
+  ) => DsaActionResult;
+  setUdveComponentState: (
+    componentIds: string[],
+    visualState: VisualStateKind,
+  ) => DsaActionResult;
   undoDsa: () => boolean;
   redoDsa: () => boolean;
   clearSelection: () => void;
@@ -84,6 +103,12 @@ export interface DsaMcpBridgeStatus {
     action: LearningNavigationAction,
     stepIndex?: number,
   ) => void;
+  submitQuestion: (input: {
+    questionId: string;
+    prompt: string;
+    sceneX: number;
+    sceneY: number;
+  }) => { delivered: boolean; reason?: string };
   convertClientToScenePoint: (
     clientX: number,
     clientY: number,
@@ -809,6 +834,157 @@ export function useDsaMcpBridge(
 
   const origin = ownerWindow?.location?.origin || "http://localhost:3000";
 
+  const executeUdveOperation = useCallback(
+    (
+      operation: UdveOperation,
+      dropClientPoint?: { clientX: number; clientY: number },
+    ): DsaActionResult => {
+      const preSnapshot = localDsaEngineRef.current.getSnapshot();
+      const opArgs = { ...operation.args };
+
+      if (dropClientPoint && operation.op === "create_component") {
+        const pt = convertClientToScenePoint(
+          dropClientPoint.clientX,
+          dropClientPoint.clientY,
+        );
+        if (pt) {
+          opArgs.position = {
+            x: Math.max(40, pt.x - 50),
+            y: Math.max(80, pt.y - 30),
+          };
+        }
+      }
+
+      try {
+        localDsaEngineRef.current.runUdveOperation((udve) =>
+          defaultVisualOperationService.executeOperation(udve, {
+            op: operation.op,
+            args: opArgs,
+          }),
+        );
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+
+      undoStackRef.current = [...undoStackRef.current.slice(-49), preSnapshot];
+      redoStackRef.current = [];
+      syncHistoryFlags();
+
+      const nextState = localDsaEngineRef.current.getSnapshot();
+      localLearningEngineRef.current.syncUserModification(nextState);
+      recordToolActivity({ tool: operation.op, timestamp: Date.now() });
+      applyRemoteState(nextState, localLearningEngineRef.current.getState());
+
+      const ws = wsRef.current;
+      if (ws && ws.readyState === 1) {
+        ws.send(
+          JSON.stringify({
+            type: "udve_action",
+            toolName: "execute_visual_batch",
+            args: {
+              operations: [{ op: operation.op, args: opArgs }],
+              atomic: true,
+            },
+          }),
+        );
+      }
+
+      return { ok: true };
+    },
+    [applyRemoteState, convertClientToScenePoint, recordToolActivity, syncHistoryFlags],
+  );
+
+  const arrangeUdveLayout = useCallback(
+    (strategy: LayoutStrategy): DsaActionResult => {
+      return executeUdveOperation({
+        op: "arrange_components",
+        args: { strategy },
+      });
+    },
+    [executeUdveOperation],
+  );
+
+  const setUdveComponentState = useCallback(
+    (componentIds: string[], visualState: VisualStateKind): DsaActionResult => {
+      return executeUdveOperation({
+        op: "update_visual_state",
+        args: { componentIds, visualState },
+      });
+    },
+    [executeUdveOperation],
+  );
+
+  const controlUdveAnimation = useCallback(
+    (
+      action: "play" | "pause" | "resume" | "next" | "previous" | "reset" | "goto" | "set_speed" | "clear",
+      options?: { stepIndex?: number; speed?: number },
+    ): DsaActionResult => {
+      try {
+        localDsaEngineRef.current.runUdveOperation((udve) =>
+          defaultVisualOperationService.animation.control(udve, action, options),
+        );
+        const nextState = localDsaEngineRef.current.getSnapshot();
+        recordToolActivity({ tool: `udve_animation_${action}`, timestamp: Date.now() });
+        applyRemoteState(nextState, localLearningEngineRef.current.getState());
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+
+      const ws = wsRef.current;
+      if (ws && ws.readyState === 1) {
+        ws.send(
+          JSON.stringify({
+            type: "udve_animation_nav",
+            action,
+            stepIndex: options?.stepIndex,
+            speed: options?.speed,
+          }),
+        );
+      }
+      return { ok: true };
+    },
+    [applyRemoteState, recordToolActivity],
+  );
+
+  const submitQuestion = useCallback(
+    (input: {
+      questionId: string;
+      prompt: string;
+      sceneX: number;
+      sceneY: number;
+    }): { delivered: boolean; reason?: string } => {
+      const ws = wsRef.current;
+      if (ws && ws.readyState === 1) {
+        ws.send(
+          JSON.stringify({
+            type: "question_submitted",
+            questionId: input.questionId,
+            prompt: input.prompt,
+            sceneX: input.sceneX,
+            sceneY: input.sceneY,
+            timestamp: Date.now(),
+          }),
+        );
+        recordToolActivity({
+          tool: "question_submitted",
+          timestamp: Date.now(),
+        });
+        return { delivered: true };
+      }
+      return {
+        delivered: false,
+        reason: "MCP bridge is offline — start the server to send questions to Antigravity.",
+      };
+    },
+    [recordToolActivity],
+  );
+
   return {
     bridgeConnected,
     activeMcpClients,
@@ -825,10 +1001,15 @@ export function useDsaMcpBridge(
     httpEndpointUrl: `${origin}/mcp`,
     setInteractionMode,
     executeDsaAction,
+    executeUdveOperation,
+    arrangeUdveLayout,
+    controlUdveAnimation,
+    setUdveComponentState,
     undoDsa,
     redoDsa,
     clearSelection,
     navigateLearning,
+    submitQuestion,
     convertClientToScenePoint,
   };
 }

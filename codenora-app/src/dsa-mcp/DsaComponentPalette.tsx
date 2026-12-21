@@ -5,6 +5,7 @@ import type {
   DsaNotebookState,
   DsaPrimitiveValue,
 } from "../../../server/dsa/dsaStateModel";
+import type { LayoutStrategy, UdveOperation } from "../../../server/udve/types";
 import type { DsaActionResult } from "./useDsaMcpBridge";
 
 export const DSA_COMPONENT_DRAG_MIME = "application/x-dsa-component";
@@ -24,6 +25,11 @@ export interface DsaComponentPaletteProps {
     args: Record<string, unknown>,
     dropClientPoint?: { clientX: number; clientY: number },
   ) => DsaActionResult;
+  onExecuteUdveOperation?: (
+    operation: UdveOperation,
+    dropClientPoint?: { clientX: number; clientY: number },
+  ) => DsaActionResult;
+  onArrangeLayout?: (strategy: LayoutStrategy) => DsaActionResult;
 }
 
 export function parsePrimitiveInput(raw: string): DsaPrimitiveValue {
@@ -37,12 +43,37 @@ export function parsePrimitiveInput(raw: string): DsaPrimitiveValue {
   return trimmed;
 }
 
-const UPCOMING_STRUCTURES = [
-  { id: "linked-list", name: "Linked list" },
-  { id: "stack", name: "Stack" },
-  { id: "queue", name: "Queue" },
-  { id: "tree", name: "Tree" },
-  { id: "graph", name: "Graph" },
+const UDVE_QUICK_CATEGORIES = [
+  {
+    category: "Nodes",
+    items: [
+      { id: "linked-list", type: "linked_list_node", name: "Linked List", properties: { value: 10, nextLabel: "null" } },
+      { id: "doubly-linked", type: "doubly_linked_list_node", name: "Doubly Node", properties: { value: 20 } },
+      { id: "tree", type: "tree_node", name: "Tree Node", properties: { value: 50 } },
+      { id: "graph", type: "graph_node", name: "Graph Node", properties: { label: "A", value: 0 } },
+      { id: "trie", type: "trie_node", name: "Trie Node", properties: { char: "a", isEnd: false } },
+      { id: "recursion", type: "recursion_node", name: "Recursion", properties: { call: "f(n)" } },
+      { id: "call-frame", type: "call_stack_frame", name: "Call Frame", properties: { label: "solve(n)" } },
+    ],
+  },
+  {
+    category: "Containers",
+    items: [
+      { id: "stack", type: "stack_container", name: "Stack", properties: { label: "Stack", items: [10, 20] } },
+      { id: "queue", type: "queue_container", name: "Queue", properties: { label: "Queue", items: [1, 2, 3] } },
+      { id: "dp-table", type: "dp_table", name: "DP Table", properties: { label: "dp", rows: 3, cols: 4, values: [[0, 0, 0, 0], [0, 1, 1, 2], [0, 1, 2, 3]] } },
+      { id: "hash-table", type: "hash_table_container", name: "Hash Table", properties: { label: "Map", buckets: [["a:1"], [], ["b:2"]] } },
+    ],
+  },
+  {
+    category: "Data & Indicators",
+    items: [
+      { id: "string-char", type: "string_char", name: "Char Cell", properties: { char: "a", index: 0 } },
+      { id: "memory-cell", type: "memory_cell", name: "Memory", properties: { address: "0x100", value: 42 } },
+      { id: "kv-pair", type: "key_value_pair", name: "Key-Value", properties: { key: "k", value: "v" } },
+      { id: "annotation", type: "annotation", name: "Callout", properties: { text: "Note" } },
+    ],
+  },
 ] as const;
 
 function nextPointerName(dsaState: DsaNotebookState | null): string {
@@ -151,8 +182,11 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
   onToggleOpen,
   dsaState,
   onExecuteAction,
+  onExecuteUdveOperation,
+  onArrangeLayout,
 }) => {
   const [notice, setNotice] = useState<string | null>(null);
+  const [expandedCat, setExpandedCat] = useState<string>("Nodes");
 
   const arrays = useMemo(
     () =>
@@ -539,47 +573,130 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
           {notice ?? ""}
         </p>
 
-        {/* Future Structures */}
-        <section data-testid="palette-upcoming-structures">
+        {/* UDVE Universal Component Library */}
+        <section data-testid="palette-udve-library" style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
           <div
             style={{
-              fontSize: "11px",
-              fontWeight: 500,
-              color: "#71717a",
-              marginBottom: "6px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
               paddingLeft: "2px",
             }}
           >
-            Coming soon
+            <span style={{ fontSize: "11px", fontWeight: 600, color: "#52525b" }}>
+              Universal Components
+            </span>
+            <span style={{ fontSize: "10px", color: "#2563eb", fontWeight: 600 }}>
+              UDVE
+            </span>
+          </div>
+          <div style={{ display: "flex", gap: "3px", flexWrap: "wrap" }}>
+            {UDVE_QUICK_CATEGORIES.map((group) => {
+              const active = expandedCat === group.category;
+              return (
+                <button
+                  key={group.category}
+                  type="button"
+                  onClick={() => setExpandedCat(group.category)}
+                  style={{
+                    fontSize: "10.5px",
+                    fontWeight: active ? 600 : 500,
+                    padding: "3px 7px",
+                    borderRadius: "6px",
+                    border: active ? "1px solid #bfdbfe" : "1px solid #e4e4e7",
+                    background: active ? "#eff6ff" : "#ffffff",
+                    color: active ? "#1d4ed8" : "#52525b",
+                    cursor: "pointer",
+                  }}
+                >
+                  {group.category}
+                </button>
+              );
+            })}
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
-            {UPCOMING_STRUCTURES.map((item) => (
-              <div
+            {(UDVE_QUICK_CATEGORIES.find((g) => g.category === expandedCat)?.items ?? []).map((item) => (
+              <button
                 key={item.id}
-                data-testid={`palette-upcoming-${item.id}`}
-                aria-disabled="true"
+                type="button"
+                data-testid={`palette-udve-${item.id}`}
+                onClick={() => {
+                  if (!onExecuteUdveOperation) {
+                    setNotice("UDVE canvas bridge not ready.");
+                    return;
+                  }
+                  const existingCount = Object.keys(dsaState?.udve?.instances ?? {}).length;
+                  const res = onExecuteUdveOperation({
+                    op: "create_component",
+                    args: {
+                      type: item.type,
+                      position: {
+                        x: 240 + (existingCount % 4) * 140,
+                        y: 180 + Math.floor(existingCount / 4) * 110,
+                      },
+                      properties: { ...item.properties },
+                    },
+                  });
+                  setNotice(res.ok ? null : res.error ?? "Failed to add component.");
+                }}
                 style={{
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
                   padding: "5px 8px",
                   borderRadius: "7px",
-                  color: "#71717a",
-                  opacity: 0.72,
+                  border: "1px solid #f4f4f5",
+                  background: "#fafafa",
+                  cursor: "pointer",
+                  textAlign: "left",
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                   <UpcomingStructureIcon id={item.id} />
-                  <span style={{ fontSize: "12px", fontWeight: 500, color: "#52525b" }}>
+                  <span style={{ fontSize: "12px", fontWeight: 500, color: "#18181b" }}>
                     {item.name}
                   </span>
                 </div>
-                <span style={{ fontSize: "10.5px", color: "#a1a1aa" }}>
-                  Soon
+                <span style={{ fontSize: "10.5px", color: "#2563eb", fontWeight: 600 }}>
+                  +
                 </span>
-              </div>
+              </button>
             ))}
           </div>
+
+          {onArrangeLayout && (
+            <div style={{ marginTop: "4px", display: "flex", flexDirection: "column", gap: "4px" }}>
+              <span style={{ fontSize: "10.5px", fontWeight: 500, color: "#71717a", paddingLeft: "2px" }}>
+                Auto layout
+              </span>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "3px" }}>
+                {(["horizontal", "grid", "tree", "graph", "circular"] as LayoutStrategy[]).map((strategy) => (
+                  <button
+                    key={strategy}
+                    type="button"
+                    data-testid={`palette-layout-${strategy}`}
+                    onClick={() => {
+                      const res = onArrangeLayout(strategy);
+                      setNotice(res.ok ? null : res.error ?? "Layout failed.");
+                    }}
+                    style={{
+                      fontSize: "10px",
+                      fontWeight: 500,
+                      padding: "2px 6px",
+                      borderRadius: "5px",
+                      border: "1px solid #e4e4e7",
+                      background: "#ffffff",
+                      color: "#3f3f46",
+                      cursor: "pointer",
+                      textTransform: "capitalize",
+                    }}
+                  >
+                    {strategy}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
       </div>
     </aside>

@@ -519,7 +519,362 @@ export function createDsaMcpServer(executor: DsaToolExecutor): McpServer {
     },
   );
 
-  // 7. MCP Resources
+  // 7. Universal DSA Visualization Engine (UDVE) — Discovery & Generic Tools
+  const udveCategorySchema = z.enum([
+    "primitive",
+    "data",
+    "node",
+    "connection",
+    "container",
+    "indicator",
+  ]);
+
+  const udveVisualStateSchema = z.enum([
+    "default",
+    "current",
+    "visited",
+    "unvisited",
+    "active",
+    "compared",
+    "swapped",
+    "selected",
+    "sorted",
+    "boundary",
+    "pivot",
+    "min",
+    "max",
+    "source",
+    "destination",
+    "shortest_path",
+    "recursion_level",
+    "dp_state",
+    "dependency",
+    "target",
+    "found",
+    "warning",
+    "error",
+    "eliminated",
+    "pruned",
+  ]);
+
+  const udveRelationshipKindSchema = z.enum([
+    "parent_child",
+    "next",
+    "previous",
+    "pointer",
+    "directed_edge",
+    "undirected_edge",
+    "curved_edge",
+    "weighted_edge",
+    "bidirectional_edge",
+    "dependency",
+    "ownership",
+    "containment",
+  ]);
+
+  const udveLayoutStrategySchema = z.enum([
+    "horizontal",
+    "vertical",
+    "grid",
+    "dp_table",
+    "tree",
+    "graph",
+    "circular",
+    "hierarchical",
+    "force_directed",
+    "timeline",
+    "memory",
+    "recursion_tree",
+  ]);
+
+  const positionSchema = z.object({ x: z.number(), y: z.number() });
+  const dimensionsSchema = z.object({
+    width: z.number().positive().optional(),
+    height: z.number().positive().optional(),
+  });
+
+  registerDsaTool(
+    "discover_components",
+    "Discover UDVE Visual Components",
+    "Discover all registered visual component categories, types, default properties, property schemas, supported operations, relationship kinds, visual states, layout strategies, and animation capabilities. Call this first when planning a new visualization.",
+    {
+      category: udveCategorySchema.optional().describe("Filter by category."),
+      type: z.string().optional().describe("Inspect a single component type schema."),
+      includeSchemas: z.boolean().optional().describe("Include full property schemas (default true)."),
+    },
+  );
+
+  registerDsaTool(
+    "create_components",
+    "Create UDVE Components",
+    "Instantiate one or many reusable visual components (nodes, containers, cells, DP tables, stacks, queues, call frames, primitives, indicators) in a single call, optionally creating relationships and running an automatic layout.",
+    {
+      components: z
+        .array(
+          z.object({
+            id: z.string().optional(),
+            type: z.string().min(1),
+            position: positionSchema.optional(),
+            dimensions: dimensionsSchema.optional(),
+            properties: z.record(z.unknown()).optional(),
+            visualState: udveVisualStateSchema.optional(),
+            zOrder: z.number().optional(),
+            groupId: z.string().nullable().optional(),
+            metadata: z.record(z.unknown()).optional(),
+          }),
+        )
+        .min(1)
+        .describe("List of component instances to create."),
+      relationships: z
+        .array(
+          z.object({
+            id: z.string().optional(),
+            kind: udveRelationshipKindSchema.optional(),
+            sourceId: z.string().min(1),
+            targetId: z.string().min(1),
+            label: z.string().optional(),
+            weight: z.union([z.number(), z.string()]).optional(),
+            direction: z.enum(["forward", "backward", "bidirectional", "none"]).optional(),
+            curved: z.boolean().optional(),
+            visualState: udveVisualStateSchema.optional(),
+          }),
+        )
+        .optional()
+        .describe("Optional relationships to create atomically after instantiation."),
+      layout: udveLayoutStrategySchema
+        .optional()
+        .describe("Optional layout algorithm to auto-arrange the created components."),
+      origin: positionSchema.optional().describe("Optional layout origin point."),
+      rootId: z.string().optional().describe("Optional root component ID for tree/graph layouts."),
+      columns: z.number().int().positive().optional().describe("Optional column count for grid/dp_table."),
+      overwrite: z.boolean().optional().describe("Replace existing components/relationships with matching IDs."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "update_components",
+    "Update UDVE Components",
+    "Update properties, visual states, positions, dimensions, groups, or metadata of one or many component instances. Automatically re-anchors connected relationships.",
+    {
+      updates: z
+        .array(
+          z.object({
+            id: z.string().min(1),
+            position: positionSchema.partial().optional(),
+            dimensions: dimensionsSchema.optional(),
+            properties: z.record(z.unknown()).optional(),
+            replaceProperties: z.boolean().optional(),
+            visualState: udveVisualStateSchema.optional(),
+            zOrder: z.number().optional(),
+            groupId: z.string().nullable().optional(),
+            metadata: z.record(z.unknown()).optional(),
+            expectedVersion: z.number().int().optional(),
+          }),
+        )
+        .min(1)
+        .describe("Component patch entries."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "delete_components",
+    "Delete UDVE Components",
+    "Delete one or more component instances and safely cascade-delete all dependent relationships.",
+    {
+      ids: z.array(z.string().min(1)).min(1).describe("Component instance IDs to delete."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "manage_relationships",
+    "Manage UDVE Relationships",
+    "Create, update, disconnect, or list explicit typed relationships (parent_child, next, previous, pointer, directed_edge, undirected_edge, weighted_edge, bidirectional_edge, curved_edge, dependency, ownership, containment).",
+    {
+      action: z.enum(["create", "update", "delete", "disconnect", "list"]),
+      id: z.string().optional(),
+      kind: udveRelationshipKindSchema.optional(),
+      sourceId: z.string().optional(),
+      targetId: z.string().optional(),
+      componentId: z.string().optional(),
+      label: z.string().optional(),
+      weight: z.union([z.number(), z.string(), z.null()]).optional(),
+      direction: z.enum(["forward", "backward", "bidirectional", "none"]).optional(),
+      curved: z.boolean().optional(),
+      visualState: udveVisualStateSchema.optional(),
+      style: z
+        .object({
+          strokeColor: z.string().optional(),
+          strokeWidth: z.number().optional(),
+          strokeStyle: z.enum(["solid", "dashed", "dotted"]).optional(),
+        })
+        .optional(),
+      relationships: z.array(z.record(z.unknown())).optional(),
+      overwrite: z.boolean().optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "apply_visual_state",
+    "Apply Visual State / Highlights",
+    "Highlight components, relationships, or groups with semantic visual states (current, visited, compared, swapped, pivot, min, max, source, destination, shortest_path, sorted, dp_state, pruned, etc.), or clear all highlights.",
+    {
+      componentIds: z.array(z.string()).optional(),
+      relationshipIds: z.array(z.string()).optional(),
+      groupId: z.string().optional(),
+      visualState: udveVisualStateSchema.optional(),
+      clear: z.boolean().optional().describe("If true, clears highlights on the selected targets or entire canvas."),
+      includeRelationships: z.boolean().optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "arrange_layout",
+    "Arrange UDVE Layout",
+    "Run deterministic layout algorithms (horizontal, vertical, grid, dp_table, tree, graph, circular, hierarchical, force_directed, timeline, memory, recursion_tree), align/distribute subsets, or calculate fit-to-view bounds without manual pixel math.",
+    {
+      strategy: udveLayoutStrategySchema.optional(),
+      componentIds: z.array(z.string()).optional(),
+      origin: positionSchema.optional(),
+      spacingX: z.number().optional(),
+      spacingY: z.number().optional(),
+      columns: z.number().int().positive().optional(),
+      rootId: z.string().optional(),
+      radius: z.number().positive().optional(),
+      iterations: z.number().int().positive().optional(),
+      respectOverrides: z.boolean().optional(),
+      overrides: z.record(positionSchema).optional(),
+      align: z.enum(["left", "center", "right", "top", "middle", "bottom"]).optional(),
+      distribute: z.enum(["horizontal", "vertical"]).optional(),
+      fitToViewOnly: z.boolean().optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "execute_visual_batch",
+    "Execute Atomic Visual Operation Batch",
+    "Execute an ordered batch of generic visual operations atomically (rolls back on any failure). Optionally records the batch as a simulation animation step.",
+    {
+      operations: z
+        .array(
+          z.object({
+            op: z.string().min(1),
+            args: z.record(z.unknown()).default({}),
+          }),
+        )
+        .min(1),
+      atomic: z.boolean().optional().describe("Rollback entire batch on failure (default true)."),
+      recordAnimationStep: z
+        .object({
+          title: z.string().optional(),
+          explanation: z.string().min(1),
+          durationMs: z.number().optional(),
+          actions: z.array(z.record(z.unknown())).optional(),
+        })
+        .optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "animate_step",
+    "Record / Execute Animation Step",
+    "Optionally apply operations and record an animation simulation step with explanation, duration, highlighted IDs, and automatic state diff.",
+    {
+      title: z.string().optional(),
+      explanation: z.string().min(1),
+      durationMs: z.number().optional(),
+      operations: z
+        .array(
+          z.object({
+            op: z.string().min(1),
+            args: z.record(z.unknown()).default({}),
+          }),
+        )
+        .optional(),
+      actions: z.array(z.record(z.unknown())).optional(),
+      highlightedIds: z.array(z.string()).optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "control_animation",
+    "Control Animation Playback",
+    "Control animation simulation playback (play, pause, resume, next, previous, reset, goto, set_speed, clear).",
+    {
+      action: z.enum(["play", "pause", "resume", "next", "previous", "reset", "goto", "set_speed", "clear"]),
+      stepIndex: z.number().int().min(0).optional(),
+      speed: z.number().positive().max(8).optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "manage_groups",
+    "Manage Visual Groups",
+    "Create, update, delete, or list logical groups framing related components.",
+    {
+      action: z.enum(["create", "update", "delete", "list"]),
+      id: z.string().optional(),
+      label: z.string().optional(),
+      memberIds: z.array(z.string()).optional(),
+      addMemberIds: z.array(z.string()).optional(),
+      removeMemberIds: z.array(z.string()).optional(),
+      color: z.string().optional(),
+      backgroundColor: z.string().optional(),
+      padding: z.number().optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "get_visualization_state",
+    "Get UDVE Visualization State",
+    "Inspect the complete canonical UDVE state (component instances, relationships, groups, layout metadata, animation state, recent history, user annotations, and current selection).",
+    {
+      category: udveCategorySchema.optional(),
+      type: z.string().optional(),
+      groupId: z.string().optional(),
+      visualState: udveVisualStateSchema.optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "inspect_component",
+    "Inspect UDVE Component",
+    "Inspect a single component instance with its connected relationships and schema metadata, or list components matching filters.",
+    {
+      id: z.string().optional(),
+      category: udveCategorySchema.optional(),
+      type: z.string().optional(),
+      groupId: z.string().optional(),
+      visualState: udveVisualStateSchema.optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "manage_visualization_session",
+    "Manage Visualization Session",
+    "Create, initialize (clear canvas for a new simulation), save, restore, reset, list, or close named visualization sessions within a notebook/page.",
+    {
+      action: z.enum(["create", "init", "save", "restore", "reset", "list", "close"]),
+      id: z.string().optional(),
+      name: z.string().optional(),
+      domain: z.string().optional(),
+      metadata: z.record(z.unknown()).optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  // 8. MCP Resources (3 legacy + 5 UDVE discovery/state resources)
   server.registerResource(
     "canvas-state",
     "dsa://canvas/state",
@@ -566,6 +921,32 @@ export function createDsaMcpServer(executor: DsaToolExecutor): McpServer {
   );
 
   server.registerResource(
+    "pending-questions",
+    "dsa://questions/pending",
+    {
+      title: "Pending Canvas Questions",
+      description:
+        "Natural-language questions submitted by the learner from Question objects placed on the DSA Notebook canvas.",
+      mimeType: "application/json",
+    },
+    async () => {
+      const questionsResult = await executor.executeTool(
+        "get_pending_questions",
+        {},
+      );
+      return {
+        contents: [
+          {
+            uri: "dsa://questions/pending",
+            mimeType: "application/json",
+            text: JSON.stringify(questionsResult, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerResource(
     "learning-session",
     "dsa://learning/session",
     {
@@ -585,6 +966,125 @@ export function createDsaMcpServer(executor: DsaToolExecutor): McpServer {
             uri: "dsa://learning/session",
             mimeType: "application/json",
             text: JSON.stringify(sessionResult, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerResource(
+    "udve-component-catalog",
+    "udve://components/catalog",
+    {
+      title: "UDVE Visual Component Catalog",
+      description:
+        "Summary of all registered visual component categories, types, layout strategies, relationship kinds, and capabilities.",
+      mimeType: "application/json",
+    },
+    async () => {
+      const catalog = await executor.executeTool("discover_components", {
+        includeSchemas: false,
+      });
+      return {
+        contents: [
+          {
+            uri: "udve://components/catalog",
+            mimeType: "application/json",
+            text: JSON.stringify(catalog, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerResource(
+    "udve-component-schemas",
+    "udve://components/schemas",
+    {
+      title: "UDVE Component Property Schemas",
+      description:
+        "Full property schemas, defaults, required fields, and relationship capabilities for every UDVE visual component.",
+      mimeType: "application/json",
+    },
+    async () => {
+      const schemas = await executor.executeTool("discover_components", {
+        includeSchemas: true,
+      });
+      return {
+        contents: [
+          {
+            uri: "udve://components/schemas",
+            mimeType: "application/json",
+            text: JSON.stringify(schemas, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerResource(
+    "udve-visualization-state",
+    "udve://visualization/state",
+    {
+      title: "Canonical UDVE Visualization State",
+      description:
+        "Live UDVE components, relationships, groups, layout metadata, animation state, user annotations, and selection.",
+      mimeType: "application/json",
+    },
+    async () => {
+      const state = await executor.executeTool("get_visualization_state", {});
+      return {
+        contents: [
+          {
+            uri: "udve://visualization/state",
+            mimeType: "application/json",
+            text: JSON.stringify(state, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerResource(
+    "udve-operation-history",
+    "udve://visualization/history",
+    {
+      title: "UDVE Operation History",
+      description: "Recent visual operations and animation steps on the active visualization.",
+      mimeType: "application/json",
+    },
+    async () => {
+      const state = await executor.executeTool("get_visualization_state", {});
+      return {
+        contents: [
+          {
+            uri: "udve://visualization/history",
+            mimeType: "application/json",
+            text: JSON.stringify({ recentHistory: state.recentHistory ?? [] }, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerResource(
+    "udve-visualization-sessions",
+    "udve://sessions/visualizations",
+    {
+      title: "UDVE Visualization Sessions",
+      description: "Named visualization sessions stored inside the active notebook/page.",
+      mimeType: "application/json",
+    },
+    async () => {
+      const sessions = await executor.executeTool("manage_visualization_session", {
+        action: "list",
+      });
+      return {
+        contents: [
+          {
+            uri: "udve://sessions/visualizations",
+            mimeType: "application/json",
+            text: JSON.stringify(sessions, null, 2),
           },
         ],
       };

@@ -485,7 +485,37 @@ const drawElementOnCanvas = (
         }
         context.canvas.setAttribute("dir", rtl ? "rtl" : "ltr");
         context.save();
-        context.font = getFontString(element);
+        const customTypography = (element.customData ?? {}) as {
+          dsaFontFamily?: string;
+          dsaFontWeight?: number | string;
+          dsaFontStyle?: "normal" | "italic";
+          dsaTextDecoration?: "none" | "underline";
+          dsaLetterSpacing?: number;
+        };
+        if (
+          customTypography.dsaFontFamily ||
+          customTypography.dsaFontWeight ||
+          customTypography.dsaFontStyle
+        ) {
+          const stylePart =
+            customTypography.dsaFontStyle === "italic" ? "italic " : "";
+          const weightPart = customTypography.dsaFontWeight
+            ? `${customTypography.dsaFontWeight} `
+            : "";
+          const familyPart = customTypography.dsaFontFamily
+            ? `"${customTypography.dsaFontFamily}", "Inter", -apple-system, BlinkMacSystemFont, sans-serif`
+            : getFontString(element).replace(/^\d+(?:\.\d+)?px\s+/, "");
+          context.font = `${stylePart}${weightPart}${element.fontSize}px ${familyPart}`;
+        } else {
+          context.font = getFontString(element);
+        }
+        if (
+          typeof customTypography.dsaLetterSpacing === "number" &&
+          "letterSpacing" in context
+        ) {
+          (context as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing =
+            `${customTypography.dsaLetterSpacing}px`;
+        }
         context.fillStyle = applyDarkModeFilter(
           element.strokeColor,
           renderConfig.theme === THEME.DARK,
@@ -513,12 +543,29 @@ const drawElementOnCanvas = (
           lineHeightPx,
         );
 
+        const shouldUnderline =
+          customTypography.dsaTextDecoration === "underline";
+        const underlineThickness = Math.max(1, element.fontSize * 0.06);
+        const underlineOffset = Math.max(2, element.fontSize * 0.11);
+
         for (let index = 0; index < lines.length; index++) {
-          context.fillText(
-            lines[index],
-            horizontalOffset,
-            index * lineHeightPx + verticalOffset,
-          );
+          const yPos = index * lineHeightPx + verticalOffset;
+          context.fillText(lines[index], horizontalOffset, yPos);
+          if (shouldUnderline && lines[index].length > 0) {
+            const lineWidth = context.measureText(lines[index]).width;
+            const startX =
+              element.textAlign === "center"
+                ? horizontalOffset - lineWidth / 2
+                : element.textAlign === "right"
+                ? horizontalOffset - lineWidth
+                : horizontalOffset;
+            context.fillRect(
+              startX,
+              yPos + underlineOffset,
+              lineWidth,
+              underlineThickness,
+            );
+          }
         }
         context.restore();
         if (shouldTemporarilyAttach) {

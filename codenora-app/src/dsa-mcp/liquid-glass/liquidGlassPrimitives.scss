@@ -1,0 +1,305 @@
+/**
+ * DSA Notebook — Official `liquidglass.dev` Theme & Primitive Overrides
+ *
+ * Aligns the actual `lg-*` web components with DSA Notebook's design tokens:
+ *   - Pure white canvas background (#FFFFFF)
+ *   - Authoritative brand blue (#2563EB) — zero purple accents
+ *   - Fully rounded capsule navbar & sidebar, circular icon buttons (50%)
+ *   - Crisp Inter typography & ≥ 4.5:1 legibility on optical glass surfaces
+ */
+
+:root {
+  --lg-accent: var(--sz-accent, #2563eb);
+  --lg-focus: var(--sz-accent, #2563eb);
+  --lg-on: #16a34a;
+  --lg-surface: #ffffff;
+  --lg-track: #f1f5f9;
+  --lg-track-off: #e2e8f0;
+  --lg-text: #17171c;
+  --lg-text-muted: #64748b;
+  --lg-on-glass: #17171c;
+  --lg-tint: rgb(255 255 255 / 0.22);
+  --lg-tint-strong: rgb(255 255 255 / 0.56);
+  --lg-indicator: rgb(255 255 255 / 0.78);
+  --lg-shadow-1: 0 2px 8px -2px rgba(23, 23, 28, 0.08),
+    0 1px 2px rgba(23, 23, 28, 0.04);
+  --lg-shadow-2: 0 12px 32px -10px rgba(23, 23, 28, 0.14),
+    0 2px 8px -2px rgba(23, 23, 28, 0.05);
+  --lg-radius-sm: 9999px;
+  --lg-radius: 16px;
+  --lg-radius-lg: 20px;
+  --lg-radius-xl: 28px;
+  --lg-fallback: blur(16px) saturate(1.55);
+}
+
+/* Ensure light-tone menubars stay readable on white dotted canvas */
+lg-menubar[tone="light"] {
+  color: var(--lg-text);
+  text-shadow: none;
+  --lg-tint: rgb(255 255 255 / 0.42);
+}
+
+lg-menubar[tone="light"] .lg-menu__trigger:hover,
+lg-menubar[tone="light"] .lg-menu__trigger[aria-expanded="true"] {
+  background: rgba(37, 99, 235, 0.09);
+  color: var(--lg-accent);
+}
+
+.lg-menu__trigger {
+  font-family: var(--dsa-font-sans, "Inter", sans-serif);
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 9999px !important;
+  cursor: pointer;
+}
+
+.lg-menu__panel {
+  z-index: 900;
+  font-family: var(--dsa-font-sans, "Inter", sans-serif);
+  --lg-tint: rgb(255 255 255 / 0.72);
+  --lg-radius-sm: 10px;
+}
+
+.lg-menu__panel .lg-surface__tint {
+  background: rgb(255 255 255 / 0.72);
+}
+
+.lg-menu__items > button {
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 10px;
+}
+
+.lg-menu__items > button[data-danger="true"] {
+  color: #dc2626;
+}
+
+.lg-menu__copy {
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--lg-accent);
+  border-radius: 10px;
+}
+
+/* Smooth capsule navbar pill items */
+lg-navbar[tone="light"] {
+  font-family: var(--dsa-font-sans, "Inter", sans-serif);
+  --lg-tint-strong: rgb(255 255 255 / 0.48);
+  --lg-indicator: rgba(37, 99, 235, 0.12);
+}
+
+lg-navbar[tone="light"] .lg-nav__copy > span {
+  color: var(--lg-accent);
+}
+
+lg-navbar[tone="light"] > a,
+lg-navbar[tone="light"] > button {
+  font-size: 13px;
+  border-radius: 9999px;
+}
+
+/* Segmented control alignment with brand blue */
+lg-segmented {
+  font-family: var(--dsa-font-sans, "Inter", sans-serif);
+  border-radius: 9999px;
+  --lg-radius-sm: 9999px;
+}
+
+lg-segmented .lg-refract {
+  border-radius: 9999px;
+}
+
+/* Light Liquid Glass buttons — circular or capsule */
+lg-button.dsa-lg-circle .lg-button__el {
+  min-height: 0;
+  width: var(--lg-circle-size, 36px);
+  height: var(--lg-circle-size, 36px);
+  padding: 0;
+  border-radius: 50%;
+}
+
+lg-button.dsa-lg-compact .lg-button__el {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 14px;
+  font-size: 12.5px;
+  font-weight: 500;
+  border-radius: 9999px;
+}
+
+/* Panel shell used behind React-rendered content (no reconciliation conflict) */
+.dsa-lg-panel-shell {
+  position: relative;
+  isolation: isolate;
+}
+
+.dsa-lg-panel-host {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.dsa-lg-panel-host > lg-panel {
+  width: 100%;
+  height: 100%;
+}
+
+.dsa-lg-panel-content {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Sleek borderless inset scrollbar — NO scrollbar-width (prevents Chromium arrow track) */
+.dsa-slim-scroll::-webkit-scrollbar {
+  width: 3px;
+  height: 3px;
+}
+
+.dsa-slim-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.dsa-slim-scroll::-webkit-scrollbar-track {
+  margin-block: 16px;
+  background: transparent;
+}
+
+.dsa-slim-scroll::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.26);
+  border-radius: 9999px;
+}
+
+.dsa-slim-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.44);
+}
+
+/* Shared reusable Liquid Glass dropdown / context menu (transparent optical glass + sliding highlight) */
+.dsa-lg-dropdown-panel {
+  position: absolute;
+  min-width: 224px;
+  padding: 6px;
+  border-radius: 20px;
+  z-index: 920;
+  isolation: isolate;
+  font-family: var(--dsa-font-sans, "Inter", sans-serif);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(255, 255, 255, 0.26) 52%,
+    rgba(235, 245, 255, 0.36) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  border-top-color: #ffffff;
+  border-left-color: #ffffff;
+  border-right-color: rgba(147, 197, 253, 0.82);
+  border-bottom-color: rgba(96, 165, 250, 0.68);
+  box-shadow:
+    inset 2px 2px 0 0 #ffffff,
+    inset -1.5px -1.5px 0 0 rgba(255, 255, 255, 0.78),
+    inset 3px 0 0 -1px rgba(56, 189, 248, 0.3),
+    inset -3px 0 0 -1px rgba(37, 99, 235, 0.24),
+    inset 0 0 30px 0 rgba(255, 255, 255, 0.34),
+    0 0 0 1px rgba(37, 99, 235, 0.13),
+    0 0 22px -2px rgba(59, 130, 246, 0.15),
+    0 20px 50px -12px rgba(37, 99, 235, 0.24),
+    0 4px 12px -2px rgba(15, 23, 42, 0.08);
+  transform-origin: top center;
+}
+
+.dsa-lg-dropdown-item {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--lg-text);
+  font-family: var(--dsa-font-sans, "Inter", sans-serif);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 120ms ease-out;
+}
+
+.dsa-lg-dropdown-item:focus-visible {
+  outline: 2px solid var(--lg-accent);
+  outline-offset: -1px;
+}
+
+.dsa-lg-dropdown-item.is-active,
+.dsa-lg-dropdown-item:hover {
+  color: var(--lg-accent);
+}
+
+.dsa-lg-dropdown-item.is-danger:hover,
+.dsa-lg-dropdown-item.is-danger.is-active {
+  color: #dc2626;
+}
+
+.dsa-lg-dropdown-highlight {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 0;
+  border-radius: 9999px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(37, 99, 235, 0.08) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    inset 0 0 0 1px rgba(37, 99, 235, 0.18);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+.dsa-lg-dropdown-sep {
+  height: 1px;
+  margin: 4px 10px;
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.dsa-lg-dropdown-label {
+  padding: 4px 12px 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--lg-text-muted);
+}
+
+/* Honored accessibility modes */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .dsa-lg-dropdown-panel,
+  .lg-menu__panel .lg-surface__tint,
+  .lg-surface__tint {
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dsa-lg-dropdown-highlight,
+  .dsa-lg-dropdown-item {
+    transition: none !important;
+  }
+}

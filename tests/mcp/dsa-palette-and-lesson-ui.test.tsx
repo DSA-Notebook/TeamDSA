@@ -67,11 +67,11 @@ describe("Redesigned Component Library, Contextual Toolbar & Lesson Card", () =>
       }),
     );
 
-    expect(screen.getByTestId("palette-upcoming-linked-list")).toHaveTextContent(
-      "Linked list",
+    expect(screen.getByTestId("palette-udve-linked-list")).toHaveTextContent(
+      "Linked List",
     );
-    expect(screen.getByTestId("palette-upcoming-tree")).toHaveTextContent(
-      "Tree",
+    expect(screen.getByTestId("palette-udve-tree")).toHaveTextContent(
+      "Tree Node",
     );
   });
 

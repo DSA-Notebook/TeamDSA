@@ -3,6 +3,9 @@
 @import "./components/SmartZeroStageLayout.scss";
 @import "./src/platform/motion/headingChoreography.scss";
 @import "./src/shell/homepage/homepage.scss";
+@import "./src/dsa-mcp/dsaLiquidCanvas.scss";
+@import "./src/dsa-mcp/liquid-glass/liquidGlassPrimitives.scss";
+@import "./src/dsa-mcp/liquid-glass/motionSystem.scss";
 
 /* Authoritative UI Layer Hierarchy — synchronized in codenora-app/styles/liquid-glass.scss & layers.ts */
 

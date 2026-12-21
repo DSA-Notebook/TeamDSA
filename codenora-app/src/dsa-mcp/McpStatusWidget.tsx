@@ -18,6 +18,7 @@ export interface McpStatusWidgetProps {
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   onOpenDevInspector?: () => void;
+  hideTriggerButton?: boolean;
   ownerDocument?: Document;
   ownerWindow?: Window;
 }
@@ -28,6 +29,7 @@ export const McpStatusWidget: React.FC<McpStatusWidgetProps> = ({
   isOpen: controlledOpen,
   onOpenChange,
   onOpenDevInspector,
+  hideTriggerButton = false,
   ownerDocument,
   ownerWindow,
 }) => {
@@ -58,6 +60,12 @@ export const McpStatusWidget: React.FC<McpStatusWidgetProps> = ({
     : 0;
   const variablesCount = status.dsaState
     ? Object.keys(status.dsaState.variables).length
+    : 0;
+  const udveComponentsCount = status.dsaState?.udve
+    ? Object.keys(status.dsaState.udve.instances).length
+    : 0;
+  const udveRelationshipsCount = status.dsaState?.udve
+    ? Object.keys(status.dsaState.udve.relationships).length
     : 0;
 
   const isAgentActive = status.activeMcpClients > 0;
@@ -113,46 +121,48 @@ export const McpStatusWidget: React.FC<McpStatusWidgetProps> = ({
 
   return (
     <>
-      <button
-        type="button"
-        data-testid="mcp-status-btn"
-        onClick={() => setIsOpen(true)}
-        title="Connect an external AI agent via MCP"
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "6px",
-          height: "28px",
-          padding: "0 10px",
-          fontSize: "12px",
-          fontWeight: 500,
-          color: "#18181b",
-          background: "#ffffff",
-          border: "1px solid #e4e4e7",
-          borderRadius: "9999px",
-          cursor: "pointer",
-          whiteSpace: "nowrap",
-          boxShadow: recentToolPulse
-            ? "0 0 0 2px rgba(22, 163, 74, 0.2)"
-            : undefined,
-          transition: "box-shadow 0.2s ease",
-        }}
-      >
-        <span
-          aria-hidden="true"
+      {!hideTriggerButton && (
+        <button
+          type="button"
+          data-testid="mcp-status-btn"
+          onClick={() => setIsOpen(true)}
+          title="Connect an external AI agent via MCP"
           style={{
-            width: "7px",
-            height: "7px",
-            borderRadius: "50%",
-            backgroundColor: dotColor,
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "6px",
+            height: "28px",
+            padding: "0 10px",
+            fontSize: "12px",
+            fontWeight: 500,
+            color: "#18181b",
+            background: "#ffffff",
+            border: "1px solid #e4e4e7",
+            borderRadius: "9999px",
+            cursor: "pointer",
+            whiteSpace: "nowrap",
             boxShadow: recentToolPulse
-              ? `0 0 0 4px ${dotColor}33`
+              ? "0 0 0 2px rgba(22, 163, 74, 0.2)"
               : undefined,
             transition: "box-shadow 0.2s ease",
           }}
-        />
-        <span>{labelText}</span>
-      </button>
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              width: "7px",
+              height: "7px",
+              borderRadius: "50%",
+              backgroundColor: dotColor,
+              boxShadow: recentToolPulse
+                ? `0 0 0 4px ${dotColor}33`
+                : undefined,
+              transition: "box-shadow 0.2s ease",
+            }}
+          />
+          <span>{labelText}</span>
+        </button>
+      )}
 
       <SmartZeroModal
         isOpen={isOpen}
@@ -239,7 +249,8 @@ export const McpStatusWidget: React.FC<McpStatusWidgetProps> = ({
                 <strong>Bridge:</strong>{" "}
                 {status.bridgeConnected ? "Connected" : "Reconnecting..."}{" "}
                 · <strong>Live State:</strong> {structuresCount} arrays,{" "}
-                {pointersCount} pointers, {variablesCount} variables
+                {pointersCount} pointers, {variablesCount} variables,{" "}
+                {udveComponentsCount} components, {udveRelationshipsCount} links
               </div>
               {status.lastToolEvent && (
                 <span style={{ fontSize: "11.5px", color: "#059669", fontWeight: 600 }}>

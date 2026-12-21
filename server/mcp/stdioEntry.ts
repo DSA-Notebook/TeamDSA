@@ -18,6 +18,10 @@ import { createDsaMcpServer, type DsaToolExecutor } from "./dsaMcpServer";
 
 function createHttpBridgeExecutor(baseUrl: string): DsaToolExecutor {
   const normalizedBase = baseUrl.replace(/\/+$/, "");
+  const authToken =
+    process.env.UDVE_MCP_TOKEN?.trim() ||
+    process.env.MCP_AUTH_TOKEN?.trim() ||
+    "";
 
   return {
     async executeTool(
@@ -26,11 +30,15 @@ function createHttpBridgeExecutor(baseUrl: string): DsaToolExecutor {
     ): Promise<Record<string, unknown>> {
       let response: Response;
       try {
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+        };
+        if (authToken) {
+          headers.Authorization = `Bearer ${authToken}`;
+        }
         response = await fetch(`${normalizedBase}/api/mcp-bridge/execute`, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers,
           body: JSON.stringify({ tool: toolName, args }),
         });
       } catch (err) {

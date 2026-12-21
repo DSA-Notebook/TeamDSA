@@ -11,61 +11,61 @@ export const FONT_FAMILY = {
 } as const;
 
 export const PALETTE = {
-  // Base scales
-  white: "#ffffff",
-  slate50: "#f8fafc",
-  slate100: "#f1f5f9",
-  slate200: "#e2e8f0",
-  slate300: "#cbd5e1",
-  slate400: "#94a3b8",
-  slate500: "#64748b",
-  slate600: "#475569",
-  slate700: "#334155",
-  slate800: "#1e293b",
-  slate900: "#0f172a",
+  // Base scales aligned with Stitch "Minimal White Liquid Canvas" tokens
+  white: "#FFFFFF",
+  slate50: "#FAFAFC",
+  slate100: "#F4F4F8",
+  slate200: "#E8E8EE",
+  slate300: "#D4D4DE",
+  slate400: "#A1A1AD",
+  slate500: "#73737C",
+  slate600: "#5A5A63",
+  slate700: "#3A3A44",
+  slate800: "#17171C",
+  slate900: "#111115",
 
-  // Semantic States (inferred from reference)
-  blue50: "#eff6ff",
-  blue100: "#dbeafe",
-  blue400: "#60a5fa",
-  blue500: "#3b82f6",
-  blue600: "#2563eb", // Visited (soft blue)
+  // Semantic States (Stitch Design System)
+  blue50: "#EFF6FF",
+  blue100: "#DBEAFE",
+  blue400: "#60A5FA",
+  blue500: "#2563EB",
+  blue600: "#1E3A8A",
 
-  indigo50: "#eef2ff",
-  indigo500: "#6366f1",
-  indigo600: "#4f46e5",
+  indigo50: "#EFF6FF",
+  indigo500: "#2563EB",
+  indigo600: "#1E40AF",
 
-  violet50: "#f5f3ff",
-  violet500: "#8b5cf6",
-  violet600: "#7c3aed",
+  violet50: "#EFF6FF",
+  violet500: "#3B82F6",
+  violet600: "#2563EB",
 
-  emerald50: "#ecfdf5",
-  emerald500: "#10b981",
-  emerald600: "#059669",
+  emerald50: "#F0FDF4",
+  emerald500: "#16A34A",
+  emerald600: "#14532D",
 
-  cyan50: "#ecfeff",
-  cyan500: "#06b6d4",
-  cyan600: "#0891b2",
+  cyan50: "#EFF6FF",
+  cyan500: "#2563EB",
+  cyan600: "#1E3A8A",
 
-  green50: "#f0fdf4",
-  green100: "#dcfce7",
-  green500: "#22c55e",
-  green600: "#16a34a", // Current (green active)
+  green50: "#F0FDF4",
+  green100: "#DCFCE7",
+  green500: "#16A34A",
+  green600: "#14532D",
 
-  purple50: "#faf5ff",
-  purple100: "#f3e8ff",
-  purple500: "#a855f7",
-  purple600: "#9333ea", // Target (purple)
+  purple50: "#EFF6FF",
+  purple100: "#DBEAFE",
+  purple500: "#2563EB",
+  purple600: "#1E3A8A",
 
-  amber50: "#fffbeb",
-  amber100: "#fef3c7",
-  amber500: "#f59e0b",
-  amber600: "#d97706", // Warning / Path
+  amber50: "#FFFBEB",
+  amber100: "#FEF3C7",
+  amber500: "#D97706",
+  amber600: "#92400E",
 
-  rose50: "#fff1f2",
-  rose100: "#ffe4e6",
-  rose500: "#f43f5e",
-  rose600: "#e11d48", // Error / Eliminated
+  rose50: "#FEF2F2",
+  rose100: "#FEE2E2",
+  rose500: "#DC2626",
+  rose600: "#7F1D1D",
 } as const;
 
 export const TOKENS = {

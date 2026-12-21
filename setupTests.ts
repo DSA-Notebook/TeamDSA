@@ -1,7 +1,6 @@
 import fs from "fs";
 
 // vitest.setup.ts
-import "vitest-canvas-mock";
 import "@testing-library/jest-dom";
 import { configure } from "@testing-library/react";
 import { vi } from "vitest";
@@ -14,8 +13,13 @@ import {
   testPolyfills,
 } from "./packages/excalidraw/tests/helpers/polyfills";
 
-Object.assign(globalThis, testPolyfills);
-PolyfillLocalStorage();
+const IS_BROWSER_ENV = typeof window !== "undefined" && typeof document !== "undefined";
+
+if (IS_BROWSER_ENV) {
+  await import("vitest-canvas-mock");
+  Object.assign(globalThis, testPolyfills);
+  PolyfillLocalStorage();
+}
 
 // By default testing-library dumps the entire serialized DOM into the error
 // message whenever a `waitFor`/`getBy*` fails, which floods the test output
@@ -41,62 +45,64 @@ vi.mock("@excalidraw/common", async (importOriginal) => {
   };
 });
 
-// mock for pep.js not working with setPointerCapture()
-HTMLElement.prototype.setPointerCapture = vi.fn();
+if (IS_BROWSER_ENV) {
+  // mock for pep.js not working with setPointerCapture()
+  HTMLElement.prototype.setPointerCapture = vi.fn();
 
-require("fake-indexeddb/auto");
+  require("fake-indexeddb/auto");
 
-polyfill();
+  polyfill();
 
-Object.defineProperty(window, "matchMedia", {
-  writable: true,
-  value: vi.fn().mockImplementation((query) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: vi.fn(), // deprecated
-    removeListener: vi.fn(), // deprecated
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  })),
-});
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: vi.fn().mockImplementation((query) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(), // deprecated
+      removeListener: vi.fn(), // deprecated
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
 
-Object.defineProperty(window, "FontFace", {
-  enumerable: true,
-  value: class {
-    private family: string;
-    private source: string;
-    private descriptors: any;
-    private status: string;
-    private unicodeRange: string;
+  Object.defineProperty(window, "FontFace", {
+    enumerable: true,
+    value: class {
+      private family: string;
+      private source: string;
+      private descriptors: any;
+      private status: string;
+      private unicodeRange: string;
 
-    constructor(family, source, descriptors) {
-      this.family = family;
-      this.source = source;
-      this.descriptors = descriptors;
-      this.status = "unloaded";
-      this.unicodeRange = "U+0000-00FF";
-    }
+      constructor(family, source, descriptors) {
+        this.family = family;
+        this.source = source;
+        this.descriptors = descriptors;
+        this.status = "unloaded";
+        this.unicodeRange = "U+0000-00FF";
+      }
 
-    load() {
-      this.status = "loaded";
-    }
-  },
-});
+      load() {
+        this.status = "loaded";
+      }
+    },
+  });
 
-Object.defineProperty(document, "fonts", {
-  value: {
-    load: vi.fn().mockResolvedValue([]),
-    check: vi.fn().mockResolvedValue(true),
-    has: vi.fn().mockResolvedValue(true),
-    add: vi.fn(),
-  },
-});
+  Object.defineProperty(document, "fonts", {
+    value: {
+      load: vi.fn().mockResolvedValue([]),
+      check: vi.fn().mockResolvedValue(true),
+      has: vi.fn().mockResolvedValue(true),
+      add: vi.fn(),
+    },
+  });
 
-Object.defineProperty(window, "EXCALIDRAW_ASSET_PATH", {
-  value: `file://${__dirname}/`,
-});
+  Object.defineProperty(window, "EXCALIDRAW_ASSET_PATH", {
+    value: `file://${__dirname}/`,
+  });
+}
 
 // mock the font fetch only, so that everything else, as font subsetting, can run inside of the (snapshot) tests
 vi.mock(
@@ -160,11 +166,13 @@ vi.mock(
   },
 );
 
-// ReactDOM is located inside index.tsx file
-// as a result, we need a place for it to render into
-const element = document.createElement("div");
-element.id = "root";
-document.body.appendChild(element);
+if (IS_BROWSER_ENV) {
+  // ReactDOM is located inside index.tsx file
+  // as a result, we need a place for it to render into
+  const element = document.createElement("div");
+  element.id = "root";
+  document.body.appendChild(element);
+}
 
 const _consoleError = console.error.bind(console);
 console.error = (...args) => {

@@ -14,8 +14,14 @@ import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 
 import type { DsaBridgeHub } from "./dsaBridgeHub";
 import { createDsaMcpServer } from "./dsaMcpServer";
+import {
+  SlidingWindowRateLimiter,
+  UDVE_SECURITY_LIMITS,
+  resolveAllowedCorsOrigin,
+  verifyMcpRequestAuth,
+} from "../udve/security";
 
-const MAX_BODY_BYTES = 4 * 1024 * 1024;
+const MAX_BODY_BYTES = UDVE_SECURITY_LIMITS.MAX_HTTP_BODY_BYTES;
 const SESSION_IDLE_MS = 30 * 60_000;
 
 interface HttpMcpSession {
@@ -25,12 +31,11 @@ interface HttpMcpSession {
 }
 
 function setCorsHeaders(req: IncomingMessage, res: ServerResponse): void {
-  const origin = req.headers.origin;
-  res.setHeader("Access-Control-Allow-Origin", origin || "*");
+  res.setHeader("Access-Control-Allow-Origin", resolveAllowedCorsOrigin(req));
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type, Mcp-Session-Id, Accept, Last-Event-ID",
+    "Content-Type, Mcp-Session-Id, Accept, Last-Event-ID, Authorization, X-MCP-Token, X-UDVE-Token",
   );
   res.setHeader("Access-Control-Expose-Headers", "Mcp-Session-Id");
 }
@@ -59,6 +64,7 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
 
 export function createMcpHttpHandler(hub: DsaBridgeHub) {
   const sessions = new Map<string, HttpMcpSession>();
+  const rateLimiter = new SlidingWindowRateLimiter();
 
   const cleanupTimer = setInterval(() => {
     const cutoff = Date.now() - SESSION_IDLE_MS;
@@ -89,6 +95,34 @@ export function createMcpHttpHandler(hub: DsaBridgeHub) {
     if (req.method === "OPTIONS") {
       res.statusCode = 204;
       res.end();
+      return true;
+    }
+
+    const auth = verifyMcpRequestAuth(req);
+    if (!auth.authorized) {
+      res.statusCode = 401;
+      res.setHeader("Content-Type", "application/json");
+      res.end(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          error: { code: -32001, message: auth.reason ?? "Unauthorized" },
+          id: null,
+        }),
+      );
+      return true;
+    }
+
+    const rate = rateLimiter.check(rateLimiter.getClientKey(req));
+    if (!rate.allowed) {
+      res.statusCode = 429;
+      res.setHeader("Content-Type", "application/json");
+      res.end(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          error: { code: -32002, message: "Rate limit exceeded" },
+          id: null,
+        }),
+      );
       return true;
     }
 
