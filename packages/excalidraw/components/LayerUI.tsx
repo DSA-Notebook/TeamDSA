@@ -291,7 +291,10 @@ const LayerUI = ({
 
   const renderFixedSideContainer = () => {
     const shouldRenderSelectedShapeActions =
-      defaultUIEnabled && showSelectedShapeActions(appState, elements);
+      defaultUIEnabled && showSelectedShapeActions(appState, elements) &&
+      !elements.some((element) =>
+        appState.selectedElementIds[element.id] && element.customData?.isDsaMcp
+      );
 
     const shouldShowStats =
       defaultUIEnabled &&

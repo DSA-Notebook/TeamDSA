@@ -4,6 +4,7 @@
  * Feature F-29: Dual-Experience Live State Bridge
  */
 
+import "./NotebookLayout.scss";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import type { AppExperienceMode, AppUserProfile, AppShellProps } from "./types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
@@ -43,6 +44,7 @@ import {
   IconKey,
 } from "../components/icons/PlatformIcons";
 import { SmartZeroModal } from "../platform/ui/SmartZeroModal";
+import { DsaStateEngine, type DsaNotebookState, type DsaPatternId } from "../../../server/dsa/dsaStateModel";
 import { useDsaMcpBridge } from "../dsa-mcp/useDsaMcpBridge";
 import { McpStatusWidget } from "../dsa-mcp/McpStatusWidget";
 import {
@@ -53,7 +55,8 @@ import {
 import { LearningSessionCard } from "../dsa-mcp/LearningSessionCard";
 import { DsaContextualToolbar } from "../dsa-mcp/DsaContextualToolbar";
 import { DsaDeveloperInspector } from "../dsa-mcp/DsaDeveloperInspector";
-import type { InteractionStyle } from "../../../server/dsa/learningSessionModel";
+import { DsaVariablePointerPanel } from "../dsa-mcp/DsaVariablePointerPanel";
+import { DsaNodePortOverlay } from "../dsa-mcp/DsaNodePortOverlay";
 
 export const AppShell: React.FC<AppShellProps> = ({
   initialMode,
@@ -155,7 +158,10 @@ export const AppShell: React.FC<AppShellProps> = ({
   const [isAboutModalOpen, setIsAboutModalOpen] = useState<boolean>(false);
   const [isMcpModalOpen, setIsMcpModalOpen] = useState<boolean>(false);
   const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
+  const [isVarPanelOpen, setIsVarPanelOpen] = useState<boolean>(false);
   const [isDevInspectorOpen, setIsDevInspectorOpen] = useState<boolean>(false);
+  const [isLessonDismissed, setIsLessonDismissed] = useState<boolean>(false);
+  const lastLessonSigRef = useRef<string | null>(null);
   const [authModalRole, setAuthModalRole] = useState<"teacher" | "student" | "personal" | undefined>(undefined);
   const [standaloneApi, setStandaloneApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const [guestAssociationBannerDismissed, setGuestAssociationBannerDismissed] = useState<boolean>(false);
@@ -368,17 +374,76 @@ export const AppShell: React.FC<AppShellProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeNotebook?.id]);
 
-  const activePageId =
-    activeNotebook?.activePageId || activeNotebook?.pages?.[0]?.id || "page-1";
+  const managerRef = useRef<() => void>(null);
+  const addPageRef = useRef<(state: DsaNotebookState) => void>(null);
+  const currentPage = activeNotebook?.pages.find((p) => p.id === activeNotebook.activePageId)
+    ?? activeNotebook?.pages[0];
+  const activePageId = currentPage?.id ?? "page-1";
 
   const dsaMcpStatus = useDsaMcpBridge({
     excalidrawAPI: standaloneApi,
     notebookId: activeNotebook?.id || "default",
     notebookTitle: activeNotebook?.title || "DSA Notebook",
     pageId: activePageId,
+    initialState: currentPage?.dsaState,
+    pageElements: currentPage?.elements,
+    pageView: currentPage?.appState,
     ownerWindow: win,
     enabled: mode === "whiteboard",
   });
+
+  const insertComponent: typeof dsaMcpStatus.executeDsaAction = (tool, args, point) => {
+    if (tool === "load_pattern" && activeNotebook && addPageRef.current &&
+        (standaloneApi?.getSceneElements().length || (dsaMcpStatus.dsaState?.version ?? 1) > 1)) {
+      try {
+        const starter = new DsaStateEngine(activeNotebook.id, activePageId);
+        starter.loadPattern({ pattern: args.pattern as DsaPatternId });
+        addPageRef.current(starter.getSnapshot());
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: String(err) };
+      }
+    }
+    return dsaMcpStatus.executeDsaAction(tool, args, point);
+  };
+
+  useEffect(() => {
+    const state = dsaMcpStatus.dsaState;
+    const current = activeNotebookRef.current;
+    if (!state || !current || state.notebookId !== current.id ||
+        state.pageId !== current.activePageId) return;
+    const pages = current.pages.map((page) => page.id === state.pageId
+      ? { ...page, dsaState: state } : page);
+    activeNotebookRef.current = { ...current, pages };
+    syncNotebookPages(current.id, pages, current.activePageId, win);
+  }, [dsaMcpStatus.dsaState, win]);
+
+  // Auto-surface LearningSessionCard when a new lesson starts or a new AI step is added via MCP.
+  // Manual "+ Step" checkpoints should not force-reopen a card the user explicitly dismissed.
+  useEffect(() => {
+    const sess = dsaMcpStatus.learningSession;
+    if (!sess) {
+      lastLessonSigRef.current = null;
+      setIsLessonDismissed(false);
+      return;
+    }
+    const lastStep = sess.steps[sess.steps.length - 1];
+    const sig = `${sess.id}:${sess.steps.length}:${lastStep?.source ?? "ai"}`;
+    const prevSig = lastLessonSigRef.current;
+    const prevSessionId = prevSig ? prevSig.split(":")[0] : null;
+    if (prevSig !== sig) {
+      lastLessonSigRef.current = sig;
+      if (prevSessionId !== sess.id || lastStep?.source !== "user") {
+        setIsLessonDismissed(false);
+      }
+    }
+  }, [
+    dsaMcpStatus.learningSession?.id,
+    dsaMcpStatus.learningSession?.steps.length,
+    dsaMcpStatus.learningSession?.steps[
+      Math.max(0, (dsaMcpStatus.learningSession?.steps.length ?? 1) - 1)
+    ]?.source,
+  ]);
 
   // Global DSA Undo / Redo shortcuts (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y)
   useEffect(() => {
@@ -412,34 +477,34 @@ export const AppShell: React.FC<AppShellProps> = ({
     dsaMcpStatus.redoDsa,
   ]);
 
-  const activePageRecord = useMemo(() => {
-    if (!activeNotebook) return undefined;
-    return (
-      activeNotebook.pages.find((p) => p.id === activePageId) ||
-      activeNotebook.pages[0]
-    );
-  }, [activeNotebook, activePageId]);
-
   const hasCanvasContent = useMemo(() => {
     const pageHasElements = Boolean(
-      activePageRecord?.elements?.some((e: any) => !e?.isDeleted),
+      currentPage?.elements?.some((e) => !e?.isDeleted),
     );
     const dsa = dsaMcpStatus.dsaState;
     const dsaHasContent = Boolean(
       dsa &&
         (Object.keys(dsa.structures).length > 0 ||
+          Object.keys(dsa.nodes ?? {}).length > 0 ||
           Object.keys(dsa.pointers).length > 0 ||
           Object.keys(dsa.variables).length > 0 ||
           dsa.userAnnotations.length > 0),
     );
     return pageHasElements || dsaHasContent;
-  }, [activePageRecord, dsaMcpStatus.dsaState]);
+  }, [currentPage, dsaMcpStatus.dsaState]);
 
   const handleNotebookPagesChange = React.useCallback(
-    (pages: any[], activePageId: string) => {
+    (pages: NotebookRecord["pages"], activePageId: string) => {
       const current = activeNotebookRef.current;
-      if (!current) return;
+      if (!current || pages[0]?.lessonId !== current.id) return;
+      pages = pages.map((page) => {
+        const saved = current.pages.find((p) => p.id === page.id);
+        return saved ? { ...page, dsaState: saved.dsaState ?? page.dsaState,
+          elements: page.id === current.activePageId && page.id === activePageId
+            ? saved.elements : page.elements } : page;
+      });
       activeNotebookRef.current = { ...current, pages, activePageId };
+      setActiveNotebook(activeNotebookRef.current);
       syncNotebookPages(current.id, pages, activePageId, win);
     },
     [win],
@@ -508,6 +573,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Header: Floating Liquid Glass pills on Homepage (zero strip); full bar inside workspaces */}
       <header
         data-testid="app-shell-navbar"
+        data-notebook={mode === "whiteboard" ? "true" : undefined}
         className={mode === "home" ? undefined : "sz-glass-primary"}
         style={
           mode === "home"
@@ -599,6 +665,8 @@ export const AppShell: React.FC<AppShellProps> = ({
               </span>
               <NotebookWorkspaceBar
                 variant="topbar"
+                managerRef={managerRef}
+                onOpenClassroom={() => handleSwitchMode("home")}
                 excalidrawAPI={standaloneApi}
                 activeNotebook={activeNotebook}
                 onSelectNotebook={(nb) => {
@@ -619,7 +687,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           )}
         </div>
 
-        {/* Center Navigation / Interaction Style */}
+        {/* Center Navigation (Unified Modeless Workspace — no Teach/Practice/Collaborate switcher) */}
         {mode !== "home" && (
           <nav
             data-testid="experience-mode-nav"
@@ -630,69 +698,10 @@ export const AppShell: React.FC<AppShellProps> = ({
               pointerEvents: "auto",
             }}
           >
-            {mode === "whiteboard" ? (
-              <div
-                data-testid="interaction-mode-switcher"
-                role="group"
-                aria-label="Workspace interaction style"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  padding: "2px",
-                  borderRadius: "8px",
-                  background: "#f4f4f5",
-                  border: "1px solid #e4e4e7",
-                  gap: "2px",
-                  flexShrink: 0,
-                }}
-              >
-                {(
-                  [
-                    { id: "teach", label: "Teach" },
-                    { id: "practice", label: "Practice" },
-                    { id: "collaborate", label: "Collaborate" },
-                  ] as Array<{ id: InteractionStyle; label: string }>
-                ).map((item) => {
-                  const active = dsaMcpStatus.interactionMode === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      data-testid={`interaction-mode-${item.id}`}
-                      aria-pressed={active}
-                      onClick={() => {
-                        dsaMcpStatus.setInteractionMode(item.id);
-                        if (item.id === "practice") {
-                          setIsPaletteOpen(true);
-                        }
-                      }}
-                      style={{
-                        padding: "3px 10px",
-                        fontSize: "11.5px",
-                        fontWeight: active ? 600 : 500,
-                        borderRadius: "6px",
-                        border: "none",
-                        cursor: "pointer",
-                        whiteSpace: "nowrap",
-                        backgroundColor: active ? "#ffffff" : "transparent",
-                        color: active ? "#18181b" : "#71717a",
-                        boxShadow: active
-                          ? "0 1px 2px rgba(9, 9, 11, 0.06)"
-                          : "none",
-                        transition: "all 0.15s ease",
-                      }}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-
             <button
               type="button"
               data-testid="switch-mode-home-btn"
-              onClick={() => handleSwitchMode("home")}
+              onClick={() => mode === "whiteboard" ? managerRef.current?.() : handleSwitchMode("home")}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -708,7 +717,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 whiteSpace: "nowrap",
               }}
             >
-              <span>Notebooks</span>
+              <span>{mode === "whiteboard" ? "Notebooks" : "Classroom"}</span>
             </button>
 
             {(mode !== "whiteboard" ||
@@ -803,6 +812,8 @@ export const AppShell: React.FC<AppShellProps> = ({
               isOpen={isMcpModalOpen}
               onOpenChange={setIsMcpModalOpen}
               onOpenDevInspector={() => setIsDevInspectorOpen(true)}
+              isLessonDismissed={isLessonDismissed}
+              onRestoreLesson={() => setIsLessonDismissed(false)}
               ownerDocument={doc}
               ownerWindow={win}
             />
@@ -873,22 +884,24 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </div>
                 {mode !== "home" && (
                   <>
-                    <span style={{ fontSize: "12px", fontWeight: 600, color: SZ_GLASS.textPrimary }}>
+                    <span style={{ fontSize: "12px", fontWeight: 500, color: SZ_GLASS.textPrimary }}>
                       {effectiveUser.name}
                     </span>
-                    <span
-                      style={{
-                        fontSize: "10px",
-                        fontWeight: 700,
-                        textTransform: "uppercase",
-                        color: SZ_GLASS.textMuted,
-                        backgroundColor: "rgba(148, 163, 184, 0.16)",
-                        padding: "2px 6px",
-                        borderRadius: "6px",
-                      }}
-                    >
-                      {effectiveUser.role}
-                    </span>
+                    {mode !== "whiteboard" && (
+                      <span
+                        style={{
+                          fontSize: "10px",
+                          fontWeight: 700,
+                          textTransform: "uppercase",
+                          color: SZ_GLASS.textMuted,
+                          backgroundColor: "rgba(148, 163, 184, 0.16)",
+                          padding: "2px 6px",
+                          borderRadius: "6px",
+                        }}
+                      >
+                        {effectiveUser.role}
+                      </span>
+                    )}
                   </>
                 )}
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: SZ_GLASS.textMuted }}>
@@ -1193,6 +1206,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               {mode === "whiteboard" && activeNotebook && (
                 <div
                   data-testid="dsa-canvas-dropzone"
+                  data-occupied={hasCanvasContent}
                   style={{ width: "100%", height: "100%", position: "relative" }}
                   onDragOver={(e) => {
                     if (
@@ -1211,7 +1225,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     e.preventDefault();
                     try {
                       const payload = JSON.parse(raw) as PaletteDragPayload;
-                      dsaMcpStatus.executeDsaAction(
+                      insertComponent(
                         payload.toolName,
                         payload.args,
                         { clientX: e.clientX, clientY: e.clientY },
@@ -1230,11 +1244,38 @@ export const AppShell: React.FC<AppShellProps> = ({
                     onExcalidrawAPI={(api) => setStandaloneApi(api)}
                   />
 
-                  <DsaComponentPalette
-                    isOpen={isPaletteOpen}
-                    onToggleOpen={setIsPaletteOpen}
+                  <DsaNodePortOverlay
+                    excalidrawAPI={standaloneApi}
                     dsaState={dsaMcpStatus.dsaState}
                     onExecuteAction={dsaMcpStatus.executeDsaAction}
+                    ownerWindow={win}
+                  />
+
+                  <DsaComponentPalette
+                    isOpen={isPaletteOpen}
+                    onToggleOpen={(open) => {
+                      setIsPaletteOpen(open);
+                      if (open) setIsVarPanelOpen(false);
+                    }}
+                    dsaState={dsaMcpStatus.dsaState}
+                    onExecuteAction={insertComponent}
+                    ownerDocument={doc}
+                  />
+
+                  <DsaVariablePointerPanel
+                    isOpen={isVarPanelOpen}
+                    onToggleOpen={(open) => {
+                      setIsVarPanelOpen(open);
+                      if (open) setIsPaletteOpen(false);
+                    }}
+                    dsaState={dsaMcpStatus.dsaState}
+                    learningSession={dsaMcpStatus.learningSession}
+                    onExecuteAction={dsaMcpStatus.executeDsaAction}
+                    onRestoreSnapshot={dsaMcpStatus.restoreDsaSnapshot}
+                    onRecordStep={dsaMcpStatus.recordCheckpoint}
+                    onNavigateLearning={dsaMcpStatus.navigateLearning}
+                    onClearTimeline={dsaMcpStatus.clearTimeline}
+                    ownerDocument={doc}
                   />
 
                   <DsaContextualToolbar
@@ -1255,6 +1296,11 @@ export const AppShell: React.FC<AppShellProps> = ({
 
                   {/* Whiteboard Pages Manager (Bottom-Left Drawer, clear of Excalidraw Zoom Bar) */}
                   <WhiteboardPagesBar
+                    key={`pages-${activeNotebook.id}`}
+                    initialPageId={activePageId}
+                    initialPages={activeNotebook.pages}
+                    currentState={dsaMcpStatus.dsaState}
+                    addPageRef={addPageRef}
                     excalidrawAPI={standaloneApi}
                     lessonId={activeNotebook.id}
                     role={effectiveUser?.role === "student" ? "student" : "teacher"}
@@ -1264,106 +1310,125 @@ export const AppShell: React.FC<AppShellProps> = ({
                     ownerWindow={win}
                   />
 
-                  {dsaMcpStatus.interactionMode !== "practice" && (
+                  {dsaMcpStatus.learningSession && !isLessonDismissed && (
                     <LearningSessionCard
                       session={dsaMcpStatus.learningSession}
                       replayFlashVersion={dsaMcpStatus.replayFlashVersion}
                       ownerWindow={win}
                       onNavigate={dsaMcpStatus.navigateLearning}
+                      onRecordStep={() => dsaMcpStatus.recordCheckpoint()}
+                      onDismiss={() => setIsLessonDismissed(true)}
                     />
                   )}
 
-                  {/* Minimalist Non-blocking Empty-State Prompt */}
-                  {!hasCanvasContent &&
-                    !(dsaMcpStatus.interactionMode !== "practice" && dsaMcpStatus.learningSession) && (
+                  {dsaMcpStatus.learningSession && isLessonDismissed && (
+                    <div className="notebook-lesson-restore"
+                      style={{
+                        position: "absolute",
+                        bottom: "22px",
+                        left: "50%",
+                        transform: "translateX(-50%)",
+                        zIndex: SZ_LAYERS.FLOATING_CONTROLS,
+                        pointerEvents: "auto",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        data-testid="lesson-restore-pill"
+                        onClick={() => setIsLessonDismissed(false)}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          height: "30px",
+                          padding: "0 12px",
+                          borderRadius: "9999px",
+                          border: "1px solid #bfdbfe",
+                          background: "rgba(255, 255, 255, 0.96)",
+                          color: "#2563eb",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          boxShadow: "0 2px 10px rgba(9, 9, 11, 0.08)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <span>Show timeline</span>
+                        <span style={{ color: "#71717a", fontWeight: 500 }}>
+                          ({Math.max(1, dsaMcpStatus.learningSession.currentStepIndex + 1)}/
+                          {dsaMcpStatus.learningSession.steps.length})
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Whisper-quiet Non-blocking Empty-State Prompt */}
+                  {!hasCanvasContent && !dsaMcpStatus.learningSession && (
                     <div
                       data-testid="dsa-empty-state"
                       style={{
                         position: "absolute",
-                        inset: 0,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
+                        bottom: "28px",
+                        left: "50%",
+                        transform: "translateX(-50%)",
                         pointerEvents: "none",
                         zIndex: SZ_LAYERS.FLOATING_CONTROLS - 1,
-                        padding: "24px",
                       }}
                     >
                       <div
                         style={{
-                          maxWidth: "380px",
-                          padding: "18px 22px",
-                          borderRadius: "12px",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "10px",
+                          padding: "6px 8px 6px 14px",
+                          borderRadius: "9999px",
                           border: "1px solid #e4e4e7",
-                          background: "rgba(255, 255, 255, 0.94)",
-                          textAlign: "center",
+                          background: "rgba(255, 255, 255, 0.92)",
+                          backdropFilter: "blur(8px)",
                           pointerEvents: "auto",
-                          boxShadow: "0 1px 2px rgba(9, 9, 11, 0.04), 0 8px 24px rgba(9, 9, 11, 0.06)",
+                          boxShadow: "0 2px 10px rgba(9, 9, 11, 0.06)",
+                          whiteSpace: "nowrap",
                         }}
                       >
-                        <div
+                        <span style={{ fontSize: "12px", color: "#52525b" }}>
+                          Blank canvas
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="empty-state-open-palette-btn"
+                          onClick={() => {
+                            setIsVarPanelOpen(false);
+                            setIsPaletteOpen(true);
+                          }}
                           style={{
-                            fontSize: "14px",
-                            fontWeight: 600,
-                            color: "#18181b",
-                            marginBottom: "6px",
+                            padding: "5px 12px",
+                            fontSize: "12px",
+                            fontWeight: 500,
+                            color: "#ffffff",
+                            backgroundColor: "#2563eb",
+                            border: "none",
+                            borderRadius: "9999px",
+                            cursor: "pointer",
                           }}
                         >
-                          Start with a data structure or connect AI
-                        </div>
-                        <p
+                          + Insert
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="empty-state-connect-mcp-btn"
+                          onClick={() => setIsMcpModalOpen(true)}
                           style={{
-                            margin: "0 0 14px",
-                            fontSize: "12.5px",
-                            lineHeight: 1.48,
-                            color: "#71717a",
+                            padding: "5px 10px",
+                            fontSize: "12px",
+                            fontWeight: 500,
+                            color: "#52525b",
+                            backgroundColor: "transparent",
+                            border: "none",
+                            borderRadius: "9999px",
+                            cursor: "pointer",
                           }}
                         >
-                          Add arrays, pointers, and variables to sketch, or connect an AI tutor to walk through steps live.
-                        </p>
-                        <div
-                          style={{
-                            display: "flex",
-                            flexWrap: "wrap",
-                            justifyContent: "center",
-                            gap: "8px",
-                          }}
-                        >
-                          <button
-                            type="button"
-                            data-testid="empty-state-open-palette-btn"
-                            onClick={() => setIsPaletteOpen(true)}
-                            style={{
-                              padding: "7px 14px",
-                              fontSize: "12px",
-                              fontWeight: 600,
-                              color: "#ffffff",
-                              backgroundColor: "#2563eb",
-                              border: "none",
-                              borderRadius: "8px",
-                              cursor: "pointer",
-                            }}
-                          >
-                            Add component
-                          </button>
-                          <button
-                            type="button"
-                            data-testid="empty-state-connect-mcp-btn"
-                            onClick={() => setIsMcpModalOpen(true)}
-                            style={{
-                              padding: "7px 14px",
-                              fontSize: "12px",
-                              fontWeight: 500,
-                              color: "#18181b",
-                              backgroundColor: "#ffffff",
-                              border: "1px solid #e4e4e7",
-                              borderRadius: "8px",
-                              cursor: "pointer",
-                            }}
-                          >
-                            Connect AI
-                          </button>
-                        </div>
+                          Connect AI
+                        </button>
                       </div>
                     </div>
                   )}

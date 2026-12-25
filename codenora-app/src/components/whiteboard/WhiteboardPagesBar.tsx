@@ -14,7 +14,10 @@ import { resolveDomOwnership } from "../../platform/utils/domOwnership";
 import { SZ_LAYERS } from "../../platform/constants/layers";
 import { glassSurfaceStyle, SZ_GLASS } from "../../platform/constants/liquidGlass";
 
+type PageState = import("../../../../server/dsa/dsaStateModel").DsaNotebookState;
+
 export interface WhiteboardPage {
+  dsaState?: PageState;
   id: string;
   lessonId: string;
   name: string;
@@ -30,6 +33,10 @@ export interface WhiteboardPage {
 export interface WhiteboardPagesBarProps {
   excalidrawAPI: ExcalidrawImperativeAPI | null;
   lessonId?: string;
+  initialPages?: WhiteboardPage[];
+  initialPageId?: string;
+  currentState?: PageState | null;
+  addPageRef?: React.Ref<(state: PageState) => void>;
   role?: "teacher" | "student" | "admin";
   canEditPages?: boolean;
   onActivePageChange?: (page: WhiteboardPage) => void;
@@ -88,6 +95,10 @@ function loadPagesForKey(storageKey: string, lessonId: string): WhiteboardPage[]
 export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
   excalidrawAPI,
   lessonId = "default_workspace",
+  initialPages,
+  initialPageId,
+  currentState,
+  addPageRef,
   role = "teacher",
   canEditPages,
   onActivePageChange,
@@ -103,11 +114,11 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
 
   // State: Pages list and active page ID
   const [pages, setPages] = useState<WhiteboardPage[]>(() =>
-    loadPagesForKey(storageKey, lessonId),
+    initialPages?.length ? initialPages : loadPagesForKey(storageKey, lessonId),
   );
 
   const [activePageId, setActivePageId] = useState<string>(() => {
-    return pages[0]?.id || "page_intro_1";
+    return pages.find((page) => page.id === initialPageId)?.id || pages[0]?.id || "page_intro_1";
   });
 
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -127,12 +138,12 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
       const loaded = loadPagesForKey(storageKey, lessonId);
       setPages(loaded);
       setActivePageId(loaded[0]?.id || "page_1");
-      if (excalidrawAPI && !excalidrawAPI.isDestroyed) {
+      if (!initialPages && excalidrawAPI && !excalidrawAPI.isDestroyed) {
         try {
           excalidrawAPI.updateScene({
             elements: loaded[0]?.elements || [],
             captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-            commitToHistory: false,
+            commitToHistory: true,
           } as any);
         } catch {}
       }
@@ -160,12 +171,17 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
       if (!excalidrawAPI || excalidrawAPI.isDestroyed) return;
       try {
         const currentElements = excalidrawAPI.getSceneElements();
+        const view = excalidrawAPI.getAppState?.();
         setPages((prev) =>
           prev.map((p) =>
             p.id === pageId
               ? {
                   ...p,
                   elements: currentElements,
+                  appState: view && initialPages
+                    ? { scrollX: view.scrollX, scrollY: view.scrollY, zoom: view.zoom }
+                    : p.appState,
+                  dsaState: currentState?.pageId === pageId ? currentState : p.dsaState,
                   updatedAt: Date.now(),
                 }
               : p,
@@ -173,7 +189,7 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
         );
       } catch {}
     },
-    [excalidrawAPI],
+    [excalidrawAPI, currentState],
   );
 
   // Switch to a new page
@@ -191,7 +207,7 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
     setActivePageId(targetPageId);
 
     // 4. Update Excalidraw scene with target page's elements
-    if (excalidrawAPI && !excalidrawAPI.isDestroyed) {
+    if (!initialPages && excalidrawAPI && !excalidrawAPI.isDestroyed) {
       try {
         excalidrawAPI.updateScene({
           elements: target.elements || [],
@@ -203,7 +219,7 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
   };
 
   // Create new page
-  const handleAddPage = () => {
+  const handleAddPage = (state?: PageState) => {
     saveCurrentCanvasToPage(activePageId);
     const newIndex = pages.length;
     const now = Date.now();
@@ -218,10 +234,11 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
       isPublished: true,
     };
 
+    if (state) newPage.dsaState = { ...state, pageId: newPage.id };
     setPages((prev) => [...prev, newPage]);
     setActivePageId(newPage.id);
 
-    if (excalidrawAPI && !excalidrawAPI.isDestroyed) {
+    if (!initialPages && excalidrawAPI && !excalidrawAPI.isDestroyed) {
       try {
         excalidrawAPI.updateScene({
           elements: [],
@@ -231,6 +248,8 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
       } catch {}
     }
   };
+
+  React.useImperativeHandle(addPageRef, () => handleAddPage);
 
   // Duplicate page
   const handleDuplicatePage = (pageToDup: WhiteboardPage, e: React.MouseEvent) => {
@@ -247,7 +266,12 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
       updatedAt: now,
     };
 
-    setPages((prev) => [...prev, newPage]);
+    setPages((prev) => {
+      const source = prev.find((p) => p.id === pageToDup.id)!;
+      const copy = JSON.parse(JSON.stringify({ ...newPage, elements: source.elements, appState: source.appState, dsaState: source.dsaState })) as WhiteboardPage;
+      if (copy.dsaState) copy.dsaState.pageId = copy.id;
+      return [...prev, copy];
+    });
   };
 
   // Reorder page (direction: -1 for left/up, 1 for right/down)
@@ -286,7 +310,7 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
     if (activePageId === pageId) {
       const nextActive = remaining[0];
       setActivePageId(nextActive.id);
-      if (excalidrawAPI && !excalidrawAPI.isDestroyed) {
+      if (!initialPages && excalidrawAPI && !excalidrawAPI.isDestroyed) {
         try {
           excalidrawAPI.updateScene({
             elements: nextActive.elements || [],
@@ -374,9 +398,9 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
               <span style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a" }}>
                 Whiteboard Pages ({pages.length})
               </span>
-              <span style={{ fontSize: "11px", color: "#64748b" }}>
-                Organize sections & student notes
-              </span>
+              {!initialPages && <span style={{ fontSize: "11px", color: "#64748b" }}>
+                Organize sections &amp; student notes
+              </span>}
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -384,7 +408,7 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
                 <button
                   type="button"
                   data-testid="add-whiteboard-page-btn"
-                  onClick={handleAddPage}
+                  onClick={() => handleAddPage()}
                   style={{
                     display: "inline-flex",
                     alignItems: "center",
@@ -727,7 +751,10 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
       <button
         type="button"
         data-testid="whiteboard-pages-trigger-btn"
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={() => {
+          if (!isOpen) saveCurrentCanvasToPage(activePageId);
+          setIsOpen((prev) => !prev);
+        }}
         className={isOpen ? "sz-glass-button sz-glass-button--primary" : "sz-glass-floating sz-glass-button"}
         style={{
           ...(isOpen ? {} : glassSurfaceStyle("floating")),

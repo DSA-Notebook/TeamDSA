@@ -17,6 +17,7 @@ export const DsaDeveloperInspector: React.FC<DsaDeveloperInspectorProps> = ({
 
   const dsa = status.dsaState;
   const structuresCount = dsa ? Object.keys(dsa.structures).length : 0;
+  const nodesCount = dsa ? Object.keys(dsa.nodes ?? {}).length : 0;
   const pointersCount = dsa ? Object.keys(dsa.pointers).length : 0;
   const variablesCount = dsa ? Object.keys(dsa.variables).length : 0;
   const annotationsCount = dsa ? dsa.userAnnotations.length : 0;
@@ -29,8 +30,8 @@ export const DsaDeveloperInspector: React.FC<DsaDeveloperInspectorProps> = ({
       style={{
         position: "absolute",
         top: "58px",
-        right: "16px",
-        width: "300px",
+        right: "60px",
+        width: "min(300px, calc(100% - 72px))",
         maxHeight: "calc(100% - 140px)",
         zIndex: 26,
         display: "flex",
@@ -105,7 +106,7 @@ export const DsaDeveloperInspector: React.FC<DsaDeveloperInspectorProps> = ({
           <code style={{ fontSize: "11px", color: "#52525b" }}>{status.sessionId}</code>
           <span style={{ color: "#71717a" }}>Objects</span>
           <span>
-            {structuresCount} arrays · {pointersCount} pointers · {variablesCount} vars · {annotationsCount} notes
+            {structuresCount} structures · {nodesCount} nodes · {pointersCount} pointers · {variablesCount} vars · {annotationsCount} notes
           </span>
         </div>
 

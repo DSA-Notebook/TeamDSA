@@ -9,21 +9,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CaptureUpdateAction } from "@excalidraw/element";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import {
   DsaStateEngine,
-  type ComparisonOperandRef,
-  type ComparisonOperator,
-  type DsaHighlightStyle,
+  executeDsaMutation,
   type DsaNotebookState,
-  type DsaPrimitiveValue,
-  type PointerBindingMode,
-  type PointerPlacement,
 } from "../../../server/dsa/dsaStateModel";
 import {
   LearningSessionEngine,
-  type InteractionStyle,
   type LearningSessionState,
 } from "../../../server/dsa/learningSessionModel";
 import type { ServerToBrowserMessage } from "../../../server/mcp/dsaBridgeHub";
@@ -38,6 +32,9 @@ export interface UseDsaMcpBridgeOptions {
   notebookId?: string;
   notebookTitle?: string;
   pageId?: string;
+  initialState?: DsaNotebookState;
+  pageElements?: readonly ExcalidrawElement[];
+  pageView?: Partial<AppState>;
   ownerWindow?: Window | null;
   enabled?: boolean;
 }
@@ -55,7 +52,17 @@ export type LearningNavigationAction =
   | "pause"
   | "resume"
   | "reset_step"
-  | "reset_lesson";
+  | "reset_lesson"
+  | "record_step"
+  | "clear";
+
+export interface RecordCheckpointInput {
+  title?: string;
+  explanation?: string;
+  codeLine?: number | null;
+  code?: string;
+  codePreset?: string;
+}
 
 export interface DsaMcpBridgeStatus {
   bridgeConnected: boolean;
@@ -63,15 +70,15 @@ export interface DsaMcpBridgeStatus {
   sessionId: string;
   dsaState: DsaNotebookState | null;
   learningSession: LearningSessionState | null;
-  interactionMode: InteractionStyle;
   replayFlashVersion: number;
   lastToolEvent: { tool: string; timestamp: number } | null;
   recentToolEvents: Array<{ tool: string; timestamp: number }>;
   saveStatus: "saved" | "syncing";
+  aiWritesPaused: boolean;
   canUndo: boolean;
   canRedo: boolean;
   httpEndpointUrl: string;
-  setInteractionMode: (mode: InteractionStyle) => void;
+  setAiWritesPaused: (paused: boolean) => void;
   executeDsaAction: (
     toolName: string,
     args: Record<string, unknown>,
@@ -79,11 +86,14 @@ export interface DsaMcpBridgeStatus {
   ) => DsaActionResult;
   undoDsa: () => boolean;
   redoDsa: () => boolean;
+  restoreDsaSnapshot: (snapshot: DsaNotebookState) => void;
   clearSelection: () => void;
   navigateLearning: (
     action: LearningNavigationAction,
     stepIndex?: number,
   ) => void;
+  recordCheckpoint: (input?: RecordCheckpointInput) => void;
+  clearTimeline: () => void;
   convertClientToScenePoint: (
     clientX: number,
     clientY: number,
@@ -95,148 +105,7 @@ function runLocalDsaTool(
   toolName: string,
   args: Record<string, unknown>,
 ): void {
-  switch (toolName) {
-    case "create_array":
-      engine.createArray({
-        id: args.id as string | undefined,
-        label: args.label as string | undefined,
-        values: (args.values as DsaPrimitiveValue[]) ?? [10, 20, 30],
-        overwrite: args.overwrite as boolean | undefined,
-      });
-      break;
-    case "update_array_element":
-      engine.updateArrayElement({
-        arrayId: args.arrayId as string,
-        index: args.index as number,
-        value: args.value as DsaPrimitiveValue,
-      });
-      break;
-    case "insert_element":
-      engine.insertElement({
-        arrayId: args.arrayId as string,
-        index: args.index as number,
-        value: args.value as DsaPrimitiveValue,
-      });
-      break;
-    case "remove_element":
-      engine.removeElement({
-        arrayId: args.arrayId as string,
-        index: args.index as number,
-      });
-      break;
-    case "swap_elements":
-      engine.swapElements({
-        arrayId: args.arrayId as string,
-        indexA: args.indexA as number,
-        indexB: args.indexB as number,
-      });
-      break;
-    case "create_pointer":
-      engine.createPointer({
-        id: args.id as string | undefined,
-        name: args.name as string,
-        arrayId: args.arrayId as string,
-        index: args.index as number,
-        bindingMode: args.bindingMode as PointerBindingMode | undefined,
-        placement: args.placement as PointerPlacement | undefined,
-        color: args.color as string | undefined,
-        overwrite: args.overwrite as boolean | undefined,
-      });
-      break;
-    case "move_pointer":
-      engine.movePointer({
-        pointerId: args.pointerId as string,
-        index: args.index as number,
-        arrayId: args.arrayId as string | undefined,
-        placement: args.placement as PointerPlacement | undefined,
-      });
-      break;
-    case "remove_pointer":
-      engine.removePointer({
-        pointerId: args.pointerId as string,
-      });
-      break;
-    case "create_variable":
-      engine.createVariable({
-        name: args.name as string,
-        value: args.value as DsaPrimitiveValue,
-        label: args.label as string | undefined,
-        highlight: args.highlight as DsaHighlightStyle | undefined,
-        overwrite: args.overwrite as boolean | undefined,
-      });
-      break;
-    case "set_variable":
-      engine.setVariable({
-        name: args.name as string,
-        value: args.value as DsaPrimitiveValue,
-        highlight: args.highlight as DsaHighlightStyle | undefined,
-        createIfMissing: args.createIfMissing as boolean | undefined,
-      });
-      break;
-    case "compare_elements":
-      engine.compareElements({
-        left: args.left as ComparisonOperandRef,
-        right: args.right as ComparisonOperandRef,
-        operator: args.operator as ComparisonOperator | undefined,
-        label: args.label as string | undefined,
-        highlightOperands: args.highlightOperands as boolean | undefined,
-        append: args.append as boolean | undefined,
-      });
-      break;
-    case "highlight_elements":
-      engine.highlightElements({
-        arrayId: args.arrayId as string,
-        indices: args.indices as number[],
-        style: args.style as DsaHighlightStyle | undefined,
-        label: args.label as string | undefined,
-        replace: args.replace as boolean | undefined,
-      });
-      break;
-    case "clear_highlights":
-      engine.clearHighlights({
-        arrayId: args.arrayId as string | undefined,
-        clearComparisons: args.clearComparisons as boolean | undefined,
-      });
-      break;
-    case "rename_array":
-      engine.renameArray({
-        arrayId: args.arrayId as string,
-        label: args.label as string,
-      });
-      break;
-    case "duplicate_array":
-      engine.duplicateArray({
-        arrayId: args.arrayId as string,
-        newId: args.newId as string | undefined,
-        label: args.label as string | undefined,
-      });
-      break;
-    case "remove_array":
-      engine.removeArray({
-        arrayId: args.arrayId as string,
-      });
-      break;
-    case "update_pointer":
-      engine.updatePointer({
-        pointerId: args.pointerId as string,
-        name: args.name as string | undefined,
-        arrayId: args.arrayId as string | undefined,
-        index: args.index as number | undefined,
-        bindingMode: args.bindingMode as PointerBindingMode | undefined,
-      });
-      break;
-    case "rename_variable":
-      engine.renameVariable({
-        oldName: args.oldName as string,
-        newName: args.newName as string,
-      });
-      break;
-    case "remove_variable":
-      engine.removeVariable({
-        name: args.name as string,
-      });
-      break;
-  }
+  executeDsaMutation(engine, toolName, args);
 }
 
 function getOrCreateSessionId(win?: Window | null): string {
@@ -260,6 +129,7 @@ export function useDsaMcpBridge(
     notebookId = "default",
     notebookTitle = "DSA Notebook",
     pageId = "page-1",
+    initialState,
     ownerWindow,
     enabled = true,
   } = options;
@@ -270,8 +140,8 @@ export function useDsaMcpBridge(
   const [dsaState, setDsaState] = useState<DsaNotebookState | null>(null);
   const [learningSession, setLearningSession] =
     useState<LearningSessionState | null>(null);
-  const [interactionMode, setInteractionModeState] =
-    useState<InteractionStyle>("teach");
+  const [aiWritesPaused, setAiWritesPausedState] = useState(false);
+
   const [replayFlashVersion, setReplayFlashVersion] = useState(0);
   const [lastToolEvent, setLastToolEvent] = useState<{
     tool: string;
@@ -295,9 +165,22 @@ export function useDsaMcpBridge(
   const redoStackRef = useRef<DsaNotebookState[]>([]);
   const dsaStateRef = useRef<DsaNotebookState | null>(null);
   const layoutOverridesRef = useRef<DsaLayoutOverrides>({});
+  const pageStatesRef = useRef<
+    Map<
+      string,
+      {
+        dsa: DsaNotebookState;
+        layout: DsaLayoutOverrides;
+        learning: LearningSessionState | null;
+      }
+    >
+  >(new Map());
+  const activeScopeKeyRef = useRef(initialState ? "" : `${notebookId}::${pageId}`);
+  const scopeMetaRef = useRef({ notebookId, notebookTitle, pageId });
+  scopeMetaRef.current = { notebookId, notebookTitle, pageId };
   const isApplyingRemoteRef = useRef(false);
   const prevElementsRef = useRef<readonly ExcalidrawElement[]>([]);
-  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
 
   const recordToolActivity = useCallback(
     (event: { tool: string; timestamp: number }) => {
@@ -325,9 +208,6 @@ export function useDsaMcpBridge(
       if (nextSession !== undefined) {
         localLearningEngineRef.current.loadState(nextSession);
         setLearningSession(nextSession);
-        if (nextSession) {
-          setInteractionModeState(nextSession.mode);
-        }
       }
       if (options?.isReplay) {
         setReplayFlashVersion((v) => v + 1);
@@ -357,7 +237,7 @@ export function useDsaMcpBridge(
     [excalidrawAPI],
   );
 
-  // Establish WebSocket connection to /ws/mcp
+  // Establish WebSocket connection to /ws/mcp (kept stable across page/notebook switches)
   useEffect(() => {
     if (!enabled || !ownerWindow) return;
     const WebSocketCtor = (ownerWindow as any).WebSocket as
@@ -369,11 +249,6 @@ export function useDsaMcpBridge(
 
     const protocol =
       ownerWindow.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${protocol}//${ownerWindow.location.host}/ws/mcp?sessionId=${encodeURIComponent(
-      sessionId,
-    )}&notebookId=${encodeURIComponent(notebookId)}&notebookTitle=${encodeURIComponent(
-      notebookTitle,
-    )}&pageId=${encodeURIComponent(pageId)}`;
 
     let disposed = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -381,6 +256,12 @@ export function useDsaMcpBridge(
     const connect = () => {
       if (disposed) return;
       try {
+        const meta = scopeMetaRef.current;
+        const wsUrl = `${protocol}//${ownerWindow.location.host}/ws/mcp?sessionId=${encodeURIComponent(
+          sessionId,
+        )}&notebookId=${encodeURIComponent(meta.notebookId)}&notebookTitle=${encodeURIComponent(
+          meta.notebookTitle,
+        )}&pageId=${encodeURIComponent(meta.pageId)}`;
         const ws = new WebSocketCtor(wsUrl);
         wsRef.current = ws;
 
@@ -390,12 +271,25 @@ export function useDsaMcpBridge(
             return;
           }
           setBridgeConnected(true);
+          // The active page may have changed during the handshake.
+          ws.send(JSON.stringify({
+            type: "notebook_switch", ...scopeMetaRef.current,
+            initialState: localDsaEngineRef.current.getSnapshot(),
+          }));
         };
 
         ws.onmessage = (event) => {
           if (disposed) return;
           try {
             const msg = JSON.parse(String(event.data)) as ServerToBrowserMessage;
+            if (msg.type !== "mcp_client_status") {
+              const scope = scopeMetaRef.current;
+              if (scope.notebookId !== msg.notebookId || scope.pageId !== msg.pageId) return;
+              setAiWritesPausedState(msg.aiWritesPaused);
+              // Wait for notebook_switch to seed a fresh hub from persisted state.
+              if (msg.type === "dsa_state_snapshot" && msg.state.version === 1 &&
+                  localDsaEngineRef.current.getSnapshot().version > 1 && !msg.learningSession) return;
+            }
             if (msg.type === "dsa_state_snapshot") {
               setActiveMcpClients(msg.activeMcpClients);
               if (msg.lastToolCall) {
@@ -441,10 +335,84 @@ export function useDsaMcpBridge(
       }
       setBridgeConnected(false);
     };
-  }, [enabled, ownerWindow, sessionId, applyRemoteState, notebookId, notebookTitle, pageId]);
+  }, [enabled, ownerWindow, sessionId, applyRemoteState, recordToolActivity]);
 
-  // Notify bridge when user switches notebook or page
+  // Isolate DSA state per (notebookId, pageId) and notify bridge on switch
   useEffect(() => {
+    const nextScopeKey = `${notebookId}::${pageId}`;
+    const prevScopeKey = activeScopeKeyRef.current;
+
+    if (nextScopeKey !== prevScopeKey) {
+      setAiWritesPausedState(false);
+      // Save outgoing page state (including unified checkpoint timeline)
+      if (prevScopeKey) {
+        pageStatesRef.current.set(prevScopeKey, {
+          dsa: localDsaEngineRef.current.getSnapshot(),
+          layout: { ...layoutOverridesRef.current },
+          learning: localLearningEngineRef.current.getState(),
+        });
+      }
+      activeScopeKeyRef.current = nextScopeKey;
+
+      // Restore incoming page state or start clean
+      const saved = pageStatesRef.current.get(nextScopeKey);
+      if (saved) {
+        layoutOverridesRef.current = { ...saved.layout };
+        localDsaEngineRef.current.loadSnapshot(saved.dsa);
+        localLearningEngineRef.current.loadState(saved.learning ?? null);
+        setLearningSession(saved.learning ?? null);
+      } else {
+        layoutOverridesRef.current = {};
+        localDsaEngineRef.current = new DsaStateEngine(notebookId, pageId);
+        if (initialState?.pageId === pageId && initialState.notebookId === notebookId) {
+          localDsaEngineRef.current.loadSnapshot(initialState);
+        }
+        localLearningEngineRef.current.clearSession();
+        setLearningSession(null);
+      }
+
+      undoStackRef.current = [];
+      redoStackRef.current = [];
+      syncHistoryFlags();
+
+      const nextSnap = localDsaEngineRef.current.getSnapshot();
+      dsaStateRef.current = nextSnap;
+      setDsaState(nextSnap);
+
+      if (excalidrawAPI) {
+        // Project the incoming drawing and semantic snapshot together. Applying
+        // the drawing first would look like a deletion on the outgoing page.
+        queueMicrotask(() => {
+          if (activeScopeKeyRef.current !== nextScopeKey) return;
+          const currentElements = options.pageElements ?? [];
+          const nextElements = reconcileDsaCanvas(
+            nextSnap,
+            currentElements,
+            layoutOverridesRef.current,
+          );
+          isApplyingRemoteRef.current = true;
+          try {
+            excalidrawAPI.updateScene({
+              elements: nextElements as any,
+              appState: {
+                selectedElementIds: {}, selectedGroupIds: {},
+                scrollX: options.pageView?.scrollX ?? 0,
+                scrollY: options.pageView?.scrollY ?? 0,
+                zoom: options.pageView?.zoom ?? { value: 1 as AppState["zoom"]["value"] },
+              },
+              captureUpdate: CaptureUpdateAction.NEVER,
+            });
+            excalidrawAPI.history?.clear();
+            prevElementsRef.current = nextElements;
+          } finally {
+            queueMicrotask(() => {
+              isApplyingRemoteRef.current = false;
+            });
+          }
+        });
+      }
+    }
+
     const ws = wsRef.current;
     if (ws && ws.readyState === 1) {
       ws.send(
@@ -453,10 +421,11 @@ export function useDsaMcpBridge(
           notebookId,
           notebookTitle,
           pageId,
+          initialState: localDsaEngineRef.current.getSnapshot(),
         }),
       );
     }
-  }, [notebookId, notebookTitle, pageId]);
+  }, [notebookId, notebookTitle, pageId, excalidrawAPI, syncHistoryFlags]);
 
   // Listen to manual user changes on the Excalidraw canvas
   useEffect(() => {
@@ -494,9 +463,37 @@ export function useDsaMcpBridge(
         layoutOverrides: layoutOverridesRef.current,
       });
 
-      if (detection.needsLocalReconcile && dsaStateRef.current) {
+      let latestStateForReconcile = dsaStateRef.current;
+
+      if (detection.hasSemanticUpdates) {
+        // Apply semantic edits (pointer drags, value edits, node moves) FIRST so reconciliation
+        // immediately snaps pointers and updates reactive formula cards on canvas in one frame.
+        const { state: syncedLocalState } =
+          localDsaEngineRef.current.applyUserCanvasSync(detection.syncPayload);
+        localLearningEngineRef.current.syncUserModification(syncedLocalState);
+        dsaStateRef.current = syncedLocalState;
+        latestStateForReconcile = syncedLocalState;
+        setDsaState(syncedLocalState);
+        setLearningSession(localLearningEngineRef.current.getState());
+
+        // Send deltas in order before a page switch or the next user action.
+        const ws = wsRef.current;
+        if (ws?.readyState === 1) {
+          ws.send(JSON.stringify({ type: "user_canvas_sync", payload: detection.syncPayload }));
+        }
+        setSaveStatus("saved");
+      }
+
+      const shouldReconcile =
+        detection.needsLocalReconcile ||
+        Boolean(detection.syncPayload.pointerMoves?.length) ||
+        Boolean(detection.syncPayload.elementValueEdits?.length) ||
+        Boolean(detection.syncPayload.nodeValueEdits?.length) ||
+        Boolean(detection.syncPayload.variableValueEdits?.length);
+
+      if (shouldReconcile && latestStateForReconcile) {
         const reanchored = reconcileDsaCanvas(
-          dsaStateRef.current,
+          latestStateForReconcile,
           elements,
           layoutOverridesRef.current,
         );
@@ -515,39 +512,9 @@ export function useDsaMcpBridge(
       } else {
         prevElementsRef.current = elements;
       }
-
-      if (detection.hasSemanticUpdates) {
-        // Reflect edits locally immediately so Practice/Collaborate palette & step badge stay live
-        const { state: syncedLocalState } =
-          localDsaEngineRef.current.applyUserCanvasSync(detection.syncPayload);
-        localLearningEngineRef.current.syncUserModification(syncedLocalState);
-        dsaStateRef.current = syncedLocalState;
-        setDsaState(syncedLocalState);
-        setLearningSession(localLearningEngineRef.current.getState());
-
-        if (syncTimerRef.current) {
-          clearTimeout(syncTimerRef.current);
-        }
-        setSaveStatus("syncing");
-        syncTimerRef.current = setTimeout(() => {
-          const ws = wsRef.current;
-          if (ws && ws.readyState === 1) {
-            ws.send(
-              JSON.stringify({
-                type: "user_canvas_sync",
-                payload: detection.syncPayload,
-              }),
-            );
-          }
-          setSaveStatus("saved");
-        }, 160);
-      }
     });
 
     return () => {
-      if (syncTimerRef.current) {
-        clearTimeout(syncTimerRef.current);
-      }
       unsubscribe();
     };
   }, [excalidrawAPI, enabled, applyRemoteState]);
@@ -577,19 +544,10 @@ export function useDsaMcpBridge(
     [excalidrawAPI],
   );
 
-  const setInteractionMode = useCallback((mode: InteractionStyle) => {
-    setInteractionModeState(mode);
-    const updatedSession = localLearningEngineRef.current.setMode(mode);
-    setLearningSession(updatedSession);
+  const setAiWritesPaused = useCallback((paused: boolean) => {
     const ws = wsRef.current;
-    if (ws && ws.readyState === 1) {
-      ws.send(
-        JSON.stringify({
-          type: "learning_nav",
-          action: "set_mode",
-          mode,
-        }),
-      );
+    if (ws?.readyState === 1) {
+      ws.send(JSON.stringify({ type: "set_ai_pause", paused }));
     }
   }, []);
 
@@ -614,8 +572,16 @@ export function useDsaMcpBridge(
       const normalizedArgs = { ...args };
       const preSnapshot = localDsaEngineRef.current.getSnapshot();
 
-      if (toolName === "duplicate_array" && typeof normalizedArgs.arrayId === "string") {
-        const sourceId = normalizedArgs.arrayId;
+      if (
+        (toolName === "duplicate_array" && typeof normalizedArgs.arrayId === "string") ||
+        (toolName === "duplicate_structure" &&
+          typeof normalizedArgs.structureId === "string")
+      ) {
+        const sourceId = String(
+          toolName === "duplicate_array"
+            ? normalizedArgs.arrayId
+            : normalizedArgs.structureId,
+        );
         const origPos = layoutOverridesRef.current[sourceId];
         const copyId =
           typeof normalizedArgs.newId === "string" &&
@@ -626,7 +592,7 @@ export function useDsaMcpBridge(
         if (origPos) {
           layoutOverridesRef.current[copyId] = {
             originX: origPos.originX,
-            originY: origPos.originY + 180,
+            originY: origPos.originY + 220,
           };
         }
       }
@@ -637,13 +603,32 @@ export function useDsaMcpBridge(
           dropClientPoint.clientY,
         );
         if (scenePt) {
-          if (toolName === "create_array") {
+          const createPrefixMap: Record<string, string> = {
+            create_array: "arr",
+            create_linked_list: "ll",
+            create_stack: "stack",
+            create_queue: "queue",
+            create_tree: "tree",
+            create_graph: "graph",
+            create_trie: "trie",
+            create_dp_table: "dp",
+            create_hashmap: "map",
+            create_call_stack: "cs",
+          };
+          const prefix = createPrefixMap[toolName];
+          if (toolName === "create_node") {
+            normalizedArgs.x = Math.max(40, scenePt.x - 44);
+            normalizedArgs.y = Math.max(80, scenePt.y - 28);
+          } else if (toolName === "assemble_structure") {
+            normalizedArgs.originX = Math.max(40, scenePt.x - 100);
+            normalizedArgs.originY = Math.max(80, scenePt.y - 36);
+          } else if (prefix) {
             const existingCount = Object.keys(preSnapshot.structures).length;
             const resolvedId =
               typeof normalizedArgs.id === "string" &&
               normalizedArgs.id.trim().length > 0
                 ? normalizedArgs.id.trim()
-                : `arr-${existingCount + 1}`;
+                : `${prefix}_${existingCount + 1}`;
             normalizedArgs.id = resolvedId;
             layoutOverridesRef.current[resolvedId] = {
               originX: Math.max(40, scenePt.x - 120),
@@ -658,7 +643,17 @@ export function useDsaMcpBridge(
         }
       }
 
+      if (excalidrawAPI && !dropClientPoint && toolName === "assemble_structure") {
+        const bottom = excalidrawAPI.getSceneElements().reduce(
+          (y, el) => Math.max(y, el.y + el.height), 0,
+        );
+        if (bottom) normalizedArgs.originY ??= bottom + 104;
+      }
+
       try {
+        if (toolName === "load_pattern") {
+          layoutOverridesRef.current = {};
+        }
         runLocalDsaTool(localDsaEngineRef.current, toolName, normalizedArgs);
       } catch (err) {
         return {
@@ -677,8 +672,33 @@ export function useDsaMcpBridge(
       recordToolActivity({ tool: toolName, timestamp: Date.now() });
       applyRemoteState(nextState, nextSession);
 
+      if (excalidrawAPI && !dropClientPoint &&
+          (toolName.startsWith("create_") || toolName === "assemble_structure")) {
+        const inserted = excalidrawAPI.getSceneElements().filter(el => {
+          const id = el.customData?.dsaStructureId as string | undefined;
+          const node = el.customData?.dsaNodeId as string | undefined;
+          return (id && nextState.structures[id] && !preSnapshot.structures[id]) ||
+            (node && nextState.nodes[node] && !preSnapshot.nodes[node]);
+        });
+        const view = excalidrawAPI.getAppState();
+        if (inserted.some(el =>
+          (el.y + el.height + view.scrollY) * view.zoom.value > view.height - 110 ||
+          (el.y + view.scrollY) * view.zoom.value < 72 ||
+          (el.x + el.width + view.scrollX) * view.zoom.value > view.width - 60 ||
+          (el.x + view.scrollX) * view.zoom.value < 12
+        )) {
+          excalidrawAPI.setViewport({
+            target: inserted, fit: "scale-down",
+            offsets: { top: 72, bottom: 110, left: 12, right: 60 },
+          });
+        }
+      }
+
       if (
         toolName === "remove_array" ||
+        toolName === "remove_structure" ||
+        toolName === "remove_node" ||
+        toolName === "disconnect_nodes" ||
         toolName === "remove_pointer" ||
         toolName === "remove_variable"
       ) {
@@ -701,6 +721,7 @@ export function useDsaMcpBridge(
     [
       applyRemoteState,
       clearSelection,
+      excalidrawAPI,
       convertClientToScenePoint,
       recordToolActivity,
       syncHistoryFlags,
@@ -751,6 +772,28 @@ export function useDsaMcpBridge(
     return true;
   }, [applyRemoteState, recordToolActivity, syncHistoryFlags]);
 
+  const restoreDsaSnapshot = useCallback(
+    (snapshot: DsaNotebookState) => {
+      const scope = scopeMetaRef.current;
+      if (snapshot.pageId !== scope.pageId || snapshot.notebookId !== scope.notebookId) return;
+      const currentSnap = localDsaEngineRef.current.getSnapshot();
+      undoStackRef.current = [...undoStackRef.current.slice(-49), currentSnap];
+      redoStackRef.current = [];
+      syncHistoryFlags();
+
+      localDsaEngineRef.current.loadSnapshot(snapshot);
+      localLearningEngineRef.current.syncUserModification(snapshot);
+      recordToolActivity({ tool: "restore_trace_step", timestamp: Date.now() });
+      applyRemoteState(snapshot, localLearningEngineRef.current.getState());
+
+      const ws = wsRef.current;
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: "dsa_restore_state", state: snapshot }));
+      }
+    },
+    [applyRemoteState, recordToolActivity, syncHistoryFlags],
+  );
+
   const navigateLearning = useCallback(
     (action: LearningNavigationAction, stepIndex?: number) => {
       const learning = localLearningEngineRef.current;
@@ -785,6 +828,14 @@ export function useDsaMcpBridge(
           case "reset_lesson":
             learning.resetLesson(engine);
             break;
+          case "record_step":
+            learning.recordCheckpoint({
+              snapshot: engine.getSnapshot(),
+            });
+            break;
+          case "clear":
+            learning.clearSession();
+            break;
         }
         applyRemoteState(engine.getSnapshot(), learning.getState(), {
           isReplay,
@@ -807,6 +858,49 @@ export function useDsaMcpBridge(
     [applyRemoteState],
   );
 
+  const recordCheckpoint = useCallback(
+    (input: RecordCheckpointInput = {}) => {
+      const learning = localLearningEngineRef.current;
+      const engine = localDsaEngineRef.current;
+      try {
+        const res = learning.recordCheckpoint({
+          snapshot: engine.getSnapshot(),
+          title: input.title,
+          explanation: input.explanation,
+          codeLine: input.codeLine,
+          code: input.code,
+          codePreset: input.codePreset,
+        });
+        recordToolActivity({ tool: "record_step", timestamp: Date.now() });
+        applyRemoteState(engine.getSnapshot(), res.session);
+      } catch {
+        // Defer to remote hub
+      }
+
+      const ws = wsRef.current;
+      if (ws && ws.readyState === 1) {
+        ws.send(
+          JSON.stringify({
+            type: "learning_nav",
+            action: "record_step",
+            ...input,
+          }),
+        );
+      }
+    },
+    [applyRemoteState, recordToolActivity],
+  );
+
+  const clearTimeline = useCallback(() => {
+    localLearningEngineRef.current.clearSession();
+    setLearningSession(null);
+    recordToolActivity({ tool: "clear_timeline", timestamp: Date.now() });
+    const ws = wsRef.current;
+    if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify({ type: "learning_nav", action: "clear" }));
+    }
+  }, [recordToolActivity]);
+
   const origin = ownerWindow?.location?.origin || "http://localhost:3000";
 
   return {
@@ -815,20 +909,23 @@ export function useDsaMcpBridge(
     sessionId,
     dsaState,
     learningSession,
-    interactionMode,
     replayFlashVersion,
     lastToolEvent,
     recentToolEvents,
     saveStatus,
+    aiWritesPaused,
     canUndo,
     canRedo,
     httpEndpointUrl: `${origin}/mcp`,
-    setInteractionMode,
+    setAiWritesPaused,
     executeDsaAction,
     undoDsa,
     redoDsa,
+    restoreDsaSnapshot,
     clearSelection,
     navigateLearning,
+    recordCheckpoint,
+    clearTimeline,
     convertClientToScenePoint,
   };
 }

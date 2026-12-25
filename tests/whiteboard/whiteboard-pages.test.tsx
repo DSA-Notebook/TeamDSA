@@ -1,4 +1,6 @@
 import React from "react";
+import { DsaStateEngine } from "../../server/dsa/dsaStateModel";
+import { createDefaultPage } from "../../codenora-app/src/platform/storage/notebookStore";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { WhiteboardPagesBar } from "../../codenora-app/src/components/whiteboard/WhiteboardPagesBar";
@@ -44,6 +46,30 @@ describe("WhiteboardPagesBar — Multi-Page Management & Section Drawer", () => 
     expect(mockApi.updateScene).toHaveBeenCalledWith(
       expect.objectContaining({ elements: [], commitToHistory: true }),
     );
+  });
+
+  it("restores the notebook page by id and duplicates its live state without sharing references", () => {
+    const pages = [createDefaultPage("nb", "First"), createDefaultPage("nb", "Second", 1)];
+    const engine = new DsaStateEngine("nb", pages[1].id);
+    engine.loadPattern({ pattern: "binary_search" });
+    const state = engine.getSnapshot();
+    const onPagesChange = vi.fn();
+    render(<WhiteboardPagesBar excalidrawAPI={mockApi} lessonId="nb"
+      initialPageId={pages[1].id} initialPages={pages} currentState={state}
+      onPagesChange={onPagesChange} />);
+    const trigger = screen.getByTestId("whiteboard-pages-trigger-btn");
+    expect(trigger).toHaveTextContent("Second");
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getAllByTitle("Duplicate Page")[1]);
+    const [result, active] = onPagesChange.mock.calls.at(-1)!;
+    expect(active).toBe(pages[1].id);
+    expect(result[2].dsaState.pageId).toBe(result[2].id);
+    expect(result[2].dsaState.structures).toEqual(state.structures);
+    expect(result[2].dsaState.structures.nums).not.toBe(state.structures.nums);
+    fireEvent.click(screen.getByTestId(`whiteboard-page-card-${result[2].id}`));
+    expect(trigger).toHaveTextContent("Second (Copy)");
+    // Notebook scenes are switched atomically by the bridge.
+    expect(mockApi.updateScene).not.toHaveBeenCalled();
   });
 
   it("switches pages cleanly and calls updateScene with page elements", () => {

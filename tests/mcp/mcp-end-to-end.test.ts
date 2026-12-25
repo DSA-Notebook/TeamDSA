@@ -83,6 +83,27 @@ describe("DSA Notebook MCP End-to-End (Streamable HTTP + STDIO + Live Browser WS
     return { port, ws, received };
   }
 
+  it("guards paused pages across external calls but keeps local edits and reads live", async () => {
+    const { port, ws, received } = await bootServerAndBrowser();
+    const client = new Client({ name: "core-test", version: "1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp?profile=core`)));
+    cleanups.push(() => client.close());
+    const { tools } = await client.listTools();
+    expect(tools.length).toBeLessThanOrEqual(35);
+    const call = (name: string, args = {}) => client.callTool({ name, arguments: args });
+    ws.send(JSON.stringify({ type: "set_ai_pause", paused: true }));
+    await waitForWsMessage(received, m => m.type === "dsa_state_update" && m.aiWritesPaused);
+    expect(await call("create_array", { values: [1] })).toMatchObject({ isError: true });
+    const args = { stackId: "calls", fnName: "visit" };
+    expect(await call("run_operation", { operation: "call_stack_push", args })).toMatchObject({ isError: true });
+    ws.send(JSON.stringify({ type: "dsa_user_action", toolName: "create_call_stack", args: { id: "calls", frames: [] } }));
+    await waitForWsMessage(received, m => m.type === "dsa_state_update" && m.toolName === "create_call_stack");
+    expect(JSON.stringify(await call("get_canvas_state"))).toContain("calls");
+    ws.send(JSON.stringify({ type: "set_ai_pause", paused: false }));
+    await waitForWsMessage(received, m => m.type === "dsa_state_update" && m.toolName === "resume_ai");
+    expect((await call("run_operation", { operation: "call_stack_push", args })).isError).toBeFalsy();
+  });
+
   it("supports full 9-step external agent workflow over Streamable HTTP (/mcp) with live bidirectional WS sync", async () => {
     const { port, ws, received } = await bootServerAndBrowser();
 
@@ -440,5 +461,269 @@ describe("DSA Notebook MCP End-to-End (Streamable HTTP + STDIO + Live Browser WS
     const learningJson = JSON.parse((learningRes.contents[0] as any).text);
     expect(learningJson.progress.totalSteps).toBe(2);
     expect(learningJson.progress.currentStepModifiedByUser).toBe(true);
+  });
+
+  it("discovers and executes Linked List, Stack, Queue, Tree/BST, and Graph MCP tools over Streamable HTTP with live WS sync", async () => {
+    const { port, received } = await bootServerAndBrowser();
+
+    const client = new Client({ name: "e2e-structures-agent", version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(
+      new URL(`http://127.0.0.1:${port}/mcp`),
+    );
+    await client.connect(transport);
+    cleanups.push(async () => {
+      await transport.close();
+    });
+
+    const toolsRes = await client.listTools();
+    const names = toolsRes.tools.map((t) => t.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "create_linked_list",
+        "linked_list_insert",
+        "linked_list_remove",
+        "linked_list_reverse",
+        "create_stack",
+        "stack_push",
+        "stack_pop",
+        "stack_peek",
+        "create_queue",
+        "queue_enqueue",
+        "queue_dequeue",
+        "queue_peek",
+        "create_tree",
+        "tree_insert_node",
+        "tree_remove_node",
+        "tree_search",
+        "create_graph",
+        "graph_add_node",
+        "graph_add_edge",
+        "graph_highlight_edge",
+        "rename_structure",
+        "duplicate_structure",
+        "remove_structure",
+      ]),
+    );
+
+    // Linked list
+    const llRes = parseToolJson(
+      await client.callTool({
+        name: "create_linked_list",
+        arguments: { id: "ll", values: [1, 2, 3], doubly: true },
+      }),
+    );
+    expect(llRes.linkedList.nodes).toHaveLength(3);
+    await client.callTool({
+      name: "linked_list_reverse",
+      arguments: { listId: "ll" },
+    });
+
+    // Stack
+    await client.callTool({
+      name: "create_stack",
+      arguments: { id: "st", values: [10] },
+    });
+    const pushRes = parseToolJson(
+      await client.callTool({
+        name: "stack_push",
+        arguments: { stackId: "st", value: 20 },
+      }),
+    );
+    expect(pushRes.stack.items).toHaveLength(2);
+
+    // Queue
+    await client.callTool({
+      name: "create_queue",
+      arguments: { id: "q", values: ["a", "b"] },
+    });
+    const deqRes = parseToolJson(
+      await client.callTool({ name: "queue_dequeue", arguments: { queueId: "q" } }),
+    );
+    expect(deqRes.dequeuedItem.value).toBe("a");
+
+    // Tree / BST
+    await client.callTool({
+      name: "create_tree",
+      arguments: { id: "bst", variant: "bst", values: [50, 30, 70] },
+    });
+    const searchRes = parseToolJson(
+      await client.callTool({ name: "tree_search", arguments: { treeId: "bst", value: 70 } }),
+    );
+    expect(searchRes.found).toBe(true);
+
+    // Graph
+    await client.callTool({
+      name: "create_graph",
+      arguments: {
+        id: "g",
+        directed: true,
+        weighted: true,
+        nodes: ["A", "B", "C"],
+        edges: [{ from: "A", to: "B", weight: 4 }],
+      },
+    });
+    await client.callTool({
+      name: "graph_highlight_edge",
+      arguments: { graphId: "g", from: "A", to: "B", style: "found" },
+    });
+
+    const lastWs = await waitForWsMessage(
+      received,
+      (m) => m.type === "dsa_state_update" && m.toolName === "graph_highlight_edge",
+    );
+    if (lastWs.type === "dsa_state_update") {
+      expect(Object.keys(lastWs.state.structures)).toEqual(
+        expect.arrayContaining(["ll", "st", "q", "bst", "g"]),
+      );
+    }
+
+    // Free-form building blocks + reactive expressions over Streamable HTTP
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "create_node",
+        "connect_nodes",
+        "assemble_structure",
+        "simulate_node_structure",
+        "step_pointer",
+        "evaluate_expression",
+        "create_trie",
+        "create_dp_table",
+      ]),
+    );
+    await client.callTool({
+      name: "create_array",
+      arguments: { id: "win", values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
+    });
+    await client.callTool({
+      name: "create_pointer",
+      arguments: { name: "pi", structureId: "win", index: 0 },
+    });
+    await client.callTool({
+      name: "create_pointer",
+      arguments: { name: "pj", structureId: "win", index: 9 },
+    });
+    const lenRes = parseToolJson(
+      await client.callTool({
+        name: "create_variable",
+        arguments: { name: "lenWin", expression: "pj - pi" },
+      }),
+    );
+    expect(lenRes.variable.value).toBe(9);
+
+    await client.callTool({
+      name: "move_pointer",
+      arguments: { pointerId: "pi", index: 2 },
+    });
+    const evalRes = parseToolJson(
+      await client.callTool({
+        name: "evaluate_expression",
+        arguments: { expression: "lenWin" },
+      }),
+    );
+    expect(evalRes.value).toBe(7);
+
+    const assembled = parseToolJson(
+      await client.callTool({
+        name: "assemble_structure",
+        arguments: { template: "singly_linked_list", values: [10, 20, 30] },
+      }),
+    );
+    expect(assembled.nodeIds).toHaveLength(3);
+  });
+
+  it("shares manual record_step checkpoints and AI add_learning_step entries on one unified MCP timeline", async () => {
+    const { port, ws, received } = await bootServerAndBrowser();
+
+    const client = new Client({ name: "e2e-unified-timeline", version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(
+      new URL(`http://127.0.0.1:${port}/mcp`),
+    );
+    await client.connect(transport);
+    cleanups.push(async () => {
+      await transport.close();
+    });
+
+    await client.callTool({
+      name: "create_array",
+      arguments: { id: "nums", values: [10, 20, 30] },
+    });
+    await client.callTool({
+      name: "create_pointer",
+      arguments: { name: "i", arrayId: "nums", index: 0 },
+    });
+
+    // Browser records Step 1 manually with a bound code line
+    ws.send(
+      JSON.stringify({
+        type: "learning_nav",
+        action: "record_step",
+        codeLine: 1,
+        code: "i = 0\ni += 1",
+        codePreset: "custom",
+      }),
+    );
+    const cp1Ws = await waitForWsMessage(
+      received,
+      (m) => m.type === "dsa_state_update" && m.toolName === "learning_record_step",
+    );
+    if (cp1Ws.type === "dsa_state_update") {
+      expect(cp1Ws.learningSession?.steps).toHaveLength(1);
+      expect(cp1Ws.learningSession?.steps[0].source).toBe("user");
+      expect(cp1Ws.learningSession?.steps[0].codeLine).toBe(1);
+    }
+
+    // MCP inspects the manual checkpoint directly
+    const sessionAfterUser = parseToolJson(
+      await client.callTool({ name: "get_learning_session", arguments: {} }),
+    );
+    expect(sessionAfterUser.session.steps).toHaveLength(1);
+    expect(sessionAfterUser.session.steps[0].source).toBe("user");
+    expect(sessionAfterUser.session.steps[0].codeLine).toBe(1);
+
+    // MCP moves pointer and appends an AI step on the same timeline
+    await client.callTool({
+      name: "move_pointer",
+      arguments: { pointerId: "i", index: 2 },
+    });
+    await client.callTool({
+      name: "add_learning_step",
+      arguments: {
+        title: "AI Check index 2",
+        explanation: "Inspecting nums[2] = 30.",
+        codeLine: 2,
+      },
+    });
+    const aiStepWs = await waitForWsMessage(
+      received,
+      (m) => m.type === "dsa_state_update" && m.toolName === "add_learning_step",
+    );
+    if (aiStepWs.type === "dsa_state_update") {
+      expect(aiStepWs.learningSession?.steps).toHaveLength(2);
+      expect(aiStepWs.learningSession?.steps[0].currentSnapshot.pointers.i.targetIndex).toBe(0);
+      expect(aiStepWs.learningSession?.steps[1].source).toBe("ai");
+      expect(aiStepWs.learningSession?.steps[1].codeLine).toBe(2);
+    }
+
+    // Browser jumps back to Step 1 -> MCP reads restored pointer index 0
+    ws.send(JSON.stringify({ type: "learning_nav", action: "goto", stepIndex: 0 }));
+    await waitForWsMessage(
+      received,
+      (m) => m.type === "dsa_state_update" && m.toolName === "learning_goto",
+    );
+    const restoredState = parseToolJson(
+      await client.callTool({ name: "get_canvas_state", arguments: {} }),
+    );
+    expect(restoredState.state.pointers.i.targetIndex).toBe(0);
+
+    // Browser clears the unified timeline -> MCP sees null session
+    ws.send(JSON.stringify({ type: "learning_nav", action: "clear" }));
+    await waitForWsMessage(
+      received,
+      (m) => m.type === "dsa_state_update" && m.toolName === "learning_clear",
+    );
+    const clearedSession = parseToolJson(
+      await client.callTool({ name: "get_learning_session", arguments: {} }),
+    );
+    expect(clearedSession.session).toBeNull();
   });
 });

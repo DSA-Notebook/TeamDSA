@@ -222,4 +222,150 @@ describe("DsaStateEngine (Canonical Stateful DSA Model)", () => {
     engine.removeVariable({ name: "best" });
     expect(engine.getSnapshot().variables.best).toBeUndefined();
   });
+
+  it("supports linked lists (singly/doubly insert, remove, update, reverse, pointer sync)", () => {
+    const engine = new DsaStateEngine("nb-1", "page-1");
+    const { linkedList } = engine.createLinkedList({
+      id: "ll",
+      label: "list",
+      values: [10, 20, 30],
+      doubly: true,
+    });
+    expect(linkedList.nodes).toHaveLength(3);
+    expect(linkedList.nodes[0].prevId).toBeNull();
+    expect(linkedList.nodes[1].prevId).toBe(linkedList.nodes[0].nodeId);
+    expect(linkedList.nodes[0].nextId).toBe(linkedList.nodes[1].nodeId);
+
+    const midNodeId = linkedList.nodes[1].nodeId;
+    engine.createPointer({ name: "curr", structureId: "ll", nodeId: midNodeId });
+
+    const afterHead = engine.linkedListInsert({ listId: "ll", value: 5, position: "head" });
+    expect(afterHead.linkedList.nodes.map((n) => n.value)).toEqual([5, 10, 20, 30]);
+    expect(engine.getCanvasState().pointers.curr.targetIndex).toBe(2);
+
+    const afterRev = engine.linkedListReverse({ listId: "ll" });
+    expect(afterRev.linkedList.nodes.map((n) => n.value)).toEqual([30, 20, 10, 5]);
+    expect(engine.getCanvasState().pointers.curr.targetIndex).toBe(1);
+    expect(afterRev.linkedList.nodes[0].prevId).toBeNull();
+    expect(afterRev.linkedList.nodes[3].nextId).toBeNull();
+
+    engine.linkedListUpdateNode({ listId: "ll", nodeId: midNodeId, value: 99 });
+    expect(engine.getLinkedList("ll").linkedList.nodes[1].value).toBe(99);
+
+    const afterRem = engine.linkedListRemove({ listId: "ll", nodeId: midNodeId });
+    expect(afterRem.linkedList.nodes.map((n) => n.value)).toEqual([30, 10, 5]);
+    expect(engine.getCanvasState().pointers.curr.detachedReason).toBeTruthy();
+
+    // Generic rename / duplicate / remove
+    engine.renameStructure({ structureId: "ll", label: "mylist" });
+    expect(engine.getLinkedList("ll").linkedList.label).toBe("mylist");
+    const dup = engine.duplicateStructure({ structureId: "ll", newId: "ll_copy" });
+    expect(dup.structure.kind).toBe("linked_list");
+    engine.removeStructure({ structureId: "ll_copy" });
+    expect(engine.getSnapshot().structures.ll_copy).toBeUndefined();
+  });
+
+  it("supports stacks and queues with overflow/underflow guards, peek highlights, and pointer sync", () => {
+    const engine = new DsaStateEngine("nb-1", "page-1");
+    engine.createStack({ id: "st", values: [1, 2], capacity: 3 });
+    expect(engine.stackPush({ stackId: "st", value: 3 }).stack.items).toHaveLength(3);
+    expect(() => engine.stackPush({ stackId: "st", value: 4 })).toThrow(DsaStateError);
+
+    const peekSt = engine.stackPeek({ stackId: "st" });
+    expect(peekSt.top.value).toBe(3);
+    expect(engine.getSnapshot().highlights[peekSt.top.elementId].style).toBe("current");
+
+    const popRes = engine.stackPop({ stackId: "st" });
+    expect(popRes.poppedItem.value).toBe(3);
+    engine.stackPop({ stackId: "st" });
+    engine.stackPop({ stackId: "st" });
+    expect(() => engine.stackPop({ stackId: "st" })).toThrow(DsaStateError);
+
+    engine.createQueue({ id: "q", values: ["a", "b"], capacity: 3 });
+    engine.queueEnqueue({ queueId: "q", value: "c" });
+    expect(() => engine.queueEnqueue({ queueId: "q", value: "d" })).toThrow(DsaStateError);
+
+    engine.createPointer({ name: "target", structureId: "q", index: 1 });
+    const peekQ = engine.queuePeek({ queueId: "q" });
+    expect(peekQ.front.value).toBe("a");
+    expect(peekQ.rear.value).toBe("c");
+
+    const deq = engine.queueDequeue({ queueId: "q" });
+    expect(deq.dequeuedItem.value).toBe("a");
+    expect(engine.getSnapshot().pointers.target.targetIndex).toBe(0);
+    engine.queueDequeue({ queueId: "q" });
+    engine.queueDequeue({ queueId: "q" });
+    expect(() => engine.queueDequeue({ queueId: "q" })).toThrow(DsaStateError);
+  });
+
+  it("supports BST insert, traversals, search with highlights, and 0/1/2-child deletion", () => {
+    const engine = new DsaStateEngine("nb-1", "page-1");
+    const { tree } = engine.createTree({
+      id: "bst",
+      variant: "bst",
+      values: [50, 30, 70, 20, 40, 60, 80],
+    });
+    expect(engine.getTree("bst").traversals.inorder).toEqual([20, 30, 40, 50, 60, 70, 80]);
+
+    const searchRes = engine.treeSearch({ treeId: "bst", value: 40 });
+    expect(searchRes.found).toBe(true);
+    expect(searchRes.pathNodeIds).toHaveLength(3);
+    expect(engine.getSnapshot().highlights[searchRes.nodeId!].style).toBe("found");
+
+    // 2-child delete on root (50) -> replaced by inorder successor 60
+    const rootId = tree.rootId!;
+    engine.treeRemoveNode({ treeId: "bst", nodeId: rootId, mode: "bst" });
+    const afterRootDel = engine.getTree("bst");
+    expect(afterRootDel.tree.nodes[rootId].value).toBe(60);
+    expect(afterRootDel.traversals.inorder).toEqual([20, 30, 40, 60, 70, 80]);
+
+    // Compare tree node against variable
+    engine.createVariable({ name: "threshold", value: 55 });
+    const cmp = engine.compareElements({
+      left: { kind: "structure_node", structureId: "bst", nodeId: rootId },
+      right: { kind: "variable", variableName: "threshold" },
+      operator: ">",
+    });
+    expect(cmp.comparison.result).toBe(true);
+
+    const sem = engine.projectToSemanticState();
+    expect(sem.entities.has("bst")).toBe(true);
+    expect(sem.entities.has(rootId)).toBe(true);
+  });
+
+  it("supports directed/undirected weighted graphs, edge highlights, and cascading node removal", () => {
+    const engine = new DsaStateEngine("nb-1", "page-1");
+    engine.createGraph({
+      id: "g",
+      directed: false,
+      weighted: true,
+      nodes: ["A", "B", "C"],
+      edges: [
+        { from: "A", to: "B", weight: 4 },
+        { from: "B", to: "C", weight: 2 },
+      ],
+    });
+    expect(engine.getGraph("g").adjacencyList.A).toHaveLength(1);
+    expect(engine.getGraph("g").adjacencyList.B).toHaveLength(2);
+
+    // Duplicate undirected edge rejected without overwrite
+    expect(() =>
+      engine.graphAddEdge({ graphId: "g", from: "B", to: "A", weight: 9 }),
+    ).toThrow(DsaStateError);
+
+    engine.graphAddNode({ graphId: "g", label: "D", value: 0 });
+    engine.graphAddEdge({ graphId: "g", from: "C", to: "D", weight: 5 });
+    engine.graphHighlightEdge({ graphId: "g", from: "A", to: "B", style: "found" });
+    expect(engine.getGraph("g").graph.edges[0].highlight).toBe("found");
+
+    engine.createPointer({ name: "v", structureId: "g", nodeId: "B" });
+    const rem = engine.graphRemoveNode({ graphId: "g", nodeId: "B" });
+    expect(rem.removedEdgeIds).toHaveLength(2);
+    expect(engine.getSnapshot().pointers.v.detachedReason).toBeTruthy();
+
+    engine.clearHighlights({ structureId: "g" });
+    const sem = engine.projectToSemanticState();
+    expect(sem.entities.has("g")).toBe(true);
+    expect(sem.entities.has("D")).toBe(true);
+  });
 });

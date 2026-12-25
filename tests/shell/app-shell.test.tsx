@@ -52,9 +52,17 @@ describe("SMART ZERO AppShell Experience Router", () => {
     expect(screen.getByTestId("mock-standalone-canvas")).toBeInTheDocument();
     expect(screen.getByTestId("notebook-workspace-bar")).toBeInTheDocument();
     expect(screen.getByTestId("mcp-status-btn")).toBeInTheDocument();
+    // Unified modeless workspace: no 3-mode Teach/Practice/Collaborate switcher
+    expect(
+      screen.queryByTestId("interaction-mode-switcher"),
+    ).not.toBeInTheDocument();
 
-    // Switching to Notebooks opens the legacy library/classroom landing view
+    // Notebooks stays in the editor. Classroom is a secondary destination.
     fireEvent.click(screen.getByTestId("switch-mode-home-btn"));
+    expect(screen.getByTestId("notebooks-manager-modal")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Close"));
+    fireEvent.click(screen.getByRole("button", { name: "Workspace actions" }));
+    fireEvent.click(screen.getByText("Classroom"));
     expect(screen.getByTestId("smart-zero-homepage")).toBeInTheDocument();
     expect(screen.getByTestId("home-notebook-grid")).toBeInTheDocument();
     expect(screen.getByText("Notebook 1")).toBeInTheDocument();

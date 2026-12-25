@@ -6,6 +6,7 @@
  */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { zodToJsonSchema } from "zod-to-json-schema";
 import { z } from "zod";
 
 import { DsaStateError } from "../dsa/dsaStateModel";
@@ -55,6 +56,12 @@ const comparisonOperandSchema = z.discriminatedUnion("kind", [
     kind: z.literal("array_element"),
     arrayId: z.string().describe("ID of the array containing the element."),
     index: z.number().int().min(0).describe("Zero-based index in the array."),
+  }),
+  z.object({
+    kind: z.literal("structure_node"),
+    structureId: z.string().describe("ID of any structure (array, linked_list, stack, queue, tree, graph)."),
+    nodeId: z.string().optional().describe("Node/element ID (preferred for trees and graphs)."),
+    index: z.number().int().min(0).optional().describe("Zero-based index for sequential structures."),
   }),
   z.object({
     kind: z.literal("variable"),
@@ -112,7 +119,25 @@ function formatError(err: unknown) {
   };
 }
 
-export function createDsaMcpServer(executor: DsaToolExecutor): McpServer {
+// Only serialize the schema here. Keep recursive JSON Schema types out of
+// the SDK's generic tool result inference.
+const describeSchema = zodToJsonSchema as unknown as (schema: z.ZodTypeAny) => unknown;
+
+const coreTools = new Set([
+  "list_sessions", "list_structures", "get_canvas_state", "get_socratic_hint",
+  "create_array", "update_array_element", "swap_elements", "create_window",
+  "create_linked_list", "create_stack", "create_queue", "create_tree", "create_graph",
+  "create_dp_table", "dp_set_cell", "create_hashmap", "load_pattern",
+  "create_pointer", "move_pointer", "step_pointer", "create_variable", "set_variable",
+  "evaluate_expression", "compare_elements", "highlight_elements", "clear_highlights",
+  "create_learning_session", "add_learning_step", "get_learning_session", "go_to_learning_step",
+]);
+
+export function createDsaMcpServer(
+  executor: DsaToolExecutor,
+  profile: "full" | "core" = "full",
+): McpServer {
+  const specialized = new Map<string, { description: string; shape: z.ZodRawShape }>();
   const server = new McpServer({
     name: "dsa-notebook",
     version: "1.0.0",
@@ -124,6 +149,10 @@ export function createDsaMcpServer(executor: DsaToolExecutor): McpServer {
     description: string,
     inputSchema: z.ZodRawShape,
   ) => {
+    if (profile === "core" && !coreTools.has(name)) {
+      specialized.set(name, { description, shape: inputSchema });
+      return;
+    }
     server.registerTool(
       name,
       {
@@ -233,19 +262,716 @@ export function createDsaMcpServer(executor: DsaToolExecutor): McpServer {
     },
   );
 
+  // 1b. Generic Structure Management
+  registerDsaTool(
+    "rename_structure",
+    "Rename Structure",
+    "Rename any DSA structure (array, linked list, stack, queue, tree, or graph) on the whiteboard.",
+    {
+      structureId: z.string().describe("ID of the structure to rename."),
+      label: z.string().min(1).describe("New human-readable label."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "duplicate_structure",
+    "Duplicate Structure",
+    "Duplicate any DSA structure with fresh internal node/element IDs.",
+    {
+      structureId: z.string().describe("ID of the structure to duplicate."),
+      newId: z.string().optional().describe("Optional ID for the copy."),
+      label: z.string().optional().describe("Optional label for the copy."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "remove_structure",
+    "Remove Structure",
+    "Remove any DSA structure and its dependent pointers, highlights, and comparisons.",
+    {
+      structureId: z.string().describe("ID of the structure to remove."),
+      ...targetSessionFields,
+    },
+  );
+
+  // 1c. Linked List Operations
+  registerDsaTool(
+    "create_linked_list",
+    "Create Linked List",
+    "Create a singly or doubly linked list on the DSA Notebook whiteboard.",
+    {
+      id: z.string().optional().describe("Optional linked list ID."),
+      label: z.string().optional().describe("Human-readable label (e.g. 'list')."),
+      values: z.array(primitiveValueSchema).optional().describe("Ordered values from head to tail."),
+      doubly: z.boolean().optional().describe("True for a doubly linked list with prev pointers (default false)."),
+      overwrite: z.boolean().optional().describe("Replace existing structure with the same ID."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "get_linked_list",
+    "Get Linked List",
+    "Inspect a linked list's nodes, head/tail IDs, links, attached pointers, and highlights.",
+    {
+      listId: z.string().describe("ID of the linked list."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "linked_list_insert",
+    "Insert Linked List Node",
+    "Insert a node into a linked list at head, tail, or a specific index.",
+    {
+      listId: z.string().describe("ID of the linked list."),
+      value: primitiveValueSchema.describe("Value for the new node."),
+      position: z.enum(["head", "tail", "index"]).optional().describe("Insertion position (default 'tail', or 'index' when index is given)."),
+      index: z.number().int().min(0).optional().describe("Zero-based insertion index when position is 'index'."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "linked_list_remove",
+    "Remove Linked List Node",
+    "Remove a node from a linked list by nodeId, index, or position ('head' | 'tail').",
+    {
+      listId: z.string().describe("ID of the linked list."),
+      nodeId: z.string().optional().describe("Specific nodeId to remove."),
+      index: z.number().int().min(0).optional().describe("Zero-based index to remove."),
+      position: z.enum(["head", "tail", "index"]).optional().describe("Position to remove ('head' | 'tail' | 'index')."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "linked_list_update_node",
+    "Update Linked List Node",
+    "Update a linked list node's value by nodeId or index.",
+    {
+      listId: z.string().describe("ID of the linked list."),
+      nodeId: z.string().optional().describe("Target nodeId."),
+      index: z.number().int().min(0).optional().describe("Target zero-based index."),
+      value: primitiveValueSchema.describe("New value."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "linked_list_reverse",
+    "Reverse Linked List",
+    "Reverse a linked list in place, rewiring head/tail and next/prev links while keeping element-bound pointers attached.",
+    {
+      listId: z.string().describe("ID of the linked list."),
+      ...targetSessionFields,
+    },
+  );
+
+  // 1d. Stack Operations (LIFO)
+  registerDsaTool(
+    "create_stack",
+    "Create Stack",
+    "Create a LIFO stack on the DSA Notebook whiteboard.",
+    {
+      id: z.string().optional().describe("Optional stack ID."),
+      label: z.string().optional().describe("Human-readable label (e.g. 'stack')."),
+      values: z.array(primitiveValueSchema).optional().describe("Initial values ordered bottom to top."),
+      capacity: z.number().int().min(1).optional().describe("Optional maximum stack capacity."),
+      overwrite: z.boolean().optional().describe("Replace existing structure with the same ID."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "get_stack",
+    "Get Stack",
+    "Inspect a stack's items, top item, size, pointers, and highlights.",
+    {
+      stackId: z.string().describe("ID of the stack."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "stack_push",
+    "Push Stack",
+    "Push a value onto the top of a stack.",
+    {
+      stackId: z.string().describe("ID of the stack."),
+      value: primitiveValueSchema.describe("Value to push."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "stack_pop",
+    "Pop Stack",
+    "Pop and return the top value from a stack.",
+    {
+      stackId: z.string().describe("ID of the stack."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "stack_peek",
+    "Peek Stack",
+    "Highlight and return the top item of a stack without removing it.",
+    {
+      stackId: z.string().describe("ID of the stack."),
+      highlightStyle: highlightStyleSchema.optional().describe("Highlight style (default 'current')."),
+      ...targetSessionFields,
+    },
+  );
+
+  // 1e. Queue Operations (FIFO)
+  registerDsaTool(
+    "create_queue",
+    "Create Queue",
+    "Create a FIFO queue on the DSA Notebook whiteboard.",
+    {
+      id: z.string().optional().describe("Optional queue ID."),
+      label: z.string().optional().describe("Human-readable label (e.g. 'queue')."),
+      values: z.array(primitiveValueSchema).optional().describe("Initial values ordered front to rear."),
+      capacity: z.number().int().min(1).optional().describe("Optional maximum queue capacity."),
+      overwrite: z.boolean().optional().describe("Replace existing structure with the same ID."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "get_queue",
+    "Get Queue",
+    "Inspect a queue's items, front, rear, size, pointers, and highlights.",
+    {
+      queueId: z.string().describe("ID of the queue."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "queue_enqueue",
+    "Enqueue",
+    "Add a value to the rear of a queue.",
+    {
+      queueId: z.string().describe("ID of the queue."),
+      value: primitiveValueSchema.describe("Value to enqueue."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "queue_dequeue",
+    "Dequeue",
+    "Remove and return the front value from a queue.",
+    {
+      queueId: z.string().describe("ID of the queue."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "queue_peek",
+    "Peek Queue",
+    "Highlight and return the front item of a queue without removing it.",
+    {
+      queueId: z.string().describe("ID of the queue."),
+      highlightStyle: highlightStyleSchema.optional().describe("Highlight style (default 'current')."),
+      ...targetSessionFields,
+    },
+  );
+
+  // 1f. Tree / BST Operations
+  registerDsaTool(
+    "create_tree",
+    "Create Tree",
+    "Create a binary tree or Binary Search Tree (BST) on the DSA Notebook whiteboard.",
+    {
+      id: z.string().optional().describe("Optional tree ID."),
+      label: z.string().optional().describe("Human-readable label (e.g. 'bst')."),
+      variant: z.enum(["binary", "bst"]).optional().describe("Tree variant ('binary' | 'bst', default 'binary')."),
+      values: z
+        .array(primitiveValueSchema)
+        .optional()
+        .describe("Initial values (inserted by BST rule if variant='bst', or level-order with null holes if variant='binary')."),
+      nodes: z
+        .array(
+          z.object({
+            nodeId: z.string(),
+            value: primitiveValueSchema,
+            leftId: z.string().nullable().optional(),
+            rightId: z.string().nullable().optional(),
+          }),
+        )
+        .optional()
+        .describe("Optional explicit node list with leftId/rightId links."),
+      rootId: z.string().nullable().optional().describe("Optional explicit rootId when supplying nodes."),
+      overwrite: z.boolean().optional().describe("Replace existing structure with the same ID."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "get_tree",
+    "Get Tree",
+    "Inspect a tree's nodes, rootId, traversals (inorder/preorder/postorder/levelOrder), pointers, and highlights.",
+    {
+      treeId: z.string().describe("ID of the tree."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "tree_insert_node",
+    "Insert Tree Node",
+    "Insert a node into a binary tree or BST (by BST rule, explicit parentId/side, or level-order).",
+    {
+      treeId: z.string().describe("ID of the tree."),
+      value: primitiveValueSchema.describe("Value for the new node."),
+      parentId: z.string().optional().describe("Optional explicit parent nodeId."),
+      side: z.enum(["left", "right"]).optional().describe("Optional child side when parentId is specified."),
+      nodeId: z.string().optional().describe("Optional explicit nodeId."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "tree_remove_node",
+    "Remove Tree Node",
+    "Remove a node from a tree using BST deletion (default for BST) or subtree deletion.",
+    {
+      treeId: z.string().describe("ID of the tree."),
+      nodeId: z.string().describe("ID of the node to remove."),
+      mode: z.enum(["bst", "subtree"]).optional().describe("Deletion mode ('bst' | 'subtree')."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "tree_update_node",
+    "Update Tree Node",
+    "Update the value of a node in a tree.",
+    {
+      treeId: z.string().describe("ID of the tree."),
+      nodeId: z.string().describe("ID of the node to update."),
+      value: primitiveValueSchema.describe("New value."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "tree_search",
+    "Search Tree",
+    "Search for a value in a tree (BST-guided for BSTs, BFS for binary trees) and optionally highlight the visited path.",
+    {
+      treeId: z.string().describe("ID of the tree."),
+      value: primitiveValueSchema.describe("Value to search for."),
+      highlightPath: z.boolean().optional().describe("Highlight visited path and found node (default true)."),
+      ...targetSessionFields,
+    },
+  );
+
+  // 1g. Graph Operations
+  registerDsaTool(
+    "create_graph",
+    "Create Graph",
+    "Create a directed or undirected (optionally weighted) graph on the DSA Notebook whiteboard.",
+    {
+      id: z.string().optional().describe("Optional graph ID."),
+      label: z.string().optional().describe("Human-readable label (e.g. 'graph')."),
+      directed: z.boolean().optional().describe("True for directed edges (default false)."),
+      weighted: z.boolean().optional().describe("True for weighted edges (inferred if any edge has weight)."),
+      nodes: z
+        .array(
+          z.union([
+            z.string(),
+            z.object({
+              nodeId: z.string().optional(),
+              id: z.string().optional(),
+              label: z.string().optional(),
+              value: primitiveValueSchema.optional(),
+            }),
+          ]),
+        )
+        .optional()
+        .describe("Initial vertex labels or node objects."),
+      edges: z
+        .array(
+          z.object({
+            edgeId: z.string().optional(),
+            from: z.string(),
+            to: z.string(),
+            weight: z.number().optional(),
+            label: z.string().optional(),
+          }),
+        )
+        .optional()
+        .describe("Initial edges connecting existing nodes."),
+      overwrite: z.boolean().optional().describe("Replace existing structure with the same ID."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "get_graph",
+    "Get Graph",
+    "Inspect a graph's nodes, edges, adjacency list, pointers, and highlights.",
+    {
+      graphId: z.string().describe("ID of the graph."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "graph_add_node",
+    "Add Graph Node",
+    "Add a new vertex to a graph.",
+    {
+      graphId: z.string().describe("ID of the graph."),
+      nodeId: z.string().optional().describe("Optional explicit vertex ID (defaults to label)."),
+      label: z.string().min(1).describe("Vertex label shown inside the node circle."),
+      value: primitiveValueSchema.optional().describe("Optional secondary value (e.g. distance or cost)."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "graph_remove_node",
+    "Remove Graph Node",
+    "Remove a vertex and all its incident edges from a graph.",
+    {
+      graphId: z.string().describe("ID of the graph."),
+      nodeId: z.string().describe("Vertex ID to remove."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "graph_update_node",
+    "Update Graph Node",
+    "Update a graph vertex's label and/or secondary value.",
+    {
+      graphId: z.string().describe("ID of the graph."),
+      nodeId: z.string().describe("Vertex ID to update."),
+      label: z.string().optional().describe("New vertex label."),
+      value: primitiveValueSchema.optional().describe("New secondary value."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "graph_add_edge",
+    "Add Graph Edge",
+    "Add an edge between two existing vertices in a graph.",
+    {
+      graphId: z.string().describe("ID of the graph."),
+      from: z.string().describe("Source vertex ID."),
+      to: z.string().describe("Target vertex ID."),
+      weight: z.number().optional().describe("Optional numeric edge weight."),
+      label: z.string().optional().describe("Optional edge label."),
+      overwrite: z.boolean().optional().describe("Update existing edge if present."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "graph_remove_edge",
+    "Remove Graph Edge",
+    "Remove an edge from a graph by edgeId or by (from, to) endpoints.",
+    {
+      graphId: z.string().describe("ID of the graph."),
+      edgeId: z.string().optional().describe("Specific edgeId to remove."),
+      from: z.string().optional().describe("Source vertex ID."),
+      to: z.string().optional().describe("Target vertex ID."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "graph_highlight_edge",
+    "Highlight Graph Edge",
+    "Highlight or clear highlight on a graph edge by edgeId or (from, to) endpoints.",
+    {
+      graphId: z.string().describe("ID of the graph."),
+      edgeId: z.string().optional().describe("Specific edgeId."),
+      from: z.string().optional().describe("Source vertex ID."),
+      to: z.string().optional().describe("Target vertex ID."),
+      style: highlightStyleSchema.nullable().optional().describe("Highlight style (null to clear)."),
+      ...targetSessionFields,
+    },
+  );
+
+  // 1h. Trie & DP Table Operations
+  registerDsaTool(
+    "create_trie",
+    "Create Trie",
+    "Create a prefix tree (Trie) on the DSA Notebook whiteboard.",
+    {
+      id: z.string().optional(),
+      label: z.string().optional(),
+      words: z.array(z.string()).optional(),
+      overwrite: z.boolean().optional(),
+      ...targetSessionFields,
+    },
+  );
+  registerDsaTool(
+    "get_trie",
+    "Get Trie",
+    "Inspect a Trie and all words stored in it.",
+    {
+      trieId: z.string(),
+      ...targetSessionFields,
+    },
+  );
+  registerDsaTool(
+    "trie_insert",
+    "Trie Insert Word",
+    "Insert a word into a Trie.",
+    {
+      trieId: z.string(),
+      word: z.string().min(1),
+      ...targetSessionFields,
+    },
+  );
+  registerDsaTool(
+    "trie_search",
+    "Trie Search Word",
+    "Search for a word or prefix in a Trie and optionally highlight the path.",
+    {
+      trieId: z.string(),
+      word: z.string(),
+      highlightPath: z.boolean().optional(),
+      ...targetSessionFields,
+    },
+  );
+  registerDsaTool(
+    "create_dp_table",
+    "Create DP Table",
+    "Create a 2D Dynamic Programming table on the whiteboard.",
+    {
+      id: z.string().optional(),
+      label: z.string().optional(),
+      rows: z.number().int().min(1).optional(),
+      cols: z.number().int().min(1).optional(),
+      initialValue: primitiveValueSchema.optional(),
+      values: z.array(z.array(primitiveValueSchema)).optional(),
+      rowLabels: z.array(z.string()).optional(),
+      colLabels: z.array(z.string()).optional(),
+      overwrite: z.boolean().optional(),
+      ...targetSessionFields,
+    },
+  );
+  registerDsaTool(
+    "get_dp_table",
+    "Get DP Table",
+    "Inspect a DP table's rows, columns, and cell values.",
+    {
+      dpId: z.string(),
+      ...targetSessionFields,
+    },
+  );
+  registerDsaTool(
+    "dp_set_cell",
+    "Set DP Cell",
+    "Update a cell at (row, col) in a DP table.",
+    {
+      dpId: z.string(),
+      row: z.number().int().min(0),
+      col: z.number().int().min(0),
+      value: primitiveValueSchema,
+      highlightStyle: highlightStyleSchema.optional(),
+      ...targetSessionFields,
+    },
+  );
+  registerDsaTool(
+    "dp_resize",
+    "Resize DP Table",
+    "Resize a DP table to new rows and cols dimensions.",
+    {
+      dpId: z.string(),
+      rows: z.number().int().min(1),
+      cols: z.number().int().min(1),
+      fillValue: primitiveValueSchema.optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  // 1i. Free-Form Building Blocks, Structural Connections, Assembly & Simulation
+  const nodeKindSchema = z.enum([
+    "list_node",
+    "doubly_list_node",
+    "tree_node",
+    "trie_node",
+    "graph_vertex",
+    "array_cell",
+    "stack_slot",
+    "queue_slot",
+    "dp_cell",
+    "null_node",
+  ]);
+
+  registerDsaTool(
+    "create_node",
+    "Create Building-Block Node",
+    "Place an individual free-form DSA building block node onto the canvas (list_node, doubly_list_node, tree_node, trie_node, graph_vertex, array_cell, stack_slot, queue_slot, dp_cell, or null_node).",
+    {
+      nodeId: z.string().optional(),
+      kind: nodeKindSchema,
+      value: primitiveValueSchema.optional(),
+      label: z.string().optional(),
+      x: z.number().optional(),
+      y: z.number().optional(),
+      meta: z.record(z.unknown()).optional(),
+      ...targetSessionFields,
+    },
+  );
+  registerDsaTool(
+    "update_node",
+    "Update Node",
+    "Update a free-form canvas node's value, label, or metadata (e.g. meta.isEnd for trie nodes).",
+    {
+      nodeId: z.string(),
+      value: primitiveValueSchema.optional(),
+      label: z.string().optional(),
+      meta: z.record(z.unknown()).optional(),
+      ...targetSessionFields,
+    },
+  );
+  registerDsaTool(
+    "move_node",
+    "Move Node",
+    "Reposition a free-form canvas node to new (x, y) coordinates.",
+    {
+      nodeId: z.string(),
+      x: z.number(),
+      y: z.number(),
+      ...targetSessionFields,
+    },
+  );
+  registerDsaTool(
+    "duplicate_node",
+    "Duplicate Node",
+    "Duplicate a free-form canvas node.",
+    {
+      nodeId: z.string(),
+      newNodeId: z.string().optional(),
+      ...targetSessionFields,
+    },
+  );
+  registerDsaTool(
+    "remove_node",
+    "Remove Node",
+    "Remove a free-form canvas node and clean up all incoming fields, incident edges, and pointers.",
+    {
+      nodeId: z.string(),
+      ...targetSessionFields,
+    },
+  );
+  registerDsaTool(
+    "connect_nodes",
+    "Connect Nodes",
+    "Connect two free-form nodes using either a structural pointer field ('next', 'prev', 'left', 'right', 'parent', 'child:<ch>') or a custom/graph edge (field='edge'). Pass toNodeId=null to clear a field.",
+    {
+      fromNodeId: z.string(),
+      toNodeId: z.string().nullable(),
+      field: z.string().optional(),
+      directed: z.boolean().optional(),
+      weight: z.number().optional(),
+      label: z.string().optional(),
+      highlight: highlightStyleSchema.optional(),
+      ...targetSessionFields,
+    },
+  );
+  registerDsaTool(
+    "disconnect_nodes",
+    "Disconnect Nodes",
+    "Remove an edge or clear a structural pointer field between free-form nodes.",
+    {
+      fromNodeId: z.string().optional(),
+      field: z.string().optional(),
+      toNodeId: z.string().optional(),
+      edgeId: z.string().optional(),
+      ...targetSessionFields,
+    },
+  );
+  registerDsaTool(
+    "assemble_structure",
+    "Assemble Prebuilt Structure",
+    "One-click template shortcut that constructs a complete structure out of individual reusable DsaNodes, structural fields, edges, and pointer variables (singly_linked_list, doubly_linked_list, circular_linked_list, binary_tree, bst, trie, graph).",
+    {
+      template: z.enum([
+        "singly_linked_list",
+        "doubly_linked_list",
+        "circular_linked_list",
+        "binary_tree",
+        "bst",
+        "trie",
+        "graph",
+      ]),
+      values: z.array(primitiveValueSchema).optional(),
+      words: z.array(z.string()).optional(),
+      nodes: z.array(z.string()).optional(),
+      edges: z
+        .array(
+          z.object({
+            from: z.string(),
+            to: z.string(),
+            weight: z.number().optional(),
+            label: z.string().optional(),
+          }),
+        )
+        .optional(),
+      directed: z.boolean().optional(),
+      originX: z.number().optional(),
+      originY: z.number().optional(),
+      ...targetSessionFields,
+    },
+  );
+  registerDsaTool(
+    "simulate_node_structure",
+    "Simulate Node Structure",
+    "Run unified operations directly on manually constructed or assembled free-form node graphs (linked list insert_head/insert_tail/insert_at/delete_node/reverse/traverse, tree bst_insert/bst_search/traverse, graph bfs/dfs).",
+    {
+      startNodeId: z.string(),
+      operation: z.enum([
+        "insert_head",
+        "insert_tail",
+        "insert_at",
+        "delete_node",
+        "reverse",
+        "traverse",
+        "bst_insert",
+        "bst_search",
+        "bfs",
+        "dfs",
+      ]),
+      value: primitiveValueSchema.optional(),
+      index: z.number().int().min(0).optional(),
+      traversalOrder: z
+        .enum(["inorder", "preorder", "postorder", "levelOrder"])
+        .optional(),
+      ...targetSessionFields,
+    },
+  );
+
   // 2. Semantic Pointers
   registerDsaTool(
     "create_pointer",
     "Create Pointer",
-    "Create a semantic pointer (e.g. 'i', 'low', 'mid', 'high') bound to an array element or index.",
+    "Create a semantic pointer (e.g. 'i', 'low', 'curr', 'head') bound to an element or node in any structure.",
     {
       id: z
         .string()
         .optional()
         .describe("Optional pointer ID. Defaults to slugified name."),
-      name: z.string().min(1).describe("Pointer label shown on canvas (e.g. 'i', 'mid')."),
-      arrayId: z.string().describe("ID of the target array."),
-      index: z.number().int().min(0).describe("Zero-based index to point to."),
+      name: z.string().min(1).describe("Pointer label shown on canvas (e.g. 'i', 'mid', 'curr')."),
+      arrayId: z.string().optional().describe("ID of the target array (alias for structureId)."),
+      structureId: z.string().optional().describe("ID of any target structure (array, linked_list, stack, queue, tree, graph)."),
+      index: z.number().int().min(0).optional().describe("Zero-based index for sequential structures."),
+      nodeId: z.string().optional().describe("Target nodeId/elementId (required or preferred for trees and graphs)."),
       bindingMode: z
         .enum(["element", "index"])
         .optional()
@@ -253,7 +979,7 @@ export function createDsaMcpServer(executor: DsaToolExecutor): McpServer {
       placement: z
         .enum(["above", "below"])
         .optional()
-        .describe("Where to draw the pointer relative to the array cell (default 'above')."),
+        .describe("Where to draw the pointer relative to the node/cell (default 'above')."),
       color: z.string().optional().describe("Optional hex stroke color."),
       overwrite: z.boolean().optional().describe("Replace an existing pointer with the same ID."),
       ...targetSessionFields,
@@ -263,15 +989,41 @@ export function createDsaMcpServer(executor: DsaToolExecutor): McpServer {
   registerDsaTool(
     "move_pointer",
     "Move Pointer",
-    "Move an existing pointer (by ID or name) to a new array index (and optionally another array).",
+    "Move an existing pointer (by ID or name) to a new index or nodeId (and optionally another structure).",
     {
       pointerId: z.string().describe("Pointer ID or name to move."),
-      index: z.number().int().min(0).describe("Target zero-based index."),
+      index: z.number().int().min(0).optional().describe("Target zero-based index."),
+      nodeId: z.string().optional().describe("Target nodeId/elementId."),
       arrayId: z
         .string()
         .optional()
-        .describe("Optional target array ID if moving pointer to another array."),
+        .describe("Optional target array ID (alias for structureId)."),
+      structureId: z
+        .string()
+        .optional()
+        .describe("Optional target structure ID if moving pointer to another structure."),
       placement: z.enum(["above", "below"]).optional().describe("Optional placement update."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "step_pointer",
+    "Step Pointer",
+    "Step a pointer one position in a direction ('next', 'prev', 'left', 'right', 'parent') across either a structured container or free-form node graph.",
+    {
+      pointerId: z.string(),
+      direction: z.enum(["next", "prev", "left", "right", "parent"]),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "evaluate_expression",
+    "Evaluate Expression",
+    "Evaluate a live DSA expression against current pointers, variables, structures, and nodes (e.g. 'j - i', 'floor((i + j) / 2)', 'nums[i] + nums[j]', 'head.next.value').",
+    {
+      expression: z.string().min(1),
       ...targetSessionFields,
     },
   );
@@ -286,14 +1038,15 @@ export function createDsaMcpServer(executor: DsaToolExecutor): McpServer {
     },
   );
 
-  // 3. Variables
+  // 3. Variables (Literal & Reactive Expressions)
   registerDsaTool(
     "create_variable",
     "Create Variable",
-    "Create a tracked named variable card on the whiteboard (e.g. 'largest = 10', 'sum = 0').",
+    "Create a tracked variable card — either a literal value or a live reactive formula expression referencing pointers, variables, arrays, or nodes (e.g. expression: 'j - i', 'floor((i + j) / 2)', 'nums[i]').",
     {
       name: z.string().min(1).describe("Variable name."),
-      value: primitiveValueSchema.describe("Initial variable value."),
+      value: primitiveValueSchema.optional().describe("Initial literal value (optional when expression is provided)."),
+      expression: z.string().optional().describe("Optional live mathematical/reference expression that automatically recalculates."),
       label: z.string().optional().describe("Optional descriptive sub-label."),
       highlight: highlightStyleSchema.optional().describe("Optional highlight style."),
       overwrite: z.boolean().optional().describe("Replace existing variable if present."),
@@ -304,10 +1057,11 @@ export function createDsaMcpServer(executor: DsaToolExecutor): McpServer {
   registerDsaTool(
     "set_variable",
     "Set Variable",
-    "Update an existing tracked variable's value on the whiteboard.",
+    "Update a tracked variable's literal value or reactive expression (pass expression: null to switch back to literal).",
     {
       name: z.string().min(1).describe("Variable name."),
-      value: primitiveValueSchema.describe("Updated value."),
+      value: primitiveValueSchema.optional().describe("Updated literal value."),
+      expression: z.string().nullable().optional().describe("Updated reactive formula expression, or null to clear."),
       highlight: highlightStyleSchema.optional().describe("Optional highlight style."),
       createIfMissing: z
         .boolean()
@@ -345,19 +1099,24 @@ export function createDsaMcpServer(executor: DsaToolExecutor): McpServer {
   registerDsaTool(
     "highlight_elements",
     "Highlight Elements",
-    "Highlight one or more array indices semantically (e.g. 'current', 'target', 'found', 'visited', 'eliminated').",
+    "Highlight one or more indices or nodeIds semantically across any DSA structure (e.g. 'current', 'target', 'found', 'visited', 'eliminated').",
     {
-      arrayId: z.string().describe("ID of the array."),
+      arrayId: z.string().optional().describe("ID of the array (alias for structureId)."),
+      structureId: z.string().optional().describe("ID of any DSA structure."),
       indices: z
         .array(z.number().int().min(0))
-        .min(1)
-        .describe("Zero-based indices to highlight."),
+        .optional()
+        .describe("Zero-based indices to highlight (for sequential structures)."),
+      nodeIds: z
+        .array(z.string())
+        .optional()
+        .describe("Node/element IDs to highlight (for any structure, required for trees/graphs)."),
       style: highlightStyleSchema.optional().describe("Highlight style (default 'current')."),
       label: z.string().optional().describe("Optional short tag on the highlight."),
       replace: z
         .boolean()
         .optional()
-        .describe("If true, clears existing highlights on this array first."),
+        .describe("If true, clears existing highlights on this structure first."),
       ...targetSessionFields,
     },
   );
@@ -365,9 +1124,10 @@ export function createDsaMcpServer(executor: DsaToolExecutor): McpServer {
   registerDsaTool(
     "clear_highlights",
     "Clear Highlights",
-    "Clear highlights (and optionally active comparisons) on an array or across the entire canvas.",
+    "Clear highlights (and optionally active comparisons and graph edge highlights) on a structure or across the entire canvas.",
     {
-      arrayId: z.string().optional().describe("Optional array ID; clears all highlights if omitted."),
+      arrayId: z.string().optional().describe("Optional array ID (alias for structureId); clears all highlights if omitted."),
+      structureId: z.string().optional().describe("Optional structure ID; clears all highlights if omitted."),
       clearComparisons: z
         .boolean()
         .optional()
@@ -422,7 +1182,18 @@ export function createDsaMcpServer(executor: DsaToolExecutor): McpServer {
         .describe("Optional short title for Step 1 when initialExplanation is provided."),
       mode: interactionStyleSchema
         .optional()
-        .describe("Initial workspace mode ('teach' | 'practice' | 'collaborate'). Defaults to current mode."),
+        .describe("(Deprecated / optional) Legacy workspace style hint ('teach' | 'practice' | 'collaborate'); workspace is now unified and modeless."),
+      codeLine: z
+        .number()
+        .int()
+        .min(1)
+        .nullable()
+        .optional()
+        .describe("Optional 1-based code line to associate with Step 1."),
+      code: z
+        .string()
+        .optional()
+        .describe("Optional code snippet to associate with Step 1."),
       ...targetSessionFields,
     },
   );
@@ -440,6 +1211,17 @@ export function createDsaMcpServer(executor: DsaToolExecutor): McpServer {
         .string()
         .min(1)
         .describe("Clear teaching explanation describing what happened and why in this step."),
+      codeLine: z
+        .number()
+        .int()
+        .min(1)
+        .nullable()
+        .optional()
+        .describe("Optional 1-based code line to highlight when this step is active."),
+      code: z
+        .string()
+        .optional()
+        .describe("Optional code snippet associated with this step."),
       operations: z
         .array(
           z.object({
@@ -518,6 +1300,181 @@ export function createDsaMcpServer(executor: DsaToolExecutor): McpServer {
       ...targetSessionFields,
     },
   );
+
+  // 6b. HashMap / HashSet, Call Stack, Sliding Windows, Patterns & Socratic Hints
+  registerDsaTool(
+    "create_hashmap",
+    "Create HashMap / HashSet",
+    "Create a live key-value HashMap or HashSet structure on the canvas (accessible in formulas via map[key], has(map, key), map.size).",
+    {
+      id: z.string().optional(),
+      label: z.string().optional(),
+      variant: z.enum(["map", "set"]).optional(),
+      entries: z
+        .array(z.object({ key: z.union([z.string(), z.number()]), value: primitiveValueSchema.optional() }))
+        .optional(),
+      overwrite: z.boolean().optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "hashmap_put",
+    "Put HashMap / HashSet Entry",
+    "Insert, update, or increment a key in a HashMap or add a key to a HashSet.",
+    {
+      mapId: z.string().min(1),
+      key: z.union([z.string(), z.number()]),
+      value: primitiveValueSchema.optional(),
+      increment: z.boolean().optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "hashmap_delete",
+    "Delete HashMap / HashSet Entry",
+    "Delete a key from a HashMap or HashSet.",
+    {
+      mapId: z.string().min(1),
+      key: z.union([z.string(), z.number()]),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "hashmap_lookup",
+    "Lookup HashMap / HashSet Key",
+    "Look up a key in a HashMap or HashSet and highlight the matching entry if found.",
+    {
+      mapId: z.string().min(1),
+      key: z.union([z.string(), z.number()]),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "create_call_stack",
+    "Create Recursion Call Stack",
+    "Create a visual recursion call stack showing active and waiting function frames with return values. Pass frames: [] for an empty stack. Omission starts with a sample dfs(root) frame.",
+    {
+      id: z.string().optional(),
+      label: z.string().optional(),
+      frames: z
+        .array(
+          z.object({
+            fnName: z.string().min(1),
+            argsSummary: z.string().optional(),
+            returnValue: primitiveValueSchema.optional(),
+            status: z.enum(["active", "waiting", "returned"]).optional(),
+          }),
+        )
+        .optional(),
+      overwrite: z.boolean().optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "call_stack_push",
+    "Push Call Stack Frame",
+    "Push a new active recursion frame onto a Call Stack.",
+    {
+      stackId: z.string().min(1),
+      fnName: z.string().min(1),
+      argsSummary: z.string().optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "call_stack_pop",
+    "Pop Call Stack Frame",
+    "Return from the top active frame of a Call Stack with an optional return value.",
+    {
+      stackId: z.string().min(1),
+      returnValue: primitiveValueSchema.optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "create_window",
+    "Create Sliding Window Bracket",
+    "Attach a live shaded sliding-window bracket to an array bound to start/end pointers or indices.",
+    {
+      id: z.string().optional(),
+      label: z.string().optional(),
+      arrayId: z.string().optional(),
+      structureId: z.string().optional(),
+      startPointerId: z.string().optional(),
+      endPointerId: z.string().optional(),
+      startIndex: z.number().int().min(0).optional(),
+      endIndex: z.number().int().min(0).optional(),
+      color: z.string().optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "remove_window",
+    "Remove Sliding Window Bracket",
+    "Remove a sliding-window range bracket from the canvas.",
+    {
+      windowId: z.string().min(1),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "load_pattern",
+    "Load DSA Pattern Starter",
+    "Populate the canvas with a ready-to-solve DSA pattern starter (two_pointers, binary_search, sliding_window, reverse_linked_list, fast_slow_pointers, bfs_graph).",
+    {
+      pattern: z.enum([
+        "two_pointers",
+        "binary_search",
+        "sliding_window",
+        "reverse_linked_list",
+        "fast_slow_pointers",
+        "bfs_graph",
+      ]),
+      clearExisting: z.boolean().optional().describe("Only set true when the user explicitly requests replacing existing work. Otherwise use a blank page."),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "get_socratic_hint",
+    "Get Socratic Hint (No Spoilers)",
+    "Inspect the learner's live whiteboard state (arrays, linked lists, pointers, formulas, failing invariants, windows) and return a Socratic guiding question without spoiling the final answer.",
+    {
+      learnerQuestion: z.string().optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  if (profile === "core") {
+    const names = [...specialized.keys()] as [string, ...string[]];
+    server.registerTool("describe_operation", {
+      description: "Look up the arguments for a specialized notebook operation before calling run_operation.",
+      inputSchema: { operation: z.enum(names) },
+    }, async ({ operation }) => {
+      const { description, shape } = specialized.get(operation)!;
+      return formatSuccess({ description, inputSchema: describeSchema(z.object(shape)) });
+    });
+    server.registerTool("run_operation", {
+      description: "Run a specialized notebook operation such as stack_push, graph_add_edge or call_stack_pop. Check describe_operation before running. For linked_list_reverse use args {listId}.",
+      inputSchema: { operation: z.enum(names), args: z.record(z.unknown()) },
+    }, async ({ operation, args }) => {
+      try {
+        const parsed = z.object(specialized.get(operation)!.shape).strict().parse(args);
+        return formatSuccess(await executor.executeTool(operation, parsed));
+      } catch (error) {
+        return formatError(error);
+      }
+    });
+  }
 
   // 7. MCP Resources
   server.registerResource(

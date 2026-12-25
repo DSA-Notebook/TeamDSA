@@ -185,4 +185,114 @@ describe("LearningSessionEngine", () => {
       computeDsaStateDiff(beforeAnno, resetAll.restoredState).length,
     ).toBeGreaterThan(0);
   });
+
+  it("computes semantic diffs and restores checkpoints across linked lists, stacks, queues, trees, and graphs", () => {
+    const dsa = new DsaStateEngine("nb-1", "page-1");
+    const learning = new LearningSessionEngine();
+
+    dsa.createLinkedList({ id: "ll", values: [1, 2] });
+    dsa.createStack({ id: "st", values: [10] });
+    dsa.createQueue({ id: "q", values: ["x"] });
+    const { tree } = dsa.createTree({ id: "bst", variant: "bst", values: [50, 30] });
+    dsa.createGraph({ id: "g", nodes: ["A", "B"], edges: [{ from: "A", to: "B" }] });
+    dsa.createPointer({ name: "p", structureId: "bst", nodeId: tree.rootId! });
+
+    learning.createSession({
+      title: "Multi-structure Lesson",
+      initialExplanation: "Initial setup",
+      snapshot: dsa.getSnapshot(),
+    });
+
+    dsa.linkedListInsert({ listId: "ll", value: 3, position: "tail" });
+    dsa.stackPush({ stackId: "st", value: 20 });
+    dsa.queueEnqueue({ queueId: "q", value: "y" });
+    dsa.treeInsertNode({ treeId: "bst", value: 70 });
+    dsa.graphHighlightEdge({ graphId: "g", from: "A", to: "B", style: "found" });
+
+    const step2 = learning.addStep({
+      title: "Mutate all structures",
+      explanation: "Inserted elements and highlighted graph edge.",
+      snapshot: dsa.getSnapshot(),
+    });
+    expect(step2.diffs.filter((d) => d.kind === "structure" && d.action === "updated").length).toBe(5);
+
+    learning.previousStep(dsa);
+    expect(dsa.getLinkedList("ll").linkedList.nodes).toHaveLength(2);
+    expect(dsa.getStack("st").size).toBe(1);
+    expect(dsa.getQueue("q").size).toBe(1);
+    expect(Object.keys(dsa.getTree("bst").tree.nodes)).toHaveLength(2);
+    expect(dsa.getGraph("g").graph.edges[0].highlight).toBeUndefined();
+
+    learning.nextStep(dsa);
+    expect(dsa.getLinkedList("ll").linkedList.nodes).toHaveLength(3);
+    expect(dsa.getStack("st").size).toBe(2);
+    expect(dsa.getQueue("q").size).toBe(2);
+    expect(Object.keys(dsa.getTree("bst").tree.nodes)).toHaveLength(3);
+    expect(dsa.getGraph("g").graph.edges[0].highlight).toBe("found");
+  });
+
+  it("unifies manual recordCheckpoint steps and AI addStep steps without corrupting prior checkpoints", () => {
+    const dsa = new DsaStateEngine("nb-1", "page-1");
+    const learning = new LearningSessionEngine();
+
+    // 1. User starts a timeline from scratch via recordCheckpoint
+    dsa.createArray({ id: "nums", values: [10, 20, 30] });
+    dsa.createPointer({ id: "ptr-i", name: "i", arrayId: "nums", index: 0 });
+    const cp1 = learning.recordCheckpoint({
+      snapshot: dsa.getSnapshot(),
+      codeLine: 1,
+      code: "i = 0\nwhile i < len(nums):\n  i += 1",
+      codePreset: "custom",
+    });
+
+    expect(cp1.session.title).toBe("Checkpoint Timeline");
+    expect(cp1.step.source).toBe("user");
+    expect(cp1.step.codeLine).toBe(1);
+    expect(cp1.step.codePreset).toBe("custom");
+    expect(cp1.step.explanation.length).toBeGreaterThan(0);
+
+    // 2. User moves pointer i -> 1 (staged onto Step 1 by syncUserModification), then clicks + Step
+    dsa.movePointer({ pointerId: "ptr-i", index: 1 });
+    learning.syncUserModification(dsa.getSnapshot());
+    expect(learning.getState()?.steps[0].modifiedByUser).toBe(true);
+
+    const cp2 = learning.recordCheckpoint({
+      snapshot: dsa.getSnapshot(),
+      codeLine: 3,
+      code: "i = 0\nwhile i < len(nums):\n  i += 1",
+      codePreset: "custom",
+    });
+
+    // Step 1 MUST be reverted cleanly back to index 0, NOT left corrupted at index 1!
+    expect(cp2.session.steps[0].modifiedByUser).toBe(false);
+    expect(cp2.session.steps[0].currentSnapshot.pointers["ptr-i"].targetIndex).toBe(0);
+    expect(cp2.step.index).toBe(1);
+    expect(cp2.step.source).toBe("user");
+    expect(cp2.step.codeLine).toBe(3);
+    expect(cp2.step.diffs.some((d) => d.kind === "pointer" && d.action === "moved")).toBe(true);
+
+    // 3. AI adds Step 3 onto the exact same timeline
+    dsa.movePointer({ pointerId: "ptr-i", index: 2 });
+    const aiStep = learning.addStep({
+      title: "AI check index 2",
+      explanation: "Checking nums[2] = 30.",
+      snapshot: dsa.getSnapshot(),
+      source: "ai",
+    });
+    expect(aiStep.index).toBe(2);
+    expect(aiStep.source).toBe("ai");
+
+    // 4. Add a handwritten note and navigate cleanly across manual & AI steps
+    dsa.applyUserCanvasSync({
+      userAnnotations: [
+        { id: "note-u", type: "text", text: "Keep this note", x: 10, y: 10, width: 80, height: 20 },
+      ],
+    });
+    learning.goToStep(0, dsa);
+    expect(dsa.getSnapshot().pointers["ptr-i"].targetIndex).toBe(0);
+    expect(dsa.getSnapshot().userAnnotations).toHaveLength(1);
+    learning.goToStep(2, dsa);
+    expect(dsa.getSnapshot().pointers["ptr-i"].targetIndex).toBe(2);
+    expect(dsa.getSnapshot().userAnnotations).toHaveLength(1);
+  });
 });

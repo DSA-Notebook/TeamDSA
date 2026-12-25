@@ -135,7 +135,8 @@ export function createMcpHttpHandler(hub: DsaBridgeHub) {
         }
 
         if (isInitializeRequest(parsedBody)) {
-          const mcpServer = createDsaMcpServer(hub);
+          const compact = new URL(rawUrl, "http://localhost").searchParams.get("profile") === "core";
+          const mcpServer = createDsaMcpServer(hub, compact ? "core" : "full");
           const transport = new StreamableHTTPServerTransport({
             sessionIdGenerator: () => randomUUID(),
             onsessioninitialized: (id) => {

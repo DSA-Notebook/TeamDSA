@@ -83,20 +83,20 @@ Rather than passively reading chat text or watching a linear animation play from
 
 ## Reusable DSA Component Library (Digital Rough Book)
 
-DSA Notebook serves as a purpose-built **digital rough book for DSA**. Instead of manually drawing boxes and arrows from scratch every time, learners can drag and drop—or insert via keyboard—ready-made stateful components directly onto the infinite canvas:
+DSA Notebook serves as a purpose-built **digital rough book for DSA**. Instead of manually drawing boxes and arrows from scratch every time, learners can drag and drop—or insert via search/keyboard—ready-made stateful structures, atomic building blocks, and 1-click problem-pattern starters directly onto the infinite canvas:
 
-- **Interactive now:** Arrays, array elements, semantic pointers, and named variables—complete with inline value editing, element insertion/removal, pointer stepping, and live state sync.
-- **Growing structure library:** Linked lists, stacks, queues, trees/BSTs, graphs, sorting views, and search boundaries sharing the same unified visual grammar and semantic engine.
+- **Full structure & block library:** Arrays, Sliding Windows, Linked Lists (singly, doubly, circular), Stacks, Queues, Trees/BSTs, Tries, Graphs, DP Tables, HashMaps/HashSets, Recursion Call Stacks, semantic pointers (including first-class `null` targets and drag-to-connect node ports), reactive formulas, and live PASS/FAIL invariant watchers.
+- **Playable dry-run trace & code sync:** Record step snapshots synced with active code lines, scrub or play back the dry run, and export Markdown tables or replayable JSON walkthroughs.
 
 Crucially, **AI agents use this exact same component library and canonical state engine through MCP**. A component created manually by a learner can immediately be inspected and extended by the AI tutor, and a lesson created by the AI tutor can be freely edited by the learner.
 
-## Unified Interaction Styles: Teach, Practice, Collaborate
+## Unified, Modeless Workspace (Progressive Disclosure)
 
-The workspace supports three fluid interaction styles over one shared canvas and one canonical state—never three separate applications:
+Instead of splitting the app into rigid `Teach`, `Practice`, and `Collaborate` modes, DSA Notebook operates as **one seamless, modeless whiteboard**:
 
-- **Teach:** An external AI agent guides a structured step-by-step lesson while the learner navigates, pauses, replays, and inspects each step.
-- **Practice:** A learner uses the DSA Component Palette and whiteboard tools independently with zero AI dependency.
-- **Collaborate:** The AI tutor and learner modify and reason over the exact same live visualization together, answering "what if?" questions against the latest canvas state.
+- **Always-ready solo scratchpad:** Learners can build, edit, drag pointers, connect node ports, test invariants, and record dry-run traces at any time with zero AI dependency.
+- **Always-live human + AI collaboration:** Whenever an external MCP client connects, it shares the exact same live canvas—with an optional **Pause AI canvas edits** toggle and non-spoiling **Socratic Hints** inside the `AI ready` popover.
+- **Progressive-disclosure lessons:** Step-by-step AI lessons appear automatically whenever an MCP agent creates a learning session or adds a step, and can be collapsed to a compact pill or dismissed out of the way (with one-click restore) whenever the learner wants to experiment solo.
 
 ## A Shared, Context-Aware Canvas
 

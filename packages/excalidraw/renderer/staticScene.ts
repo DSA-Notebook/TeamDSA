@@ -54,6 +54,44 @@ const GridLineColor = {
   },
 } as const;
 
+const DotGridColor = {
+  [THEME.LIGHT]: "rgba(148, 163, 184, 0.42)",
+  [THEME.DARK]: "rgba(100, 116, 139, 0.30)",
+} as const;
+
+const renderBackgroundDotGrid = (
+  context: CanvasRenderingContext2D,
+  scrollX: number,
+  scrollY: number,
+  zoom: Zoom,
+  theme: StaticCanvasRenderConfig["theme"],
+  width: number,
+  height: number,
+) => {
+  // Adaptive world-space pitch: never clogs when zoomed out, stays crisp when zoomed in
+  let spacing = 24;
+  while (spacing * zoom.value < 12) {
+    spacing *= 2;
+  }
+
+  const offsetX = ((scrollX % spacing) + spacing) % spacing;
+  const offsetY = ((scrollY % spacing) + spacing) % spacing;
+  // Constant ~1.15px visual screen radius across zoom levels
+  const dotRadius = 1.15 / zoom.value;
+
+  context.save();
+  context.fillStyle = DotGridColor[theme];
+  context.beginPath();
+  for (let x = offsetX - spacing; x < width + spacing; x += spacing) {
+    for (let y = offsetY - spacing; y < height + spacing; y += spacing) {
+      context.moveTo(x + dotRadius, y);
+      context.arc(x, y, dotRadius, 0, Math.PI * 2);
+    }
+  }
+  context.fill();
+  context.restore();
+};
+
 const strokeGrid = (
   context: CanvasRenderingContext2D,
   /** grid cell pixel size */
@@ -267,12 +305,22 @@ const _renderStaticScene = ({
   // Apply zoom
   context.scale(appState.zoom.value, appState.zoom.value);
 
-  // Grid
+  // Background Grid / Architectural Dot Grid — ALWAYS painted behind all elements
   if (renderGrid) {
     strokeGrid(
       context,
       appState.gridSize,
       appState.gridStep,
+      appState.scrollX,
+      appState.scrollY,
+      appState.zoom,
+      renderConfig.theme,
+      normalizedWidth / appState.zoom.value,
+      normalizedHeight / appState.zoom.value,
+    );
+  } else if (!isExporting) {
+    renderBackgroundDotGrid(
+      context,
       appState.scrollX,
       appState.scrollY,
       appState.zoom,

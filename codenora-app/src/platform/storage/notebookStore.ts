@@ -10,6 +10,7 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { AppState } from "@excalidraw/excalidraw/types";
 
 export interface NotebookPageRecord {
+  dsaState?: import("../../../../server/dsa/dsaStateModel").DsaNotebookState;
   id: string;
   lessonId: string;
   name: string;

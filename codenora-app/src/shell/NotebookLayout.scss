@@ -1,0 +1,80 @@
+[data-testid="dsa-canvas-dropzone"][data-occupied="true"] .HintViewer {
+  display: none;
+}
+
+// Keep the working area above the controls on narrow notebook screens.
+@media (max-width: 1320px) and (min-width: 981px) {
+  [data-testid="dsa-canvas-dropzone"]:has([data-testid="learning-session-card"]) {
+    [data-testid="dsa-var-ptr-panel"],
+    [data-testid="dsa-component-palette"] {
+      max-height: max(220px, calc(100% - 335px)) !important;
+    }
+  }
+}
+
+@media (max-width: 980px) {
+  [data-testid="dsa-canvas-dropzone"] {
+    [data-testid="dsa-var-ptr-panel"],
+    [data-testid="dsa-component-palette"] {
+      top: auto !important;
+      bottom: 112px;
+      right: 12px !important;
+      width: min(390px, calc(100% - 24px)) !important;
+      max-height: min(38%, 350px) !important;
+    }
+
+    &:has([data-testid="learning-session-card"]) {
+      [data-testid="dsa-var-ptr-panel"],
+      [data-testid="dsa-component-palette"] {
+        top: 108px !important;
+        bottom: auto !important;
+        right: 60px !important;
+        width: min(320px, calc(100% - 76px)) !important;
+        max-height: max(190px, calc(100% - 420px)) !important;
+      }
+    }
+
+    .notebook-lesson-restore,
+    [data-testid="dsa-empty-state"],
+    [data-testid="learning-session-card"],
+    [data-testid="learning-session-card-collapsed"] {
+      bottom: 110px !important;
+    }
+  }
+}
+
+@media (max-width: 780px) {
+  [data-notebook="true"] {
+    [data-testid="app-shell-brand-btn"] span,
+    [data-testid="app-shell-signin-btn"] span,
+    [data-testid="app-shell-user-badge"] span,
+    [data-testid="workspace-save-status"],
+    [data-testid="switch-mode-whiteboard-btn"],
+    [data-testid="switch-mode-teacher-btn"],
+    [data-testid="switch-mode-student-btn"] {
+      display: none;
+    }
+
+    [data-testid="active-notebook-title-btn"] {
+      max-width: 18vw !important;
+    }
+  }
+}
+
+@media (max-width: 520px) {
+  [data-notebook="true"] {
+    [data-testid="experience-mode-nav"],
+    [data-testid="app-shell-brand-btn"],
+    [data-testid="app-shell-brand-btn"] + span {
+      display: none !important;
+    }
+
+    [data-testid="active-notebook-title-btn"] {
+      max-width: 30vw !important;
+    }
+
+    [data-testid="active-notebook-title-input"] {
+      max-width: 30vw;
+    }
+  }
+}

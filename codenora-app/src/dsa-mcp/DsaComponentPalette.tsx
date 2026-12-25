@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   ArrayStructure,
@@ -10,7 +10,36 @@ import type { DsaActionResult } from "./useDsaMcpBridge";
 export const DSA_COMPONENT_DRAG_MIME = "application/x-dsa-component";
 
 export interface PaletteDragPayload {
-  kind: "array" | "array_element" | "pointer" | "variable";
+  kind:
+    | "array"
+    | "array_element"
+    | "pointer"
+    | "variable"
+    | "linked_list"
+    | "doubly_linked_list"
+    | "circular_linked_list"
+    | "stack"
+    | "queue"
+    | "tree"
+    | "graph"
+    | "trie"
+    | "dp_table"
+    | "hashmap"
+    | "hashset"
+    | "call_stack"
+    | "pattern_two_pointers"
+    | "pattern_binary_search"
+    | "pattern_sliding_window"
+    | "pattern_reverse_list"
+    | "pattern_fast_slow"
+    | "pattern_bfs_graph"
+    | "node_list"
+    | "node_doubly"
+    | "node_tree"
+    | "node_trie"
+    | "node_graph"
+    | "node_null"
+    | "node_dp_cell";
   toolName: string;
   args: Record<string, unknown>;
 }
@@ -24,6 +53,7 @@ export interface DsaComponentPaletteProps {
     args: Record<string, unknown>,
     dropClientPoint?: { clientX: number; clientY: number },
   ) => DsaActionResult;
+  ownerDocument?: Document;
 }
 
 export function parsePrimitiveInput(raw: string): DsaPrimitiveValue {
@@ -37,13 +67,23 @@ export function parsePrimitiveInput(raw: string): DsaPrimitiveValue {
   return trimmed;
 }
 
-const UPCOMING_STRUCTURES = [
-  { id: "linked-list", name: "Linked list" },
-  { id: "stack", name: "Stack" },
-  { id: "queue", name: "Queue" },
-  { id: "tree", name: "Tree" },
-  { id: "graph", name: "Graph" },
-] as const;
+export function isLikelyFormulaExpression(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (lower === "null" || lower === "true" || lower === "false") return false;
+  if (/^-?\d+(\.\d+)?$/.test(trimmed)) return false;
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return false;
+  }
+  // Operators, calls, indexing, member access, or bare identifiers referencing pointers/variables
+  if (/[+\-*/%<>!=&|?:()[\].]/.test(trimmed)) return true;
+  if (/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(trimmed)) return true;
+  return false;
+}
 
 function nextPointerName(dsaState: DsaNotebookState | null): string {
   const existing = new Set(
@@ -67,92 +107,132 @@ function nextVariableName(dsaState: DsaNotebookState | null): string {
   return `var${idx}`;
 }
 
-const ArrayPreviewSvg = () => (
-  <svg width="68" height="24" viewBox="0 0 68 24" fill="none" aria-hidden="true">
-    <rect x="2" y="2" width="18" height="18" rx="4" fill="#ffffff" stroke="#d4d4d8" strokeWidth="1.2" />
-    <rect x="24" y="2" width="18" height="18" rx="4" fill="#eff6ff" stroke="#2563eb" strokeWidth="1.2" />
-    <rect x="46" y="2" width="18" height="18" rx="4" fill="#ffffff" stroke="#d4d4d8" strokeWidth="1.2" />
-    <text x="11" y="14" textAnchor="middle" fill="#18181b" fontSize="8" fontWeight="600">10</text>
-    <text x="33" y="14" textAnchor="middle" fill="#1d4ed8" fontSize="8" fontWeight="600">25</text>
-    <text x="55" y="14" textAnchor="middle" fill="#18181b" fontSize="8" fontWeight="600">7</text>
+interface CatalogItem {
+  kind: PaletteDragPayload["kind"];
+  testId: string;
+  label: string;
+  keywords: string;
+  category: "structures" | "blocks" | "patterns";
+  icon: React.ReactNode;
+}
+
+const IconArray = () => (
+  <svg width="20" height="14" viewBox="0 0 20 14" fill="none" aria-hidden="true">
+    <rect x="1" y="3" width="5.5" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.25" />
+    <rect x="7.25" y="3" width="5.5" height="8" rx="1.5" fill="#eff6ff" stroke="#2563eb" strokeWidth="1.25" />
+    <rect x="13.5" y="3" width="5.5" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.25" />
   </svg>
 );
 
-const ElementPreviewSvg = () => (
-  <svg width="36" height="24" viewBox="0 0 36 24" fill="none" aria-hidden="true">
-    <rect x="6" y="2" width="22" height="20" rx="5" fill="#ffffff" stroke="#d4d4d8" strokeWidth="1.3" />
-    <text x="17" y="15" textAnchor="middle" fill="#18181b" fontSize="9" fontWeight="600">30</text>
+const IconList = () => (
+  <svg width="20" height="14" viewBox="0 0 20 14" fill="none" aria-hidden="true">
+    <rect x="1" y="3.5" width="6.5" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.25" />
+    <path d="M7.5 7H12M12 7L10 5M12 7L10 9" stroke="#2563eb" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+    <rect x="12.5" y="3.5" width="6.5" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.25" />
   </svg>
 );
 
-const PointerPreviewSvg = () => (
-  <svg width="36" height="26" viewBox="0 0 36 26" fill="none" aria-hidden="true">
-    <text x="18" y="9" textAnchor="middle" fill="#2563eb" fontSize="9" fontWeight="700">i</text>
-    <path d="M18 11V20M18 20L14.5 16.5M18 20L21.5 16.5" stroke="#2563eb" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+const IconStack = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M3 3V13.5H13V3" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+    <rect x="5" y="5" width="6" height="2.4" rx="0.8" fill="#eff6ff" stroke="#2563eb" strokeWidth="1.1" />
+    <rect x="5" y="9" width="6" height="2.4" rx="0.8" stroke="currentColor" strokeWidth="1.1" />
   </svg>
 );
 
-const VariablePreviewSvg = () => (
-  <svg width="56" height="24" viewBox="0 0 56 24" fill="none" aria-hidden="true">
-    <rect x="2" y="2" width="52" height="20" rx="5" fill="#ffffff" stroke="#d4d4d8" strokeWidth="1.2" />
-    <text x="28" y="15" textAnchor="middle" fill="#18181b" fontSize="8.5" fontWeight="600">x = 10</text>
+const IconQueue = () => (
+  <svg width="18" height="14" viewBox="0 0 18 14" fill="none" aria-hidden="true">
+    <path d="M2 3H16M2 11H16" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+    <rect x="4" y="4.8" width="4" height="4.4" rx="1" fill="#ecfdf5" stroke="#059669" strokeWidth="1.1" />
+    <rect x="10" y="4.8" width="4" height="4.4" rx="1" stroke="currentColor" strokeWidth="1.1" />
   </svg>
 );
 
-const UpcomingStructureIcon: React.FC<{ id: string }> = ({ id }) => {
-  switch (id) {
-    case "linked-list":
-      return (
-        <svg width="20" height="14" viewBox="0 0 20 14" fill="none" aria-hidden="true">
-          <rect x="1" y="3" width="6" height="8" rx="1.5" stroke="#71717a" strokeWidth="1.2" />
-          <path d="M7 7H12M12 7L10 5M12 7L10 9" stroke="#71717a" strokeWidth="1.2" strokeLinecap="round" />
-          <rect x="13" y="3" width="6" height="8" rx="1.5" stroke="#71717a" strokeWidth="1.2" />
-        </svg>
-      );
-    case "stack":
-      return (
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <rect x="3" y="3" width="10" height="3" rx="1" stroke="#71717a" strokeWidth="1.2" />
-          <rect x="3" y="7" width="10" height="3" rx="1" stroke="#71717a" strokeWidth="1.2" />
-          <rect x="3" y="11" width="10" height="3" rx="1" stroke="#71717a" strokeWidth="1.2" />
-        </svg>
-      );
-    case "queue":
-      return (
-        <svg width="18" height="14" viewBox="0 0 18 14" fill="none" aria-hidden="true">
-          <path d="M2 3H16M2 11H16" stroke="#71717a" strokeWidth="1.2" strokeLinecap="round" />
-          <rect x="5" y="4.5" width="3" height="5" rx="0.8" stroke="#71717a" strokeWidth="1.1" />
-          <rect x="10" y="4.5" width="3" height="5" rx="0.8" stroke="#71717a" strokeWidth="1.1" />
-        </svg>
-      );
-    case "tree":
-      return (
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <circle cx="8" cy="3.5" r="2" stroke="#71717a" strokeWidth="1.2" />
-          <circle cx="4" cy="12" r="2" stroke="#71717a" strokeWidth="1.2" />
-          <circle cx="12" cy="12" r="2" stroke="#71717a" strokeWidth="1.2" />
-          <path d="M6.8 5.2L4.8 10.2M9.2 5.2L11.2 10.2" stroke="#71717a" strokeWidth="1.1" />
-        </svg>
-      );
-    default:
-      return (
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <circle cx="3.5" cy="8" r="2" stroke="#71717a" strokeWidth="1.2" />
-          <circle cx="11.5" cy="4" r="2" stroke="#71717a" strokeWidth="1.2" />
-          <circle cx="11.5" cy="12" r="2" stroke="#71717a" strokeWidth="1.2" />
-          <path d="M5.2 7L9.8 4.8M5.2 9L9.8 11.2" stroke="#71717a" strokeWidth="1.1" />
-        </svg>
-      );
-  }
-};
+const IconTree = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M8 5L4.5 11M8 5L11.5 11" stroke="currentColor" strokeWidth="1.2" />
+    <circle cx="8" cy="3.5" r="2.2" fill="#eff6ff" stroke="#2563eb" strokeWidth="1.2" />
+    <circle cx="4" cy="12" r="2.2" fill="#ffffff" stroke="currentColor" strokeWidth="1.2" />
+    <circle cx="12" cy="12" r="2.2" fill="#ffffff" stroke="currentColor" strokeWidth="1.2" />
+  </svg>
+);
+
+const IconGraph = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M4 8L11.5 4M4 8L11.5 12M11.5 4V12" stroke="currentColor" strokeWidth="1.15" />
+    <circle cx="3.5" cy="8" r="2" fill="#ffffff" stroke="currentColor" strokeWidth="1.2" />
+    <circle cx="12" cy="3.5" r="2" fill="#eff6ff" stroke="#2563eb" strokeWidth="1.2" />
+    <circle cx="12" cy="12.5" r="2" fill="#ffffff" stroke="currentColor" strokeWidth="1.2" />
+  </svg>
+);
+
+const IconGrid = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <rect x="2.5" y="2.5" width="11" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.2" />
+    <path d="M8 2.5V13.5M2.5 8H13.5" stroke="currentColor" strokeWidth="1.1" />
+  </svg>
+);
+
+const IconBlock = () => (
+  <svg width="16" height="14" viewBox="0 0 16 14" fill="none" aria-hidden="true">
+    <rect x="2" y="2" width="12" height="10" rx="2.5" stroke="currentColor" strokeWidth="1.25" strokeDasharray="2.5 1.8" />
+  </svg>
+);
+
+const CATALOG_ITEMS: CatalogItem[] = [
+  // Prebuilt structures (unified shortcuts)
+  { kind: "array", testId: "palette-add-array", label: "Array", keywords: "array list indexed", category: "structures", icon: <IconArray /> },
+  { kind: "linked_list", testId: "palette-add-linked-list", label: "Linked list", keywords: "singly linked list nodes", category: "structures", icon: <IconList /> },
+  { kind: "doubly_linked_list", testId: "palette-add-doubly-list", label: "Doubly list", keywords: "doubly linked list prev next", category: "structures", icon: <IconList /> },
+  { kind: "circular_linked_list", testId: "palette-add-circular-list", label: "Circular list", keywords: "circular cycle linked list", category: "structures", icon: <IconList /> },
+  { kind: "stack", testId: "palette-add-stack", label: "Stack", keywords: "stack lifo push pop", category: "structures", icon: <IconStack /> },
+  { kind: "queue", testId: "palette-add-queue", label: "Queue", keywords: "queue fifo enqueue dequeue", category: "structures", icon: <IconQueue /> },
+  { kind: "tree", testId: "palette-add-tree", label: "Tree / BST", keywords: "tree bst binary search", category: "structures", icon: <IconTree /> },
+  { kind: "graph", testId: "palette-add-graph", label: "Graph", keywords: "graph network vertices edges", category: "structures", icon: <IconGraph /> },
+  { kind: "trie", testId: "palette-add-trie", label: "Trie", keywords: "trie prefix tree words", category: "structures", icon: <IconTree /> },
+  { kind: "dp_table", testId: "palette-add-dp-table", label: "DP table", keywords: "dp dynamic programming matrix grid table", category: "structures", icon: <IconGrid /> },
+  { kind: "hashmap", testId: "palette-add-hashmap", label: "HashMap", keywords: "hashmap dict map frequency key value table", category: "structures", icon: <IconGrid /> },
+  { kind: "hashset", testId: "palette-add-hashset", label: "HashSet", keywords: "hashset set seen visited unique", category: "structures", icon: <IconBlock /> },
+  { kind: "call_stack", testId: "palette-add-call-stack", label: "Call stack", keywords: "recursion call stack frame dfs backtrack", category: "structures", icon: <IconStack /> },
+  // 1-Click DSA Problem-Pattern Starters
+  { kind: "pattern_two_pointers", testId: "palette-pattern-two-pointers", label: "Two Pointers", keywords: "pattern two sum pointers sorted array target", category: "patterns", icon: <IconArray /> },
+  { kind: "pattern_binary_search", testId: "palette-pattern-binary-search", label: "Binary Search", keywords: "pattern binary search low mid high sorted", category: "patterns", icon: <IconArray /> },
+  { kind: "pattern_sliding_window", testId: "palette-pattern-sliding-window", label: "Sliding Window", keywords: "pattern sliding window subarray range sum", category: "patterns", icon: <IconArray /> },
+  { kind: "pattern_reverse_list", testId: "palette-pattern-reverse-list", label: "Reverse List", keywords: "pattern reverse linked list prev curr next", category: "patterns", icon: <IconList /> },
+  { kind: "pattern_fast_slow", testId: "palette-pattern-fast-slow", label: "Fast & Slow", keywords: "pattern fast slow pointers middle cycle linked list", category: "patterns", icon: <IconList /> },
+  { kind: "pattern_bfs_graph", testId: "palette-pattern-bfs-graph", label: "BFS + Visited", keywords: "pattern bfs graph queue visited set", category: "patterns", icon: <IconGraph /> },
+  // Atomic building blocks
+  { kind: "array_element", testId: "palette-add-element", label: "Array cell", keywords: "array element cell box", category: "blocks", icon: <IconBlock /> },
+  { kind: "node_list", testId: "palette-add-node-list", label: "List node", keywords: "linked list node next", category: "blocks", icon: <IconList /> },
+  { kind: "node_doubly", testId: "palette-add-node-doubly", label: "Doubly node", keywords: "doubly node prev next", category: "blocks", icon: <IconList /> },
+  { kind: "node_tree", testId: "palette-add-node-tree", label: "Tree node", keywords: "tree node left right", category: "blocks", icon: <IconTree /> },
+  { kind: "node_trie", testId: "palette-add-node-trie", label: "Trie node", keywords: "trie char node", category: "blocks", icon: <IconTree /> },
+  { kind: "node_graph", testId: "palette-add-node-graph", label: "Vertex", keywords: "graph vertex node", category: "blocks", icon: <IconGraph /> },
+  { kind: "node_dp_cell", testId: "palette-add-node-dp-cell", label: "DP cell", keywords: "dp cell block", category: "blocks", icon: <IconGrid /> },
+  { kind: "node_null", testId: "palette-add-node-null", label: "Null", keywords: "null terminator empty", category: "blocks", icon: <IconBlock /> },
+];
 
 export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
   isOpen,
   onToggleOpen,
   dsaState,
   onExecuteAction,
+  ownerDocument,
 }) => {
   const [notice, setNotice] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"structures" | "blocks" | "patterns">("structures");
+  const [query, setQuery] = useState("");
+  const [hoveredKind, setHoveredKind] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen || !ownerDocument) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onToggleOpen(false);
+    };
+    ownerDocument.addEventListener("keydown", onKeyDown);
+    return () => ownerDocument.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, ownerDocument, onToggleOpen]);
 
   const arrays = useMemo(
     () =>
@@ -162,15 +242,17 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
     [dsaState],
   );
 
+  const allStructures = useMemo(
+    () => Object.values(dsaState?.structures ?? {}),
+    [dsaState],
+  );
+
   const selectedArrayTarget = useMemo(() => {
     const hit = dsaState?.selection?.dsaTargets?.find(
       (t) => t.kind === "array_element",
     );
     if (hit?.structureId) {
-      return {
-        arrayId: hit.structureId,
-        index: hit.index ?? 0,
-      };
+      return { arrayId: hit.structureId, index: hit.index ?? 0 };
     }
     if (arrays.length > 0) {
       return { arrayId: arrays[0].id, index: 0 };
@@ -178,27 +260,76 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
     return null;
   }, [dsaState, arrays]);
 
+  const selectedPointerTarget = useMemo(() => {
+    const hit = dsaState?.selection?.dsaTargets?.find(
+      (t) =>
+        t.kind === "array_element" ||
+        t.kind === "linked_list_node" ||
+        t.kind === "stack_item" ||
+        t.kind === "queue_item" ||
+        t.kind === "tree_node" ||
+        t.kind === "graph_node" ||
+        t.kind === "canvas_node",
+    );
+    if (hit?.kind === "canvas_node" && hit.nodeId) {
+      return { structureId: "__canvas__", nodeId: hit.nodeId };
+    }
+    if (hit?.structureId) {
+      const struct = dsaState?.structures[hit.structureId];
+      if (struct) {
+        if (struct.kind === "tree" || struct.kind === "graph") {
+          const fallbackNode =
+            hit.elementId ??
+            (struct.kind === "tree" ? struct.rootId : Object.keys(struct.nodes)[0]);
+          if (fallbackNode) {
+            return { structureId: struct.id, nodeId: fallbackNode };
+          }
+        } else {
+          return { structureId: struct.id, index: hit.index ?? 0 };
+        }
+      }
+    }
+    if (arrays.length > 0) {
+      return { structureId: arrays[0].id, index: 0 };
+    }
+    for (const s of allStructures) {
+      if (s.kind === "linked_list" && s.nodes.length > 0) {
+        return { structureId: s.id, index: 0 };
+      }
+      if ((s.kind === "stack" || s.kind === "queue") && s.items.length > 0) {
+        return { structureId: s.id, index: 0 };
+      }
+      if (s.kind === "tree" && s.rootId) {
+        return { structureId: s.id, nodeId: s.rootId };
+      }
+      if (s.kind === "graph" && Object.keys(s.nodes).length > 0) {
+        return { structureId: s.id, nodeId: Object.keys(s.nodes)[0] };
+      }
+    }
+    for (const node of Object.values(dsaState?.nodes ?? {})) {
+      return { structureId: "__canvas__", nodeId: node.nodeId };
+    }
+    return null;
+  }, [dsaState, arrays, allStructures]);
+
   const buildPayload = (
     kind: PaletteDragPayload["kind"],
   ): PaletteDragPayload | null => {
     switch (kind) {
       case "array": {
         const idx = arrays.length + 1;
-        const label = idx === 1 ? "nums" : `nums_${idx}`;
         return {
           kind,
           toolName: "create_array",
           args: {
-            label,
+            label: idx === 1 ? "nums" : `nums_${idx}`,
             values: [10, 25, 7, 42, 18],
           },
         };
       }
       case "array_element": {
         if (selectedArrayTarget) {
-          const targetArr = arrays.find(
-            (a) => a.id === selectedArrayTarget.arrayId,
-          );
+          const targetArr = arrays.find((a) => a.id === selectedArrayTarget.arrayId);
           if (targetArr) {
             return {
               kind,
@@ -214,29 +345,171 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
         return {
           kind,
           toolName: "create_array",
-          args: {
-            label: "nums",
-            values: [30],
-          },
+          args: { label: "nums", values: [30] },
         };
       }
       case "pointer": {
-        if (!selectedArrayTarget) {
-          return null;
-        }
+        if (!selectedPointerTarget) return null;
         return {
           kind,
           toolName: "create_pointer",
           args: {
             name: nextPointerName(dsaState),
-            arrayId: selectedArrayTarget.arrayId,
-            index: selectedArrayTarget.index,
+            structureId: selectedPointerTarget.structureId,
+            ...(selectedPointerTarget.nodeId
+              ? { nodeId: selectedPointerTarget.nodeId }
+              : {
+                  arrayId: selectedPointerTarget.structureId,
+                  index: selectedPointerTarget.index ?? 0,
+                }),
             bindingMode: "element",
             overwrite: true,
           },
         };
       }
-      case "variable": {
+      case "linked_list":
+        return {
+          kind,
+          toolName: "assemble_structure",
+          args: { template: "singly_linked_list", values: [10, 20, 30, 40] },
+        };
+      case "doubly_linked_list":
+        return {
+          kind,
+          toolName: "assemble_structure",
+          args: { template: "doubly_linked_list", values: [10, 20, 30] },
+        };
+      case "circular_linked_list":
+        return {
+          kind,
+          toolName: "assemble_structure",
+          args: { template: "circular_linked_list", values: [10, 20, 30] },
+        };
+      case "stack": {
+        const count = allStructures.filter((s) => s.kind === "stack").length + 1;
+        return {
+          kind,
+          toolName: "create_stack",
+          args: { label: count === 1 ? "stack" : `stack_${count}`, values: [10, 20, 30] },
+        };
+      }
+      case "queue": {
+        const count = allStructures.filter((s) => s.kind === "queue").length + 1;
+        return {
+          kind,
+          toolName: "create_queue",
+          args: { label: count === 1 ? "queue" : `queue_${count}`, values: [10, 20, 30] },
+        };
+      }
+      case "tree":
+        return {
+          kind,
+          toolName: "assemble_structure",
+          args: { template: "bst", values: [50, 30, 70, 20, 40, 60, 80] },
+        };
+      case "graph":
+        return {
+          kind,
+          toolName: "assemble_structure",
+          args: {
+            template: "graph",
+            directed: false,
+            nodes: ["A", "B", "C", "D"],
+            edges: [
+              { from: "A", to: "B", weight: 4 },
+              { from: "A", to: "C", weight: 2 },
+              { from: "B", to: "D", weight: 5 },
+              { from: "C", to: "D", weight: 1 },
+            ],
+          },
+        };
+      case "trie":
+        return {
+          kind,
+          toolName: "assemble_structure",
+          args: { template: "trie", words: ["cat", "car", "dog"] },
+        };
+      case "dp_table": {
+        const count = allStructures.filter((s) => s.kind === "dp_table").length + 1;
+        return {
+          kind,
+          toolName: "create_dp_table",
+          args: {
+            label: count === 1 ? "dp" : `dp_${count}`,
+            rows: 4,
+            cols: 5,
+            initialValue: 0,
+          },
+        };
+      }
+      case "hashmap": {
+        const count = allStructures.filter((s) => s.kind === "hashmap" && s.variant === "map").length + 1;
+        return {
+          kind,
+          toolName: "create_hashmap",
+          args: {
+            label: count === 1 ? "freq" : `map_${count}`,
+            variant: "map",
+            entries: [
+              { key: "2", value: 0 },
+              { key: "7", value: 1 },
+            ],
+          },
+        };
+      }
+      case "hashset": {
+        const count = allStructures.filter((s) => s.kind === "hashmap" && s.variant === "set").length + 1;
+        return {
+          kind,
+          toolName: "create_hashmap",
+          args: {
+            label: count === 1 ? "seen" : `set_${count}`,
+            variant: "set",
+            entries: [{ key: "A" }, { key: "B" }],
+          },
+        };
+      }
+      case "call_stack": {
+        const count = allStructures.filter((s) => s.kind === "call_stack").length + 1;
+        return {
+          kind,
+          toolName: "create_call_stack",
+          args: {
+            label: count === 1 ? "Call Stack" : `Call Stack ${count}`,
+            frames: [
+              { fnName: "dfs", argsSummary: "root, 0", status: "waiting" },
+              { fnName: "dfs", argsSummary: "left, 1", status: "active" },
+            ],
+          },
+        };
+      }
+      case "pattern_two_pointers":
+        return { kind, toolName: "load_pattern", args: { pattern: "two_pointers" } };
+      case "pattern_binary_search":
+        return { kind, toolName: "load_pattern", args: { pattern: "binary_search" } };
+      case "pattern_sliding_window":
+        return { kind, toolName: "load_pattern", args: { pattern: "sliding_window" } };
+      case "pattern_reverse_list":
+        return { kind, toolName: "load_pattern", args: { pattern: "reverse_linked_list" } };
+      case "pattern_fast_slow":
+        return { kind, toolName: "load_pattern", args: { pattern: "fast_slow_pointers" } };
+      case "pattern_bfs_graph":
+        return { kind, toolName: "load_pattern", args: { pattern: "bfs_graph" } };
+      case "node_list":
+        return { kind, toolName: "create_node", args: { kind: "list_node", value: 10 } };
+      case "node_doubly":
+        return { kind, toolName: "create_node", args: { kind: "doubly_list_node", value: 10 } };
+      case "node_tree":
+        return { kind, toolName: "create_node", args: { kind: "tree_node", value: 50 } };
+      case "node_trie":
+        return { kind, toolName: "create_node", args: { kind: "trie_node", value: "a", label: "a" } };
+      case "node_graph":
+        return { kind, toolName: "create_node", args: { kind: "graph_vertex", value: "A", label: "A" } };
+      case "node_null":
+        return { kind, toolName: "create_node", args: { kind: "null_node", value: null } };
+      case "node_dp_cell":
+        return { kind, toolName: "create_node", args: { kind: "dp_cell", value: 0 } };
+      case "variable":
         return {
           kind,
           toolName: "create_variable",
@@ -246,7 +519,6 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
             overwrite: true,
           },
         };
-      }
     }
   };
 
@@ -257,7 +529,7 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
     const payload = buildPayload(kind);
     if (!payload) {
       e.preventDefault();
-      setNotice("Add an array first to attach a pointer");
+      setNotice("Add a structure or node first to attach a pointer");
       return;
     }
     setNotice(null);
@@ -265,10 +537,13 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
     e.dataTransfer.effectAllowed = "copy";
   };
 
-  const handleInsertClick = (kind: PaletteDragPayload["kind"]) => {
+  const handleInsertClick = (
+    kind: PaletteDragPayload["kind"],
+    keepOpen = false,
+  ) => {
     const payload = buildPayload(kind);
     if (!payload) {
-      setNotice("Add an array first to attach a pointer");
+      setNotice("Add a structure or node first to attach a pointer");
       return;
     }
     const res = onExecuteAction(payload.toolName, payload.args);
@@ -276,312 +551,357 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
       setNotice(res.error || "Could not add component");
     } else {
       setNotice(null);
+      if (!keepOpen) {
+        onToggleOpen(false);
+      }
     }
   };
 
-  if (!isOpen) {
-    return (
+  const visibleItems = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (q) {
+      return CATALOG_ITEMS.filter(
+        (item) =>
+          item.label.toLowerCase().includes(q) ||
+          item.keywords.includes(q),
+      );
+    }
+    return CATALOG_ITEMS.filter((item) => item.category === activeTab);
+  }, [query, activeTab]);
+
+  return (
+    <div ref={panelRef}>
+      {/* Right Dock Rail Trigger (+) — zero collision with Excalidraw's left property bar */}
       <div
         className="pointer-events-auto"
         style={{
           position: "absolute",
-          top: "12px",
-          left: "60px",
-          zIndex: 25,
+          top: "68px",
+          right: "14px",
+          zIndex: 27,
         }}
       >
         <button
           type="button"
           data-testid="dsa-palette-toggle"
-          onClick={() => onToggleOpen(true)}
-          title="Open DSA component library"
+          aria-label={isOpen ? "Close insert menu" : "Insert structure or block"}
+          aria-expanded={isOpen}
+          title="Insert structure or building block"
+          onClick={() => onToggleOpen(!isOpen)}
           style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "7px",
-            minHeight: "34px",
-            padding: "0 12px",
-            borderRadius: "10px",
-            border: "1px solid #e4e4e7",
-            background: "#ffffff",
-            color: "#18181b",
-            fontSize: "12.5px",
-            fontWeight: 500,
-            boxShadow: "0 1px 2px rgba(9, 9, 11, 0.04), 0 4px 12px rgba(9, 9, 11, 0.06)",
-            cursor: "pointer",
-          }}
-        >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <rect x="2" y="2" width="5" height="5" rx="1.2" stroke="#2563eb" strokeWidth="1.4" />
-            <rect x="9" y="2" width="5" height="5" rx="1.2" stroke="#52525b" strokeWidth="1.4" />
-            <rect x="2" y="9" width="5" height="5" rx="1.2" stroke="#52525b" strokeWidth="1.4" />
-            <rect x="9" y="9" width="5" height="5" rx="1.2" stroke="#52525b" strokeWidth="1.4" />
-          </svg>
-          <span>Components</span>
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <aside
-      data-testid="dsa-component-palette"
-      aria-label="Component library"
-      className="pointer-events-auto"
-      style={{
-        position: "absolute",
-        top: "70px",
-        left: "16px",
-        width: "232px",
-        maxHeight: "calc(100% - 184px)",
-        zIndex: 25,
-        display: "flex",
-        flexDirection: "column",
-        borderRadius: "12px",
-        border: "1px solid #e4e4e7",
-        background: "#ffffff",
-        boxShadow: "0 1px 2px rgba(9, 9, 11, 0.04), 0 8px 24px rgba(9, 9, 11, 0.08)",
-        overflow: "hidden",
-      }}
-    >
-      {/* Compact Header */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "9px 12px",
-          borderBottom: "1px solid #f4f4f5",
-        }}
-      >
-        <span style={{ fontSize: "12.5px", fontWeight: 600, color: "#18181b" }}>
-          Components
-        </span>
-        <button
-          type="button"
-          data-testid="dsa-palette-collapse"
-          aria-label="Collapse components"
-          onClick={() => onToggleOpen(false)}
-          style={{
+            width: "36px",
+            height: "36px",
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
-            minWidth: "24px",
-            minHeight: "24px",
-            borderRadius: "6px",
-            border: "1px solid transparent",
-            background: "transparent",
-            color: "#71717a",
+            borderRadius: "10px",
+            border: isOpen ? "1px solid #bfdbfe" : "1px solid #e4e4e7",
+            background: isOpen ? "#eff6ff" : "#ffffff",
+            color: isOpen ? "#2563eb" : "#18181b",
+            boxShadow: "0 1px 3px rgba(9, 9, 11, 0.06)",
             cursor: "pointer",
-            fontSize: "13px",
+            transition: "background 0.12s ease, border-color 0.12s ease",
           }}
         >
-          ‹
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M8 3.2V12.8M3.2 8H12.8"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+            />
+          </svg>
         </button>
       </div>
 
-      {/* Scrollable Component Tiles */}
-      <div
-        style={{
-          overflowY: "auto",
-          padding: "10px",
-          display: "flex",
-          flexDirection: "column",
-          gap: "12px",
-        }}
-      >
-        <div>
+      {/* Figma-Style Searchable Insert Popover (opens leftward from right dock) */}
+      {isOpen && (
+        <aside
+          data-testid="dsa-component-palette"
+          aria-label="Insert DSA component"
+          className="pointer-events-auto"
+          style={{
+            position: "absolute",
+            top: "108px",
+            right: "60px",
+            width: "252px",
+            maxHeight: "calc(100% - 176px)",
+            zIndex: 29,
+            display: "flex",
+            flexDirection: "column",
+            borderRadius: "12px",
+            border: "1px solid #e4e4e7",
+            background: "#ffffff",
+            boxShadow: "0 4px 20px rgba(9, 9, 11, 0.09)",
+            overflow: "hidden",
+          }}
+        >
+          {/* Search + Close */}
           <div
             style={{
-              fontSize: "11px",
-              fontWeight: 500,
-              color: "#71717a",
-              marginBottom: "7px",
-              paddingLeft: "2px",
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              padding: "8px 8px 6px",
             }}
           >
-            Click or drag to canvas
+            <input
+              type="text"
+              autoFocus
+              data-testid="palette-search-input"
+              aria-label="Search structures and blocks"
+              placeholder="Search or drag…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && visibleItems.length > 0) {
+                  handleInsertClick(visibleItems[0].kind, e.shiftKey);
+                }
+              }}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                width: "100%",
+                height: "28px",
+                padding: "0 9px",
+                fontSize: "12px",
+                borderRadius: "7px",
+                border: "1px solid #e4e4e7",
+                background: "#fafafa",
+                color: "#18181b",
+                outline: "none",
+              }}
+            />
+            <button
+              type="button"
+              data-testid="dsa-palette-collapse"
+              aria-label="Close insert menu"
+              onClick={() => onToggleOpen(false)}
+              style={{
+                flexShrink: 0,
+                width: "26px",
+                height: "26px",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: "6px",
+                border: "none",
+                background: "transparent",
+                color: "#71717a",
+                cursor: "pointer",
+                fontSize: "14px",
+              }}
+            >
+              ×
+            </button>
           </div>
 
+          {/* Minimal 3-Tab Bar: Structures | Blocks | Patterns (hidden while searching) */}
+          {!query.trim() && (
+            <div
+              style={{
+                display: "flex",
+                gap: "2px",
+                margin: "0 8px 6px",
+                padding: "2px",
+                borderRadius: "8px",
+                background: "#f4f4f5",
+              }}
+            >
+              {(
+                [
+                  { id: "structures" as const, label: "Structures" },
+                  { id: "blocks" as const, label: "Blocks" },
+                  { id: "patterns" as const, label: "Patterns" },
+                ]
+              ).map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    data-testid={`palette-tab-${tab.id}`}
+                    aria-pressed={active}
+                    onClick={() => setActiveTab(tab.id)}
+                    style={{
+                      flex: 1,
+                      height: "24px",
+                      fontSize: "11.5px",
+                      fontWeight: active ? 600 : 500,
+                      borderRadius: "6px",
+                      border: "none",
+                      background: active ? "#ffffff" : "transparent",
+                      color: active ? "#18181b" : "#71717a",
+                      boxShadow: active ? "0 1px 2px rgba(9, 9, 11, 0.06)" : "none",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Clean Borderless-at-Rest Item Grid */}
           <div
+            data-testid={
+              activeTab === "blocks"
+                ? "palette-building-blocks"
+                : activeTab === "patterns"
+                  ? "palette-patterns"
+                  : "palette-structures"
+            }
             style={{
+              overflowY: "auto",
+              overflowX: "hidden",
+              padding: "2px 8px 8px",
               display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: "6px",
+              gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+              gap: "3px",
             }}
           >
-            <button
-              type="button"
-              data-testid="palette-add-array"
-              draggable
-              onDragStart={(e) => handleDragStart(e, "array")}
-              onClick={() => handleInsertClick("array")}
+            {visibleItems.map((item) => {
+              const hovered = hoveredKind === item.kind;
+              return (
+                <button
+                  key={item.kind}
+                  type="button"
+                  data-testid={item.testId}
+                  draggable
+                  onDragStart={(e) => handleDragStart(e, item.kind)}
+                  onClick={(e) => handleInsertClick(item.kind, e.shiftKey)}
+                  onMouseEnter={() => setHoveredKind(item.kind)}
+                  onMouseLeave={() => setHoveredKind(null)}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "7px",
+                    minWidth: 0,
+                    padding: "7px 8px",
+                    borderRadius: "7px",
+                    border: "none",
+                    background: hovered ? "#f4f4f5" : "transparent",
+                    color: "#3f3f46",
+                    fontSize: "12px",
+                    fontWeight: 500,
+                    cursor: "grab",
+                    textAlign: "left",
+                    transition: "background 0.1s ease",
+                  }}
+                >
+                  <span style={{ display: "inline-flex", flexShrink: 0, color: "#52525b" }}>
+                    {item.icon}
+                  </span>
+                  <span style={{ color: "#18181b", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+            {visibleItems.length === 0 && (
+              <div
+                style={{
+                  gridColumn: "1 / -1",
+                  padding: "14px 8px",
+                  textAlign: "center",
+                  fontSize: "12px",
+                  color: "#71717a",
+                }}
+              >
+                No matching items
+              </div>
+            )}
+          </div>
+
+          {notice && (
+            <p
+              role="status"
               style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "6px",
-                padding: "10px 6px",
-                borderRadius: "9px",
-                border: "1px solid #e4e4e7",
-                background: "#fafafa",
-                cursor: "grab",
-                textAlign: "center",
+                margin: "0 8px 6px",
+                fontSize: "11px",
+                color: "#dc2626",
+                padding: "4px 7px",
+                borderRadius: "6px",
+                background: "#fef2f2",
               }}
             >
-              <span data-testid="palette-item-array">
-                <ArrayPreviewSvg />
-              </span>
-              <span style={{ fontSize: "11.5px", fontWeight: 500, color: "#18181b" }}>
-                Array
-              </span>
-            </button>
+              {notice}
+            </p>
+          )}
 
-            <button
-              type="button"
-              data-testid="palette-add-element"
-              draggable
-              onDragStart={(e) => handleDragStart(e, "array_element")}
-              onClick={() => handleInsertClick("array_element")}
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "6px",
-                padding: "10px 6px",
-                borderRadius: "9px",
-                border: "1px solid #e4e4e7",
-                background: "#fafafa",
-                cursor: "grab",
-                textAlign: "center",
-              }}
-            >
-              <span data-testid="palette-item-array-element">
-                <ElementPreviewSvg />
-              </span>
-              <span style={{ fontSize: "11.5px", fontWeight: 500, color: "#18181b" }}>
-                Array element
-              </span>
-            </button>
-
+          {/* Pinned 2-Item Quick References Footer */}
+          <div
+            style={{
+              display: "flex",
+              gap: "4px",
+              padding: "6px 8px",
+              borderTop: "1px solid #f4f4f5",
+              background: "#fafafa",
+            }}
+          >
             <button
               type="button"
               data-testid="palette-add-pointer"
               draggable
               onDragStart={(e) => handleDragStart(e, "pointer")}
-              onClick={() => handleInsertClick("pointer")}
+              onClick={(e) => handleInsertClick("pointer", e.shiftKey)}
               style={{
-                display: "flex",
-                flexDirection: "column",
+                flex: 1,
+                height: "28px",
+                display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
                 gap: "5px",
-                padding: "10px 6px",
-                borderRadius: "9px",
+                borderRadius: "7px",
                 border: "1px solid #e4e4e7",
-                background: "#fafafa",
+                background: "#ffffff",
+                color: "#18181b",
+                fontSize: "11.5px",
+                fontWeight: 500,
                 cursor: "grab",
-                textAlign: "center",
               }}
             >
-              <span data-testid="palette-item-pointer">
-                <PointerPreviewSvg />
-              </span>
-              <span style={{ fontSize: "11.5px", fontWeight: 500, color: "#18181b" }}>
-                Pointer
-              </span>
+              <span style={{ color: "#2563eb", fontWeight: 700 }}>↓</span>
+              <span>Pointer</span>
             </button>
-
             <button
               type="button"
               data-testid="palette-add-variable"
               draggable
               onDragStart={(e) => handleDragStart(e, "variable")}
-              onClick={() => handleInsertClick("variable")}
+              onClick={(e) => handleInsertClick("variable", e.shiftKey)}
               style={{
-                display: "flex",
-                flexDirection: "column",
+                flex: 1,
+                height: "28px",
+                display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
-                gap: "6px",
-                padding: "10px 6px",
-                borderRadius: "9px",
+                gap: "5px",
+                borderRadius: "7px",
                 border: "1px solid #e4e4e7",
-                background: "#fafafa",
+                background: "#ffffff",
+                color: "#18181b",
+                fontSize: "11.5px",
+                fontWeight: 500,
                 cursor: "grab",
-                textAlign: "center",
               }}
             >
-              <span data-testid="palette-item-variable">
-                <VariablePreviewSvg />
-              </span>
-              <span style={{ fontSize: "11.5px", fontWeight: 500, color: "#18181b" }}>
-                Variable
-              </span>
-            </button>
-          </div>
-        </div>
-
-        <p
-          role="status"
-          style={{
-            margin: 0,
-            minHeight: notice ? "auto" : 0,
-            fontSize: "11px",
-            color: "#dc2626",
-            padding: notice ? "4px 6px" : 0,
-            borderRadius: "6px",
-            background: notice ? "#fef2f2" : "transparent",
-          }}
-        >
-          {notice ?? ""}
-        </p>
-
-        {/* Future Structures */}
-        <section data-testid="palette-upcoming-structures">
-          <div
-            style={{
-              fontSize: "11px",
-              fontWeight: 500,
-              color: "#71717a",
-              marginBottom: "6px",
-              paddingLeft: "2px",
-            }}
-          >
-            Coming soon
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
-            {UPCOMING_STRUCTURES.map((item) => (
-              <div
-                key={item.id}
-                data-testid={`palette-upcoming-${item.id}`}
-                aria-disabled="true"
+              <span
                 style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: "5px 8px",
-                  borderRadius: "7px",
-                  color: "#71717a",
-                  opacity: 0.72,
+                  fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+                  color: "#2563eb",
+                  fontWeight: 700,
+                  fontSize: "11px",
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <UpcomingStructureIcon id={item.id} />
-                  <span style={{ fontSize: "12px", fontWeight: 500, color: "#52525b" }}>
-                    {item.name}
-                  </span>
-                </div>
-                <span style={{ fontSize: "10.5px", color: "#a1a1aa" }}>
-                  Soon
-                </span>
-              </div>
-            ))}
+                fx
+              </span>
+              <span>Variable</span>
+            </button>
           </div>
-        </section>
-      </div>
-    </aside>
+        </aside>
+      )}
+    </div>
   );
 };

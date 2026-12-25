@@ -974,6 +974,125 @@ type ElementSelectionBorder = {
   padding?: number;
 };
 
+const renderModernDsaFocusRing = (
+  context: CanvasRenderingContext2D,
+  appState: InteractiveCanvasAppState,
+  selectedElements: readonly NonDeletedExcalidrawElement[],
+  elementsMap: RenderableElementsMap,
+) => {
+  // Highlight the primary visual shape(s) of selected DSA components
+  // (array cell rect, node shape, pointer pill, variable card) instead of
+  // wrapping grouped labels/arrows in Excalidraw's black dashed rectangle.
+  const primaryShapes = selectedElements.filter((el) => {
+    const subRole = el.customData?.dsaSubRole as string | undefined;
+    return (
+      subRole === "rect" ||
+      subRole === "badge_rect" ||
+      subRole === "detached_rect" ||
+      subRole === "head_rect" ||
+      subRole === "null_rect" ||
+      subRole === "frame"
+    );
+  });
+
+  const targets = primaryShapes.length > 0 ? primaryShapes : selectedElements;
+  const zoom = appState.zoom.value;
+  const pad = 2.5 / zoom;
+  const outerHaloWidth = 7 / zoom;
+  const innerRingWidth = 2 / zoom;
+
+  context.save();
+  context.translate(appState.scrollX, appState.scrollY);
+  context.setLineDash([]);
+
+  for (const el of targets) {
+    const [x1, y1, x2, y2, cx, cy] = getElementAbsoluteCoords(
+      el,
+      elementsMap,
+      true,
+    );
+    const w = x2 - x1;
+    const h = y2 - y1;
+
+    context.save();
+    context.translate(cx, cy);
+    context.rotate(el.angle);
+
+    if (el.type === "ellipse") {
+      const rx = w / 2 + pad;
+      const ry = h / 2 + pad;
+
+      context.beginPath();
+      context.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      context.strokeStyle = "rgba(37, 99, 235, 0.20)";
+      context.lineWidth = outerHaloWidth;
+      context.stroke();
+
+      context.beginPath();
+      context.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      context.strokeStyle = "#2563eb";
+      context.lineWidth = innerRingWidth;
+      context.stroke();
+    } else if (el.type === "arrow" || el.type === "line") {
+      const rx = x1 - cx - pad * 1.5;
+      const ry = y1 - cy - pad * 1.5;
+      const rw = Math.max(w + pad * 3, 12 / zoom);
+      const rh = Math.max(h + pad * 3, 12 / zoom);
+      const radius = 8 / zoom;
+
+      context.beginPath();
+      if (context.roundRect) {
+        context.roundRect(rx, ry, rw, rh, radius);
+      } else {
+        context.rect(rx, ry, rw, rh);
+      }
+      context.fillStyle = "rgba(37, 99, 235, 0.08)";
+      context.fill();
+      context.strokeStyle = "rgba(37, 99, 235, 0.65)";
+      context.lineWidth = 1.5 / zoom;
+      context.stroke();
+    } else {
+      const rx = x1 - cx - pad;
+      const ry = y1 - cy - pad;
+      const rw = w + pad * 2;
+      const rh = h + pad * 2;
+      // Match Excalidraw's adaptive world-space roundness (25% of min dim) + pad so the halo hugs corners identically at any zoom
+      const baseWorldRadius = el.roundness ? Math.min(w, h) * 0.25 : 4 / zoom;
+      const radius = Math.min(baseWorldRadius + pad, Math.min(rw, rh) * 0.5);
+
+      // Soft translucent outer glow halo
+      context.beginPath();
+      if (context.roundRect) {
+        context.roundRect(rx, ry, rw, rh, radius);
+      } else {
+        context.rect(rx, ry, rw, rh);
+      }
+      context.strokeStyle = "rgba(37, 99, 235, 0.18)";
+      context.lineWidth = outerHaloWidth;
+      context.stroke();
+
+      // Subtle active tint lift
+      context.fillStyle = "rgba(37, 99, 235, 0.045)";
+      context.fill();
+
+      // Crisp solid accent border hugging the element
+      context.beginPath();
+      if (context.roundRect) {
+        context.roundRect(rx, ry, rw, rh, radius);
+      } else {
+        context.rect(rx, ry, rw, rh);
+      }
+      context.strokeStyle = "#2563eb";
+      context.lineWidth = innerRingWidth;
+      context.stroke();
+    }
+
+    context.restore();
+  }
+
+  context.restore();
+};
+
 const renderSelectionBorder = (
   context: CanvasRenderingContext2D,
   appState: InteractiveCanvasAppState,
@@ -1006,6 +1125,7 @@ const renderSelectionBorder = (
   context.lineWidth = (activeEmbeddable ? 4 : 1) / appState.zoom.value;
 
   const count = selectionColors.length;
+  const cornerRadius = activeEmbeddable ? 0 : 6 / appState.zoom.value;
   for (let index = 0; index < count; ++index) {
     context.strokeStyle = selectionColors[index];
     if (dashed) {
@@ -1024,6 +1144,8 @@ const renderSelectionBorder = (
       cx,
       cy,
       angle,
+      false,
+      cornerRadius,
     );
   }
   context.restore();
@@ -1823,9 +1945,16 @@ const _renderInteractiveScene = ({
         elementsMap,
       );
     }
-    const selectionColor = renderConfig.selectionColor || "#000";
+    const selectionColor = renderConfig.selectionColor || "#2563eb";
+    const isPureDsaSelection =
+      selectedElements.length > 0 &&
+      selectedElements.every((el) => Boolean(el.customData?.isDsaMcp));
 
-    if (showBoundingBox) {
+    if (showBoundingBox && isPureDsaSelection) {
+      // Sleek Figma-style solid focus halo hugging the actual DSA component shape
+      // (no dashed black Excalidraw group box or clunky resize/rotation handles)
+      renderModernDsaFocusRing(context, appState, selectedElements, elementsMap);
+    } else if (showBoundingBox) {
       // Optimisation for finding quickly relevant element ids
       const locallySelectedIds = arrayToMap(selectedElements);
 
@@ -1906,8 +2035,8 @@ const _renderInteractiveScene = ({
           y2,
           selectionColors: groupElements.some((el) => el.locked)
             ? ["#ced4da"]
-            : ["#000"],
-          dashed: true,
+            : ["rgba(37, 99, 235, 0.55)"],
+          dashed: false,
           cx: x1 + (x2 - x1) / 2,
           cy: y1 + (y2 - y1) / 2,
           activeEmbeddable: false,
@@ -1927,11 +2056,13 @@ const _renderInteractiveScene = ({
         renderSelectionBorder(context, appState, selection),
       );
     }
-    // Paint resize transformHandles
+    // Paint resize transformHandles (skipped for pure DSA widgets so cells/nodes/pointers stay crisp)
     context.save();
     context.translate(appState.scrollX, appState.scrollY);
 
-    if (selectedElements.length === 1) {
+    if (isPureDsaSelection) {
+      // No clunky corner resize boxes or rotation lollipop on DSA structures/nodes/pointers
+    } else if (selectedElements.length === 1) {
       context.fillStyle = "#fff";
       const transformHandles = getTransformHandles(
         selectedElements[0],
@@ -1980,10 +2111,10 @@ const _renderInteractiveScene = ({
       context.fillStyle = "#fff";
       const [x1, y1, x2, y2] = getCommonBounds(selectedElements, elementsMap);
       const initialLineDash = context.getLineDash();
-      context.setLineDash([2 / appState.zoom.value]);
+      context.setLineDash([]);
       const lineWidth = context.lineWidth;
-      context.lineWidth = 1 / appState.zoom.value;
-      context.strokeStyle = selectionColor;
+      context.lineWidth = 1.25 / appState.zoom.value;
+      context.strokeStyle = "rgba(37, 99, 235, 0.55)";
       strokeRectWithRotation_simple(
         context,
         x1 - dashedLinePadding,
@@ -1993,6 +2124,8 @@ const _renderInteractiveScene = ({
         (x1 + x2) / 2,
         (y1 + y2) / 2,
         0,
+        false,
+        6 / appState.zoom.value,
       );
       context.lineWidth = lineWidth;
       context.setLineDash(initialLineDash);

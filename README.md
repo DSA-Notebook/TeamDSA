@@ -23,8 +23,9 @@ An Excalidraw-style infinite whiteboard exposing live, stateful Data Structures 
 
 - **MCP-First, Zero API Keys Required:** Connect Claude Desktop, Claude Code, Gemini CLI, or Cursor via **STDIO** or **Streamable HTTP** (`/mcp`). Your connected agent acts as an interactive visual teacher using DSA Notebook's shared components.
 - **Step-by-Step AI Teaching Sessions:** Structured lessons pair explanations with canonical DSA checkpoints (`create_learning_session`, `add_learning_step`), semantic diffs (*"What changed"*), and student controls for **Previous**, **Next**, **Replay**, **Pause/Resume**, and explicit step/lesson reset.
-- **Digital DSA Rough Book (Component Library):** Open the collapsible **DSA Components** drawer to drag-and-drop (or keyboard-insert) interactive Arrays, Array Elements, Pointers, and Variables directly onto the canvas—built on the exact same `DsaStateEngine` that AI agents control over MCP.
-- **Three Unified Interaction Styles:** Seamlessly switch between **Teach**, **Practice**, and **Collaborate** on one shared canvas without losing edits or freehand notes.
+- **Digital DSA Rough Book (Component Library & Patterns):** Open the searchable **`+`** Insert popover to drag-and-drop or insert **Structures** (Arrays, Linked Lists, Stacks, Queues, Trees/BSTs, Tries, Graphs, DP Tables, HashMaps/HashSets, Recursion Call Stacks), atomic **Blocks** (with drag-to-connect node ports), and 1-click **Patterns** (Two Pointers, Binary Search, Sliding Window, Reverse List, Fast & Slow, BFS + Visited)—all built on the exact same `DsaStateEngine` that AI agents control over MCP.
+- **Reactive Formulas, Live Invariants, Code Sync & Playable Trace (`fx`):** Track dynamic pointers (including `null` targets and drag-to-rebind), write live formulas (`sum(nums, l, r)`, `floor((low + high) / 2)`, `curr.val`, `has(seen, x)`), pin Pass/Fail invariants, sync active code lines, and play back or export recorded dry-run steps.
+- **Unified Modeless Workspace:** Solo practice, live human + AI collaboration, and step-by-step AI lessons all work seamlessly on one shared canvas via progressive disclosure—no `Teach | Practice | Collaborate` mode switching required. AI lessons appear automatically when created and can be collapsed or dismissed anytime, and the `AI ready` popover includes a **Pause AI canvas edits** toggle and non-spoiling **Socratic Hints**.
 
 ---
 
@@ -47,12 +48,18 @@ See **[docs/MCP_SETUP.md](./docs/MCP_SETUP.md)** for copy-paste configs for **Cl
 
 ---
 
+## Notebook workflow
+
+Use **Notebooks** to reopen saved work. On small screens use **⋯ → Manage notebooks**. Classroom remains available under **⋯ → Classroom**. A pattern inserted on a populated page opens a fresh page. Use **Pages → Duplicate Page** to experiment on a separate copy.
+
+The **fx** panel starts with no code linked. Choose a snippet and select a line before recording to attach code to a step. Focus the lesson card to step with plain left and right arrows. The AI edit pause applies to the current page. It leaves manual edits and state inspection available.
+
 ## MCP Tools & Resources
 
-- **Arrays:** `create_array`, `get_array`, `update_array_element`, `insert_element`, `remove_element`, `swap_elements`
-- **Semantic Pointers:** `create_pointer`, `move_pointer`, `remove_pointer`
-- **Variables:** `create_variable`, `set_variable`
-- **Comparisons & Highlights:** `compare_elements`, `highlight_elements`, `clear_highlights`
+- **Arrays & Windows:** `create_array`, `get_array`, `update_array_element`, `set_array_values`, `insert_element`, `remove_element`, `swap_elements`, `create_window`, `remove_window`
+- **Structures & Free-Form Construction:** Linked Lists, Stacks, Queues, Trees/BSTs, Tries, Graphs, DP Tables, `create_hashmap` / `hashmap_put` / `hashmap_delete` / `hashmap_lookup`, `create_call_stack` / `call_stack_push` / `call_stack_pop`, `create_node` / `connect_nodes` / `assemble_structure` / `simulate_node_structure`, `load_pattern`
+- **Semantic Pointers, Reactive Variables & Invariants:** `create_pointer`, `move_pointer`, `step_pointer`, `remove_pointer`, `create_variable`, `set_variable`, `evaluate_expression`
+- **Comparisons, Highlights & Socratic Hints:** `compare_elements`, `highlight_elements`, `clear_highlights`, `get_socratic_hint`
 - **Learning Sessions & Guided Teaching:** `create_learning_session`, `add_learning_step`, `get_learning_session`, `go_to_learning_step`, `next_learning_step`, `previous_learning_step`, `update_learning_explanation`, `get_learning_progress`
 - **State & Session Inspection:** `get_canvas_state`, `list_structures`, `list_sessions`
 - **MCP Resources:** `dsa://canvas/state`, `dsa://sessions`, `dsa://learning/session`
@@ -65,7 +72,7 @@ See **[docs/MCP_SETUP.md](./docs/MCP_SETUP.md)** for copy-paste configs for **Cl
    - `dsaStateModel.ts` — Coordinate-free state engine projecting into `codenora-app/ai/semantic-world.ts`.
    - `learningSessionModel.ts` — Step checkpoints, semantic diffs, and student edit preservation (`initialSnapshot` vs `currentSnapshot`).
 2. **Live Bridge & MCP Transports (`server/mcp/`):**
-   - `dsaMcpServer.ts` — Official `@modelcontextprotocol/sdk` server exposing all 25 tools and 3 resources with Zod validation.
+   - `dsaMcpServer.ts` — Official `@modelcontextprotocol/sdk` server exposing 88 tools and 3 resources with Zod validation. The optional HTTP profile at `/mcp?profile=core` exposes 30 common tools plus two for discovering and running specialized operations.
    - `httpTransport.ts` — Streamable HTTP endpoint at `/mcp`.
    - `stdioEntry.ts` — Bundled to `dist/mcp-stdio.mjs`, forwarding calls over `/api/mcp-bridge/execute`.
    - `dsaBridgeHub.ts` — Multi-session WebSocket hub (`/ws/mcp`) keeping browser tabs and MCP clients synchronized.

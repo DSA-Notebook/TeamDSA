@@ -45,6 +45,8 @@ export interface NotebookWorkspaceBarProps {
   variant?: "floating" | "topbar";
   saveStatus?: "saved" | "syncing";
   isDevInspectorOpen?: boolean;
+  managerRef?: React.Ref<() => void>;
+  onOpenClassroom?: () => void;
   onToggleDevInspector?: () => void;
   ownerDocument?: Document;
   ownerWindow?: Window;
@@ -60,6 +62,8 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
   variant = "floating",
   saveStatus = "saved",
   isDevInspectorOpen = false,
+  managerRef,
+  onOpenClassroom,
   onToggleDevInspector,
   ownerDocument,
   ownerWindow,
@@ -111,6 +115,11 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
       setGuestPendingCount(0);
     }
   }, [userId, win]);
+
+  React.useImperativeHandle(managerRef, () => () => {
+    refreshList();
+    setIsManagerOpen(true);
+  }, [refreshList]);
 
   useEffect(() => {
     setTitleInput(activeNotebook.title);
@@ -480,6 +489,12 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
               >
                 Copy share link
               </button>
+              {onOpenClassroom && (
+                <button type="button" role="menuitem" onClick={onOpenClassroom}
+                  style={{ textAlign: "left", padding: "7px 10px", border: "none", background: "transparent", fontSize: "12.5px", cursor: "pointer" }}>
+                  Classroom
+                </button>
+              )}
               {onToggleDevInspector && (
                 <>
                   <hr

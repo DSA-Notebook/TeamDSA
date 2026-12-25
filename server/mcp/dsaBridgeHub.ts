@@ -15,13 +15,8 @@ import { WebSocketServer, WebSocket } from "ws";
 import {
   DsaStateEngine,
   DsaStateError,
-  type ComparisonOperandRef,
-  type ComparisonOperator,
-  type DsaHighlightStyle,
+  executeDsaMutation,
   type DsaNotebookState,
-  type DsaPrimitiveValue,
-  type PointerBindingMode,
-  type PointerPlacement,
   type UserCanvasSyncPayload,
 } from "../dsa/dsaStateModel";
 import {
@@ -30,6 +25,7 @@ import {
   type LearningSessionState,
   type LearningStepOperation,
 } from "../dsa/learningSessionModel";
+import { generateSocraticHint } from "../dsa/socraticHintEngine";
 
 export interface BridgeSessionInfo {
   sessionId: string;
@@ -61,6 +57,7 @@ interface InternalBridgeSession {
 export type ServerToBrowserMessage =
   | {
       type: "dsa_state_snapshot";
+      aiWritesPaused: boolean;
       sessionId: string;
       notebookId: string;
       pageId: string;
@@ -71,6 +68,7 @@ export type ServerToBrowserMessage =
     }
   | {
       type: "dsa_state_update";
+      aiWritesPaused: boolean;
       sessionId: string;
       notebookId: string;
       pageId: string;
@@ -91,7 +89,12 @@ export type BrowserToServerMessage =
       payload: UserCanvasSyncPayload;
     }
   | {
+      type: "set_ai_pause";
+      paused: boolean;
+    }
+  | {
       type: "notebook_switch";
+      initialState?: DsaNotebookState;
       notebookId: string;
       notebookTitle?: string;
       pageId: string;
@@ -116,9 +119,16 @@ export type BrowserToServerMessage =
         | "resume"
         | "set_mode"
         | "reset_step"
-        | "reset_lesson";
+        | "reset_lesson"
+        | "record_step"
+        | "clear";
       stepIndex?: number;
       mode?: InteractionStyle;
+      title?: string;
+      explanation?: string;
+      codeLine?: number | null;
+      code?: string;
+      codePreset?: string;
     }
   | {
       type: "ping";
@@ -134,6 +144,7 @@ function engineKey(notebookId: string, pageId: string): string {
 
 export class DsaBridgeHub {
   private wss: WebSocketServer;
+  private pausedPages = new Set<string>();
   private engines = new Map<string, DsaStateEngine>();
   private learningEngines = new Map<string, LearningSessionEngine>();
   private pendingOperations = new Map<string, LearningStepOperation[]>();
@@ -345,6 +356,7 @@ export class DsaBridgeHub {
 
     this.sendToSocket(ws, {
       type: "dsa_state_snapshot",
+      aiWritesPaused: this.pausedPages.has(engineKey(session.notebookId, session.pageId)),
       sessionId: session.sessionId,
       notebookId: session.notebookId,
       pageId: session.pageId,
@@ -395,6 +407,19 @@ export class DsaBridgeHub {
       return;
     }
 
+    if (msg.type === "set_ai_pause") {
+      const { notebookId, pageId } = session;
+      const key = engineKey(notebookId, pageId);
+      if (msg.paused) this.pausedPages.add(key);
+      else this.pausedPages.delete(key);
+      this.broadcastStateToNotebook(
+        notebookId, pageId, msg.paused ? "pause_ai" : "resume_ai",
+        this.getOrCreateEngine(notebookId, pageId).getSnapshot(),
+        this.getOrCreateLearningEngine(notebookId, pageId).getState(),
+      );
+      return;
+    }
+
     if (msg.type === "notebook_switch") {
       session.notebookId = msg.notebookId || DEFAULT_NOTEBOOK_ID;
       session.notebookTitle = msg.notebookTitle || session.notebookTitle;
@@ -404,8 +429,14 @@ export class DsaBridgeHub {
         session.notebookId,
         session.pageId,
       );
+      if (msg.initialState && msg.initialState.pageId === session.pageId &&
+          msg.initialState.notebookId === session.notebookId &&
+          engine.getSnapshot().version === 1 && engine.isEmpty() && !learning.getState()) {
+        engine.loadSnapshot(msg.initialState);
+      }
       this.sendToSocket(senderSocket, {
         type: "dsa_state_snapshot",
+        aiWritesPaused: this.pausedPages.has(engineKey(session.notebookId, session.pageId)),
         sessionId: session.sessionId,
         notebookId: session.notebookId,
         pageId: session.pageId,
@@ -468,6 +499,7 @@ export class DsaBridgeHub {
         session.pageId,
       );
       try {
+        if (msg.state.pageId !== session.pageId || msg.state.notebookId !== session.notebookId) return;
         engine.loadSnapshot(msg.state);
         const latest = engine.getSnapshot();
         learning.syncUserModification(latest);
@@ -509,10 +541,14 @@ export class DsaBridgeHub {
             isReplay = true;
             break;
           case "pause":
-            learning.setPaused(true);
+            if (learning.getState()) {
+              learning.setPaused(true);
+            }
             break;
           case "resume":
-            learning.setPaused(false);
+            if (learning.getState()) {
+              learning.setPaused(false);
+            }
             break;
           case "set_mode":
             if (msg.mode) {
@@ -524,6 +560,23 @@ export class DsaBridgeHub {
             break;
           case "reset_lesson":
             learning.resetLesson(engine);
+            break;
+          case "record_step":
+            learning.recordCheckpoint({
+              snapshot: engine.getSnapshot(),
+              operations: this.consumePendingOperations(
+                session.notebookId,
+                session.pageId,
+              ),
+              title: msg.title,
+              explanation: msg.explanation,
+              codeLine: msg.codeLine,
+              code: msg.code,
+              codePreset: msg.codePreset,
+            });
+            break;
+          case "clear":
+            learning.clearSession();
             break;
         }
         this.broadcastStateToNotebook(
@@ -575,6 +628,7 @@ export class DsaBridgeHub {
       }
       const msg: ServerToBrowserMessage = {
         type: "dsa_state_update",
+        aiWritesPaused: this.pausedPages.has(engineKey(notebookId, pageId)),
         sessionId: session.sessionId,
         notebookId,
         pageId,
@@ -702,131 +756,7 @@ export class DsaBridgeHub {
     toolName: string,
     args: Record<string, unknown>,
   ): Record<string, unknown> | null {
-    switch (toolName) {
-      case "create_array":
-        return engine.createArray({
-          id: args.id as string | undefined,
-          label: args.label as string | undefined,
-          values: args.values as DsaPrimitiveValue[],
-          overwrite: args.overwrite as boolean | undefined,
-        });
-      case "update_array_element":
-        return engine.updateArrayElement({
-          arrayId: args.arrayId as string,
-          index: args.index as number,
-          value: args.value as DsaPrimitiveValue,
-        });
-      case "insert_element":
-        return engine.insertElement({
-          arrayId: args.arrayId as string,
-          index: args.index as number,
-          value: args.value as DsaPrimitiveValue,
-        });
-      case "remove_element":
-        return engine.removeElement({
-          arrayId: args.arrayId as string,
-          index: args.index as number,
-        });
-      case "swap_elements":
-        return engine.swapElements({
-          arrayId: args.arrayId as string,
-          indexA: args.indexA as number,
-          indexB: args.indexB as number,
-        });
-      case "create_pointer":
-        return engine.createPointer({
-          id: args.id as string | undefined,
-          name: args.name as string,
-          arrayId: args.arrayId as string,
-          index: args.index as number,
-          bindingMode: args.bindingMode as PointerBindingMode | undefined,
-          placement: args.placement as PointerPlacement | undefined,
-          color: args.color as string | undefined,
-          overwrite: args.overwrite as boolean | undefined,
-        });
-      case "move_pointer":
-        return engine.movePointer({
-          pointerId: args.pointerId as string,
-          index: args.index as number,
-          arrayId: args.arrayId as string | undefined,
-          placement: args.placement as PointerPlacement | undefined,
-        });
-      case "remove_pointer":
-        return engine.removePointer({
-          pointerId: args.pointerId as string,
-        });
-      case "create_variable":
-        return engine.createVariable({
-          name: args.name as string,
-          value: args.value as DsaPrimitiveValue,
-          label: args.label as string | undefined,
-          highlight: args.highlight as DsaHighlightStyle | undefined,
-          overwrite: args.overwrite as boolean | undefined,
-        });
-      case "set_variable":
-        return engine.setVariable({
-          name: args.name as string,
-          value: args.value as DsaPrimitiveValue,
-          highlight: args.highlight as DsaHighlightStyle | undefined,
-          createIfMissing: args.createIfMissing as boolean | undefined,
-        });
-      case "compare_elements":
-        return engine.compareElements({
-          left: args.left as ComparisonOperandRef,
-          right: args.right as ComparisonOperandRef,
-          operator: args.operator as ComparisonOperator | undefined,
-          label: args.label as string | undefined,
-          highlightOperands: args.highlightOperands as boolean | undefined,
-          append: args.append as boolean | undefined,
-        });
-      case "highlight_elements":
-        return engine.highlightElements({
-          arrayId: args.arrayId as string,
-          indices: args.indices as number[],
-          style: args.style as DsaHighlightStyle | undefined,
-          label: args.label as string | undefined,
-          replace: args.replace as boolean | undefined,
-        });
-      case "clear_highlights":
-        return engine.clearHighlights({
-          arrayId: args.arrayId as string | undefined,
-          clearComparisons: args.clearComparisons as boolean | undefined,
-        });
-      case "rename_array":
-        return engine.renameArray({
-          arrayId: args.arrayId as string,
-          label: args.label as string,
-        });
-      case "duplicate_array":
-        return engine.duplicateArray({
-          arrayId: args.arrayId as string,
-          newId: args.newId as string | undefined,
-          label: args.label as string | undefined,
-        });
-      case "remove_array":
-        return engine.removeArray({
-          arrayId: args.arrayId as string,
-        });
-      case "update_pointer":
-        return engine.updatePointer({
-          pointerId: args.pointerId as string,
-          name: args.name as string | undefined,
-          arrayId: args.arrayId as string | undefined,
-          index: args.index as number | undefined,
-          bindingMode: args.bindingMode as PointerBindingMode | undefined,
-        });
-      case "rename_variable":
-        return engine.renameVariable({
-          oldName: args.oldName as string,
-          newName: args.newName as string,
-        });
-      case "remove_variable":
-        return engine.removeVariable({
-          name: args.name as string,
-        });
-      default:
-        return null;
-    }
+    return executeDsaMutation(engine, toolName, args);
   }
 
   public async executeTool(
@@ -850,6 +780,13 @@ export class DsaBridgeHub {
     let isReplay = false;
     let payload: Record<string, unknown>;
 
+    // Browser edits use the WebSocket handler. Guard external writes before
+    // dispatch so HTTP, STDIO and explicit page targeting share the same gate.
+    if (this.pausedPages.has(engineKey(notebookId, pageId)) &&
+        !toolName.startsWith("get_") &&
+        !["list_structures", "evaluate_expression"].includes(toolName)) {
+      throw new DsaStateError("AI_WRITES_PAUSED", "Canvas edits are paused on this page. Wait for the learner to resume.");
+    }
     const dsaMutationPayload = this.applyDsaMutationTool(engine, toolName, args);
     if (dsaMutationPayload !== null) {
       mutating = true;
@@ -859,6 +796,47 @@ export class DsaBridgeHub {
       switch (toolName) {
         case "get_array": {
           payload = engine.getArray(args.arrayId as string);
+          break;
+        }
+        case "get_linked_list": {
+          payload = engine.getLinkedList(args.listId as string);
+          break;
+        }
+        case "get_stack": {
+          payload = engine.getStack(args.stackId as string);
+          break;
+        }
+        case "get_queue": {
+          payload = engine.getQueue(args.queueId as string);
+          break;
+        }
+        case "get_tree": {
+          payload = engine.getTree(args.treeId as string);
+          break;
+        }
+        case "get_graph": {
+          payload = engine.getGraph(args.graphId as string);
+          break;
+        }
+        case "get_trie": {
+          payload = engine.getTrie(args.trieId as string);
+          break;
+        }
+        case "get_dp_table": {
+          payload = engine.getDpTable(args.dpId as string);
+          break;
+        }
+        case "evaluate_expression": {
+          payload = engine.evaluateExpression(args.expression as string);
+          break;
+        }
+        case "get_socratic_hint": {
+          payload = {
+            ...generateSocraticHint(
+              engine.getSnapshot(),
+              args.learnerQuestion as string | undefined,
+            ),
+          };
           break;
         }
         case "get_canvas_state": {
@@ -890,6 +868,9 @@ export class DsaBridgeHub {
             mode: args.mode as InteractionStyle | undefined,
             snapshot: initialExplanation ? engine.getSnapshot() : undefined,
             operations: ops,
+            source: "ai",
+            codeLine: args.codeLine as number | null | undefined,
+            code: args.code as string | undefined,
           });
           payload = {
             session: created,
@@ -910,6 +891,9 @@ export class DsaBridgeHub {
             explanation: args.explanation as string,
             snapshot: engine.getSnapshot(),
             operations: ops,
+            source: "ai",
+            codeLine: args.codeLine as number | null | undefined,
+            code: args.code as string | undefined,
           });
           payload = {
             step,

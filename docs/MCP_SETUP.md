@@ -4,6 +4,16 @@
 
 ---
 
+## Choosing an HTTP tool profile
+
+Use the default `/mcp` for the full tool list. For a smaller initial list select **Compact tools** in the connection dialog or use `http://localhost:3001/mcp?profile=core`. Reconnect after changing the URL. Both profiles operate on the same notebook. STDIO retains its original tool names.
+
+The compact profile exposes 30 frequent tools and two helpers. For example, call `describe_operation` with `{"operation":"linked_list_reverse"}`, then `run_operation` with `{"operation":"linked_list_reverse","args":{"listId":"chain"}}`. Pass any explicit session or page target inside `args`. The same operation schemas validate both profiles.
+
+- `load_pattern` on a populated page returns `PAGE_NOT_EMPTY`. Use a blank page or let the learner insert the starter through the palette. Only request `clearExisting: true` for an explicitly authorized replacement.
+- `AI_WRITES_PAUSED` means the learner paused external edits for that page. Inspect with `get_canvas_state` and wait for resume. Commands that highlight or move objects also count as edits.
+- To start recursion at depth zero pass `frames: []` to `create_call_stack`. Omission keeps the sample root frame.
+
 ## 1. Architecture Overview
 
 ```mermaid

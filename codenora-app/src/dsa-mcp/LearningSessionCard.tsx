@@ -12,6 +12,13 @@ export interface LearningSessionCardProps {
   replayFlashVersion: number;
   ownerWindow?: Window | null;
   onNavigate: (action: LearningNavigationAction, stepIndex?: number) => void;
+  onRecordStep?: () => void;
+  onDismiss?: () => void;
+}
+
+function stepTitle(index: number, title: string) {
+  const prefix = `Step ${index + 1}: `;
+  return title.startsWith(prefix) ? title.slice(prefix.length) : title;
 }
 
 function getDiffStyle(action: LearningStepDiffItem["action"]): {
@@ -30,6 +37,8 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
   replayFlashVersion,
   ownerWindow,
   onNavigate,
+  onRecordStep,
+  onDismiss,
 }) => {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -59,38 +68,17 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
     return () => clearTimeout(timer);
   }, [confirmResetLesson]);
 
-  // Keyboard shortcuts: Alt+ArrowLeft / Alt+ArrowRight
-  useEffect(() => {
-    if (!session || session.steps.length === 0) return;
-    const { win } = resolveDomOwnership(
-      cardRef.current,
-      undefined,
-      ownerWindow ?? undefined,
-    );
-    if (!win) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName?.toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select") {
-        return;
-      }
-      if (e.key === "ArrowLeft" && session.currentStepIndex > 0) {
-        e.preventDefault();
-        onNavigate("previous");
-      } else if (
-        e.key === "ArrowRight" &&
-        session.currentStepIndex < session.steps.length - 1
-      ) {
-        e.preventDefault();
-        onNavigate("next");
-      }
-    };
-
-    win.addEventListener("keydown", handleKeyDown);
-    return () => win.removeEventListener("keydown", handleKeyDown);
-  }, [session, ownerWindow, onNavigate]);
+  const handleLessonKey = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (!session || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+        e.defaultPrevented || e.nativeEvent.isComposing) return;
+    const target = e.target as HTMLElement;
+    if (target.isContentEditable || target.closest("input,textarea,select")) return;
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === "ArrowLeft" && session.currentStepIndex > 0) onNavigate("previous");
+    if (e.key === "ArrowRight" && session.currentStepIndex < session.steps.length - 1) onNavigate("next");
+  };
 
   const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
@@ -148,7 +136,7 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
   if (isCollapsed) {
     return (
       <div
-        ref={cardRef}
+        ref={cardRef} tabIndex={0} onKeyDown={handleLessonKey}
         data-testid="learning-session-card-collapsed"
         className="pointer-events-auto"
         style={{
@@ -245,13 +233,34 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
         >
           ▲
         </button>
+        {onDismiss && (
+          <button
+            type="button"
+            data-testid="lesson-dismiss-btn"
+            aria-label="Hide lesson card"
+            title="Hide lesson card"
+            onClick={onDismiss}
+            style={{
+              border: "none",
+              background: "transparent",
+              color: "#71717a",
+              borderRadius: "999px",
+              width: "22px",
+              height: "22px",
+              fontSize: "13px",
+              cursor: "pointer",
+            }}
+          >
+            ×
+          </button>
+        )}
       </div>
     );
   }
 
   return (
     <section
-      ref={cardRef}
+      ref={cardRef} tabIndex={0} onKeyDown={handleLessonKey}
       data-testid="learning-session-card"
       aria-label="AI Guided Lesson"
       className="pointer-events-auto"
@@ -307,6 +316,42 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+          {currentStep?.codeLine != null && (
+            <span
+              data-testid="lesson-code-line-badge"
+              style={{
+                fontSize: "10.5px",
+                fontWeight: 600,
+                padding: "2px 6px",
+                borderRadius: "999px",
+                background: "#eff6ff",
+                border: "1px solid #bfdbfe",
+                color: "#2563eb",
+                fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+              }}
+            >
+              L{currentStep.codeLine}
+            </span>
+          )}
+          {currentStep && session.steps.some((s) => s.source === "user") && (
+            <span
+              data-testid="lesson-step-source-badge"
+              style={{
+                fontSize: "10px",
+                fontWeight: 600,
+                padding: "2px 6px",
+                borderRadius: "999px",
+                background: currentStep.source === "user" ? "#f4f4f5" : "#eff6ff",
+                border:
+                  currentStep.source === "user"
+                    ? "1px solid #e4e4e7"
+                    : "1px solid #bfdbfe",
+                color: currentStep.source === "user" ? "#52525b" : "#2563eb",
+              }}
+            >
+              {currentStep.source === "user" ? "Manual" : "AI"}
+            </span>
+          )}
           {currentStep?.modifiedByUser && (
             <span
               data-testid="lesson-modified-badge"
@@ -356,6 +401,7 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
             type="button"
             data-testid="lesson-collapse-btn"
             aria-label="Collapse lesson card"
+            title="Collapse lesson card"
             onClick={() => setIsCollapsed(true)}
             style={{
               border: "1px solid transparent",
@@ -370,6 +416,27 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
           >
             ▼
           </button>
+          {onDismiss && (
+            <button
+              type="button"
+              data-testid="lesson-dismiss-btn"
+              aria-label="Hide lesson card"
+              title="Hide lesson card"
+              onClick={onDismiss}
+              style={{
+                border: "1px solid transparent",
+                background: "transparent",
+                color: "#71717a",
+                borderRadius: "6px",
+                width: "24px",
+                height: "24px",
+                fontSize: "14px",
+                cursor: "pointer",
+              }}
+            >
+              ×
+            </button>
+          )}
         </div>
       </div>
 
@@ -558,13 +625,35 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
             >
               Next →
             </button>
+
+            {onRecordStep && (
+              <button
+                type="button"
+                data-testid="lesson-record-step-btn"
+                title="Capture the current canvas state as the next checkpoint on this timeline"
+                onClick={onRecordStep}
+                style={{
+                  border: "1px solid #e4e4e7",
+                  background: "#fafafa",
+                  color: "#18181b",
+                  borderRadius: "8px",
+                  padding: "5px 9px",
+                  fontSize: "11.5px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                + Step
+              </button>
+            )}
           </div>
 
           {/* Step dots & Reset actions */}
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
             {totalSteps > 1 && totalSteps <= 12 && (
               <div
-                style={{ display: "flex", alignItems: "center", gap: "4px" }}
+                style={{ display: "flex", flexWrap: "wrap", alignItems: "center" }}
                 aria-label="Lesson steps"
               >
                 {session.steps.map((s, idx) => (
@@ -572,17 +661,19 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
                     key={s.id}
                     type="button"
                     data-testid={`lesson-dot-${idx}`}
-                    aria-label={`Go to step ${idx + 1}: ${s.title}`}
-                    title={`Step ${idx + 1}: ${s.title}`}
+                    aria-label={`Go to step ${idx + 1}: ${stepTitle(idx, s.title)}`}
+                    title={`Step ${idx + 1}: ${stepTitle(idx, s.title)}`}
                     onClick={() => onNavigate("goto", idx)}
                     style={{
-                      width: idx === activeIndex ? "16px" : "8px",
-                      height: "8px",
+                      width: "24px",
+                      height: "24px",
+                      backgroundClip: "content-box",
                       borderRadius: "999px",
                       border: "none",
-                      padding: 0,
+                      padding: idx === activeIndex ? "8px 4px" : "8px",
+                      boxSizing: "border-box",
                       cursor: "pointer",
-                      background:
+                      backgroundColor:
                         idx === activeIndex
                           ? "#4f46e5"
                           : s.modifiedByUser
