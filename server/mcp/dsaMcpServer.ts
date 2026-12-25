@@ -131,6 +131,7 @@ const coreTools = new Set([
   "create_pointer", "move_pointer", "step_pointer", "create_variable", "set_variable",
   "evaluate_expression", "compare_elements", "highlight_elements", "clear_highlights",
   "create_learning_session", "add_learning_step", "get_learning_session", "go_to_learning_step",
+  "get_notebook_content", "create_notebook_block", "annotate_notebook",
 ]);
 
 export function createDsaMcpServer(
@@ -1183,6 +1184,11 @@ export function createDsaMcpServer(
       mode: interactionStyleSchema
         .optional()
         .describe("(Deprecated / optional) Legacy workspace style hint ('teach' | 'practice' | 'collaborate'); workspace is now unified and modeless."),
+      codeBlockId: z
+        .string()
+        .nullable()
+        .optional()
+        .describe("Optional canvas code block ID to link with Step 1."),
       codeLine: z
         .number()
         .int()
@@ -1190,6 +1196,11 @@ export function createDsaMcpServer(
         .nullable()
         .optional()
         .describe("Optional 1-based code line to associate with Step 1."),
+      codeLines: z
+        .array(z.number().int().min(1))
+        .nullable()
+        .optional()
+        .describe("Optional list of 1-based code lines associated with Step 1."),
       code: z
         .string()
         .optional()
@@ -1211,6 +1222,11 @@ export function createDsaMcpServer(
         .string()
         .min(1)
         .describe("Clear teaching explanation describing what happened and why in this step."),
+      codeBlockId: z
+        .string()
+        .nullable()
+        .optional()
+        .describe("Optional canvas code block ID to link with this step."),
       codeLine: z
         .number()
         .int()
@@ -1218,6 +1234,11 @@ export function createDsaMcpServer(
         .nullable()
         .optional()
         .describe("Optional 1-based code line to highlight when this step is active."),
+      codeLines: z
+        .array(z.number().int().min(1))
+        .nullable()
+        .optional()
+        .describe("Optional list of 1-based code lines to highlight when this step is active."),
       code: z
         .string()
         .optional()
@@ -1278,16 +1299,131 @@ export function createDsaMcpServer(
   registerDsaTool(
     "update_learning_explanation",
     "Update Learning Explanation",
-    "Refine or clarify the teaching explanation (and optional title) for the current or specified learning step.",
+    "Refine or clarify the teaching explanation, title, or linked code line/block for the current or specified learning step.",
     {
-      explanation: z.string().min(1).describe("Updated explanation text."),
+      explanation: z.string().min(1).optional().describe("Updated explanation text."),
       title: z.string().optional().describe("Optional updated step title."),
+      codeLine: z.number().int().min(1).nullable().optional().describe("Optional 1-based code line link (null to unlink)."),
+      codeLines: z.array(z.number().int().min(1)).nullable().optional().describe("Optional list of 1-based code lines (null to unlink)."),
+      codeBlockId: z.string().nullable().optional().describe("Optional code block ID link (null to unlink)."),
       stepIndex: z
         .number()
         .int()
         .min(0)
         .optional()
         .describe("Optional zero-based step index; defaults to the current step."),
+      ...targetSessionFields,
+    },
+  );
+
+  // 6c. Notebook Content Tools (Phase 3 — AI-Safe Collaboration)
+  const noteAttachmentSchema = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("pointer"), pointerId: z.string(), pointerName: z.string() }),
+    z.object({ kind: z.literal("structure"), structureId: z.string(), label: z.string().optional() }),
+    z.object({
+      kind: z.literal("element"),
+      structureId: z.string(),
+      elementId: z.string().optional(),
+      index: z.number().int().min(0).optional(),
+      label: z.string().optional(),
+    }),
+    z.object({ kind: z.literal("node"), nodeId: z.string(), label: z.string().optional() }),
+    z.object({ kind: z.literal("code_line"), codeBlockId: z.string(), line: z.number().int().min(1) }),
+  ]);
+
+  registerDsaTool(
+    "get_notebook_content",
+    "Get Notebook Content",
+    "Read all notebook blocks on the active page (headings, notes, stickies, code blocks, problems, sections, checklists, checkpoint views) along with summary counts and the active learning session.",
+    { ...targetSessionFields },
+  );
+
+  registerDsaTool(
+    "create_notebook_block",
+    "Create Notebook Block",
+    "Create a new AI-authored notebook block on the active canvas page (heading, richtext, sticky, code, checklist, section, divider, problem, or checkpoint). Clearly tagged with author: 'ai' so learner-authored work remains distinguishable.",
+    {
+      id: z.string().optional(),
+      kind: z.enum(["heading", "richtext", "sticky", "code", "checklist", "section", "divider", "problem", "checkpoint"]),
+      x: z.number().optional(),
+      y: z.number().optional(),
+      width: z.number().optional(),
+      height: z.number().optional(),
+      nearBlockId: z.string().optional().describe("Optional block ID to place beside without overlap."),
+      sectionId: z.string().optional().describe("Optional section ID to place inside."),
+      title: z.string().optional(),
+      level: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+      text: z.string().optional(),
+      content: z.string().optional(),
+      category: z.enum(["general", "observation", "important", "mistake", "insight", "question", "blank"]).optional(),
+      language: z.enum(["python", "javascript", "typescript", "cpp", "java", "pseudocode"]).optional(),
+      code: z.string().optional(),
+      highlightedLines: z.array(z.number().int().min(1)).optional(),
+      items: z.array(z.object({ text: z.string(), checked: z.boolean().optional() })).optional(),
+      tint: z.enum(["neutral", "blue", "green", "amber", "purple", "rose"]).optional(),
+      status: z.enum(["none", "rough", "failed", "working", "optimal"]).optional(),
+      timeComplexity: z.string().optional(),
+      spaceComplexity: z.string().optional(),
+      difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+      tags: z.array(z.string()).optional(),
+      statement: z.string().optional(),
+      examples: z.array(z.object({ input: z.string(), output: z.string(), explanation: z.string().optional() })).optional(),
+      constraints: z.array(z.string()).optional(),
+      attachment: noteAttachmentSchema.optional(),
+      layout: z.enum(["vertical", "horizontal"]).optional(),
+      showDiffs: z.boolean().optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "annotate_notebook",
+    "Annotate Notebook (Non-Destructive)",
+    "Place a concise AI-authored sticky annotation (question, observation, insight, or mistake) beside a target notebook block or attached to a pointer/structure/node/code line without modifying learner notes.",
+    {
+      content: z.string().min(1),
+      category: z.enum(["question", "observation", "insight", "mistake"]).optional(),
+      title: z.string().optional(),
+      targetBlockId: z.string().optional().describe("Optional block ID to place the annotation beside."),
+      attachment: noteAttachmentSchema.optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "update_notebook_block",
+    "Update Notebook Block",
+    "Update an AI-authored notebook block. Refuses to overwrite learner-authored blocks unless force: true is explicitly requested by the learner.",
+    {
+      blockId: z.string().min(1),
+      patch: z.record(z.unknown()),
+      force: z.boolean().optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "delete_notebook_block",
+    "Delete Notebook Block",
+    "Delete an AI-authored notebook block. Refuses to delete learner-authored blocks unless force: true is explicitly requested by the learner.",
+    {
+      blockId: z.string().min(1),
+      force: z.boolean().optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
+    "organize_notebook_sections",
+    "Organize Blocks Into Section",
+    "Wrap existing notebook blocks inside a new AI-created section frame while preserving every learner-authored block's exact text and content.",
+    {
+      title: z.string().min(1),
+      blockIds: z.array(z.string().min(1)).min(1),
+      tint: z.enum(["neutral", "blue", "green", "amber", "purple", "rose"]).optional(),
+      status: z.enum(["none", "rough", "failed", "working", "optimal"]).optional(),
+      timeComplexity: z.string().optional(),
+      spaceComplexity: z.string().optional(),
       ...targetSessionFields,
     },
   );
@@ -1542,6 +1678,32 @@ export function createDsaMcpServer(
             uri: "dsa://learning/session",
             mimeType: "application/json",
             text: JSON.stringify(sessionResult, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerResource(
+    "notebook-content",
+    "dsa://notebook/content",
+    {
+      title: "Active Notebook Content",
+      description:
+        "All notebook blocks (headings, notes, stickies, code blocks, problem statements, sections, checkpoints) on the active page.",
+      mimeType: "application/json",
+    },
+    async () => {
+      const contentResult = await executor.executeTool(
+        "get_notebook_content",
+        {},
+      );
+      return {
+        contents: [
+          {
+            uri: "dsa://notebook/content",
+            mimeType: "application/json",
+            text: JSON.stringify(contentResult, null, 2),
           },
         ],
       };

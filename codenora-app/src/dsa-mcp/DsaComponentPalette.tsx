@@ -1,3 +1,4 @@
+import { NotebookIcon } from "../notebook/NotebookIcon";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
@@ -5,6 +6,11 @@ import type {
   DsaNotebookState,
   DsaPrimitiveValue,
 } from "../../../server/dsa/dsaStateModel";
+import type { NotebookBlockKind } from "../notebook/notebookTypes";
+import {
+  NOTEBOOK_TEMPLATE_LABELS,
+  type NotebookTemplateId,
+} from "../notebook/notebookTemplates";
 import type { DsaActionResult } from "./useDsaMcpBridge";
 
 export const DSA_COMPONENT_DRAG_MIME = "application/x-dsa-component";
@@ -39,9 +45,23 @@ export interface PaletteDragPayload {
     | "node_trie"
     | "node_graph"
     | "node_null"
-    | "node_dp_cell";
+    | "node_dp_cell"
+    | "note_heading"
+    | "note_richtext"
+    | "note_sticky"
+    | "note_code"
+    | "note_checklist"
+    | "note_section"
+    | "note_math"
+    | "note_divider"
+    | "note_problem"
+    | "note_checkpoint"
+    | "note_mistake"
+    | "note_observation";
   toolName: string;
   args: Record<string, unknown>;
+  notebookKind?: NotebookBlockKind;
+  notebookPreset?: string;
 }
 
 export interface DsaComponentPaletteProps {
@@ -53,6 +73,14 @@ export interface DsaComponentPaletteProps {
     args: Record<string, unknown>,
     dropClientPoint?: { clientX: number; clientY: number },
   ) => DsaActionResult;
+  onInsertNotebookBlock?: (
+    kind: NotebookBlockKind,
+    opts?: {
+      preset?: string;
+      dropClientPoint?: { clientX: number; clientY: number };
+    },
+  ) => void;
+  onInsertNotebookTemplate?: (templateId: NotebookTemplateId) => void;
   ownerDocument?: Document;
 }
 
@@ -112,117 +140,629 @@ interface CatalogItem {
   testId: string;
   label: string;
   keywords: string;
-  category: "structures" | "blocks" | "patterns";
+  category: "structures" | "blocks" | "notes" | "patterns";
   icon: React.ReactNode;
 }
 
 const IconArray = () => (
-  <svg width="20" height="14" viewBox="0 0 20 14" fill="none" aria-hidden="true">
-    <rect x="1" y="3" width="5.5" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.25" />
-    <rect x="7.25" y="3" width="5.5" height="8" rx="1.5" fill="#eff6ff" stroke="#2563eb" strokeWidth="1.25" />
-    <rect x="13.5" y="3" width="5.5" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.25" />
+  <svg
+    width="20"
+    height="14"
+    viewBox="0 0 20 14"
+    fill="none"
+    aria-hidden="true"
+  >
+    <rect
+      x="1"
+      y="3"
+      width="5.5"
+      height="8"
+      rx="1.5"
+      stroke="currentColor"
+      strokeWidth="1.25"
+    />
+    <rect
+      x="7.25"
+      y="3"
+      width="5.5"
+      height="8"
+      rx="1.5"
+      fill="#eff6ff"
+      stroke="#2563eb"
+      strokeWidth="1.25"
+    />
+    <rect
+      x="13.5"
+      y="3"
+      width="5.5"
+      height="8"
+      rx="1.5"
+      stroke="currentColor"
+      strokeWidth="1.25"
+    />
   </svg>
 );
 
 const IconList = () => (
-  <svg width="20" height="14" viewBox="0 0 20 14" fill="none" aria-hidden="true">
-    <rect x="1" y="3.5" width="6.5" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.25" />
-    <path d="M7.5 7H12M12 7L10 5M12 7L10 9" stroke="#2563eb" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
-    <rect x="12.5" y="3.5" width="6.5" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.25" />
+  <svg
+    width="20"
+    height="14"
+    viewBox="0 0 20 14"
+    fill="none"
+    aria-hidden="true"
+  >
+    <rect
+      x="1"
+      y="3.5"
+      width="6.5"
+      height="7"
+      rx="1.5"
+      stroke="currentColor"
+      strokeWidth="1.25"
+    />
+    <path
+      d="M7.5 7H12M12 7L10 5M12 7L10 9"
+      stroke="#2563eb"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <rect
+      x="12.5"
+      y="3.5"
+      width="6.5"
+      height="7"
+      rx="1.5"
+      stroke="currentColor"
+      strokeWidth="1.25"
+    />
   </svg>
 );
 
 const IconStack = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <path d="M3 3V13.5H13V3" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
-    <rect x="5" y="5" width="6" height="2.4" rx="0.8" fill="#eff6ff" stroke="#2563eb" strokeWidth="1.1" />
-    <rect x="5" y="9" width="6" height="2.4" rx="0.8" stroke="currentColor" strokeWidth="1.1" />
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 16 16"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M3 3V13.5H13V3"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <rect
+      x="5"
+      y="5"
+      width="6"
+      height="2.4"
+      rx="0.8"
+      fill="#eff6ff"
+      stroke="#2563eb"
+      strokeWidth="1.1"
+    />
+    <rect
+      x="5"
+      y="9"
+      width="6"
+      height="2.4"
+      rx="0.8"
+      stroke="currentColor"
+      strokeWidth="1.1"
+    />
   </svg>
 );
 
 const IconQueue = () => (
-  <svg width="18" height="14" viewBox="0 0 18 14" fill="none" aria-hidden="true">
-    <path d="M2 3H16M2 11H16" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
-    <rect x="4" y="4.8" width="4" height="4.4" rx="1" fill="#ecfdf5" stroke="#059669" strokeWidth="1.1" />
-    <rect x="10" y="4.8" width="4" height="4.4" rx="1" stroke="currentColor" strokeWidth="1.1" />
+  <svg
+    width="18"
+    height="14"
+    viewBox="0 0 18 14"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M2 3H16M2 11H16"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+    />
+    <rect
+      x="4"
+      y="4.8"
+      width="4"
+      height="4.4"
+      rx="1"
+      fill="#ecfdf5"
+      stroke="#059669"
+      strokeWidth="1.1"
+    />
+    <rect
+      x="10"
+      y="4.8"
+      width="4"
+      height="4.4"
+      rx="1"
+      stroke="currentColor"
+      strokeWidth="1.1"
+    />
   </svg>
 );
 
 const IconTree = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 16 16"
+    fill="none"
+    aria-hidden="true"
+  >
     <path d="M8 5L4.5 11M8 5L11.5 11" stroke="currentColor" strokeWidth="1.2" />
-    <circle cx="8" cy="3.5" r="2.2" fill="#eff6ff" stroke="#2563eb" strokeWidth="1.2" />
-    <circle cx="4" cy="12" r="2.2" fill="#ffffff" stroke="currentColor" strokeWidth="1.2" />
-    <circle cx="12" cy="12" r="2.2" fill="#ffffff" stroke="currentColor" strokeWidth="1.2" />
+    <circle
+      cx="8"
+      cy="3.5"
+      r="2.2"
+      fill="#eff6ff"
+      stroke="#2563eb"
+      strokeWidth="1.2"
+    />
+    <circle
+      cx="4"
+      cy="12"
+      r="2.2"
+      fill="#ffffff"
+      stroke="currentColor"
+      strokeWidth="1.2"
+    />
+    <circle
+      cx="12"
+      cy="12"
+      r="2.2"
+      fill="#ffffff"
+      stroke="currentColor"
+      strokeWidth="1.2"
+    />
   </svg>
 );
 
 const IconGraph = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <path d="M4 8L11.5 4M4 8L11.5 12M11.5 4V12" stroke="currentColor" strokeWidth="1.15" />
-    <circle cx="3.5" cy="8" r="2" fill="#ffffff" stroke="currentColor" strokeWidth="1.2" />
-    <circle cx="12" cy="3.5" r="2" fill="#eff6ff" stroke="#2563eb" strokeWidth="1.2" />
-    <circle cx="12" cy="12.5" r="2" fill="#ffffff" stroke="currentColor" strokeWidth="1.2" />
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 16 16"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M4 8L11.5 4M4 8L11.5 12M11.5 4V12"
+      stroke="currentColor"
+      strokeWidth="1.15"
+    />
+    <circle
+      cx="3.5"
+      cy="8"
+      r="2"
+      fill="#ffffff"
+      stroke="currentColor"
+      strokeWidth="1.2"
+    />
+    <circle
+      cx="12"
+      cy="3.5"
+      r="2"
+      fill="#eff6ff"
+      stroke="#2563eb"
+      strokeWidth="1.2"
+    />
+    <circle
+      cx="12"
+      cy="12.5"
+      r="2"
+      fill="#ffffff"
+      stroke="currentColor"
+      strokeWidth="1.2"
+    />
   </svg>
 );
 
 const IconGrid = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <rect x="2.5" y="2.5" width="11" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.2" />
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 16 16"
+    fill="none"
+    aria-hidden="true"
+  >
+    <rect
+      x="2.5"
+      y="2.5"
+      width="11"
+      height="11"
+      rx="1.5"
+      stroke="currentColor"
+      strokeWidth="1.2"
+    />
     <path d="M8 2.5V13.5M2.5 8H13.5" stroke="currentColor" strokeWidth="1.1" />
   </svg>
 );
 
 const IconBlock = () => (
-  <svg width="16" height="14" viewBox="0 0 16 14" fill="none" aria-hidden="true">
-    <rect x="2" y="2" width="12" height="10" rx="2.5" stroke="currentColor" strokeWidth="1.25" strokeDasharray="2.5 1.8" />
+  <svg
+    width="16"
+    height="14"
+    viewBox="0 0 16 14"
+    fill="none"
+    aria-hidden="true"
+  >
+    <rect
+      x="2"
+      y="2"
+      width="12"
+      height="10"
+      rx="2.5"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeDasharray="2.5 1.8"
+    />
   </svg>
 );
 
 const CATALOG_ITEMS: CatalogItem[] = [
   // Prebuilt structures (unified shortcuts)
-  { kind: "array", testId: "palette-add-array", label: "Array", keywords: "array list indexed", category: "structures", icon: <IconArray /> },
-  { kind: "linked_list", testId: "palette-add-linked-list", label: "Linked list", keywords: "singly linked list nodes", category: "structures", icon: <IconList /> },
-  { kind: "doubly_linked_list", testId: "palette-add-doubly-list", label: "Doubly list", keywords: "doubly linked list prev next", category: "structures", icon: <IconList /> },
-  { kind: "circular_linked_list", testId: "palette-add-circular-list", label: "Circular list", keywords: "circular cycle linked list", category: "structures", icon: <IconList /> },
-  { kind: "stack", testId: "palette-add-stack", label: "Stack", keywords: "stack lifo push pop", category: "structures", icon: <IconStack /> },
-  { kind: "queue", testId: "palette-add-queue", label: "Queue", keywords: "queue fifo enqueue dequeue", category: "structures", icon: <IconQueue /> },
-  { kind: "tree", testId: "palette-add-tree", label: "Tree / BST", keywords: "tree bst binary search", category: "structures", icon: <IconTree /> },
-  { kind: "graph", testId: "palette-add-graph", label: "Graph", keywords: "graph network vertices edges", category: "structures", icon: <IconGraph /> },
-  { kind: "trie", testId: "palette-add-trie", label: "Trie", keywords: "trie prefix tree words", category: "structures", icon: <IconTree /> },
-  { kind: "dp_table", testId: "palette-add-dp-table", label: "DP table", keywords: "dp dynamic programming matrix grid table", category: "structures", icon: <IconGrid /> },
-  { kind: "hashmap", testId: "palette-add-hashmap", label: "HashMap", keywords: "hashmap dict map frequency key value table", category: "structures", icon: <IconGrid /> },
-  { kind: "hashset", testId: "palette-add-hashset", label: "HashSet", keywords: "hashset set seen visited unique", category: "structures", icon: <IconBlock /> },
-  { kind: "call_stack", testId: "palette-add-call-stack", label: "Call stack", keywords: "recursion call stack frame dfs backtrack", category: "structures", icon: <IconStack /> },
+  {
+    kind: "array",
+    testId: "palette-add-array",
+    label: "Array",
+    keywords: "array list indexed",
+    category: "structures",
+    icon: <IconArray />,
+  },
+  {
+    kind: "linked_list",
+    testId: "palette-add-linked-list",
+    label: "Linked list",
+    keywords: "singly linked list nodes",
+    category: "structures",
+    icon: <IconList />,
+  },
+  {
+    kind: "doubly_linked_list",
+    testId: "palette-add-doubly-list",
+    label: "Doubly list",
+    keywords: "doubly linked list prev next",
+    category: "structures",
+    icon: <IconList />,
+  },
+  {
+    kind: "circular_linked_list",
+    testId: "palette-add-circular-list",
+    label: "Circular list",
+    keywords: "circular cycle linked list",
+    category: "structures",
+    icon: <IconList />,
+  },
+  {
+    kind: "stack",
+    testId: "palette-add-stack",
+    label: "Stack",
+    keywords: "stack lifo push pop",
+    category: "structures",
+    icon: <IconStack />,
+  },
+  {
+    kind: "queue",
+    testId: "palette-add-queue",
+    label: "Queue",
+    keywords: "queue fifo enqueue dequeue",
+    category: "structures",
+    icon: <IconQueue />,
+  },
+  {
+    kind: "tree",
+    testId: "palette-add-tree",
+    label: "Tree / BST",
+    keywords: "tree bst binary search",
+    category: "structures",
+    icon: <IconTree />,
+  },
+  {
+    kind: "graph",
+    testId: "palette-add-graph",
+    label: "Graph",
+    keywords: "graph network vertices edges",
+    category: "structures",
+    icon: <IconGraph />,
+  },
+  {
+    kind: "trie",
+    testId: "palette-add-trie",
+    label: "Trie",
+    keywords: "trie prefix tree words",
+    category: "structures",
+    icon: <IconTree />,
+  },
+  {
+    kind: "dp_table",
+    testId: "palette-add-dp-table",
+    label: "DP table",
+    keywords: "dp dynamic programming matrix grid table",
+    category: "structures",
+    icon: <IconGrid />,
+  },
+  {
+    kind: "hashmap",
+    testId: "palette-add-hashmap",
+    label: "HashMap",
+    keywords: "hashmap dict map frequency key value table",
+    category: "structures",
+    icon: <IconGrid />,
+  },
+  {
+    kind: "hashset",
+    testId: "palette-add-hashset",
+    label: "HashSet",
+    keywords: "hashset set seen visited unique",
+    category: "structures",
+    icon: <IconBlock />,
+  },
+  {
+    kind: "call_stack",
+    testId: "palette-add-call-stack",
+    label: "Call stack",
+    keywords: "recursion call stack frame dfs backtrack",
+    category: "structures",
+    icon: <IconStack />,
+  },
   // 1-Click DSA Problem-Pattern Starters
-  { kind: "pattern_two_pointers", testId: "palette-pattern-two-pointers", label: "Two Pointers", keywords: "pattern two sum pointers sorted array target", category: "patterns", icon: <IconArray /> },
-  { kind: "pattern_binary_search", testId: "palette-pattern-binary-search", label: "Binary Search", keywords: "pattern binary search low mid high sorted", category: "patterns", icon: <IconArray /> },
-  { kind: "pattern_sliding_window", testId: "palette-pattern-sliding-window", label: "Sliding Window", keywords: "pattern sliding window subarray range sum", category: "patterns", icon: <IconArray /> },
-  { kind: "pattern_reverse_list", testId: "palette-pattern-reverse-list", label: "Reverse List", keywords: "pattern reverse linked list prev curr next", category: "patterns", icon: <IconList /> },
-  { kind: "pattern_fast_slow", testId: "palette-pattern-fast-slow", label: "Fast & Slow", keywords: "pattern fast slow pointers middle cycle linked list", category: "patterns", icon: <IconList /> },
-  { kind: "pattern_bfs_graph", testId: "palette-pattern-bfs-graph", label: "BFS + Visited", keywords: "pattern bfs graph queue visited set", category: "patterns", icon: <IconGraph /> },
+  {
+    kind: "pattern_two_pointers",
+    testId: "palette-pattern-two-pointers",
+    label: "Two Pointers",
+    keywords: "pattern two sum pointers sorted array target",
+    category: "patterns",
+    icon: <IconArray />,
+  },
+  {
+    kind: "pattern_binary_search",
+    testId: "palette-pattern-binary-search",
+    label: "Binary Search",
+    keywords: "pattern binary search low mid high sorted",
+    category: "patterns",
+    icon: <IconArray />,
+  },
+  {
+    kind: "pattern_sliding_window",
+    testId: "palette-pattern-sliding-window",
+    label: "Sliding Window",
+    keywords: "pattern sliding window subarray range sum",
+    category: "patterns",
+    icon: <IconArray />,
+  },
+  {
+    kind: "pattern_reverse_list",
+    testId: "palette-pattern-reverse-list",
+    label: "Reverse List",
+    keywords: "pattern reverse linked list prev curr next",
+    category: "patterns",
+    icon: <IconList />,
+  },
+  {
+    kind: "pattern_fast_slow",
+    testId: "palette-pattern-fast-slow",
+    label: "Fast & Slow",
+    keywords: "pattern fast slow pointers middle cycle linked list",
+    category: "patterns",
+    icon: <IconList />,
+  },
+  {
+    kind: "pattern_bfs_graph",
+    testId: "palette-pattern-bfs-graph",
+    label: "BFS + Visited",
+    keywords: "pattern bfs graph queue visited set",
+    category: "patterns",
+    icon: <IconGraph />,
+  },
   // Atomic building blocks
-  { kind: "array_element", testId: "palette-add-element", label: "Array cell", keywords: "array element cell box", category: "blocks", icon: <IconBlock /> },
-  { kind: "node_list", testId: "palette-add-node-list", label: "List node", keywords: "linked list node next", category: "blocks", icon: <IconList /> },
-  { kind: "node_doubly", testId: "palette-add-node-doubly", label: "Doubly node", keywords: "doubly node prev next", category: "blocks", icon: <IconList /> },
-  { kind: "node_tree", testId: "palette-add-node-tree", label: "Tree node", keywords: "tree node left right", category: "blocks", icon: <IconTree /> },
-  { kind: "node_trie", testId: "palette-add-node-trie", label: "Trie node", keywords: "trie char node", category: "blocks", icon: <IconTree /> },
-  { kind: "node_graph", testId: "palette-add-node-graph", label: "Vertex", keywords: "graph vertex node", category: "blocks", icon: <IconGraph /> },
-  { kind: "node_dp_cell", testId: "palette-add-node-dp-cell", label: "DP cell", keywords: "dp cell block", category: "blocks", icon: <IconGrid /> },
-  { kind: "node_null", testId: "palette-add-node-null", label: "Null", keywords: "null terminator empty", category: "blocks", icon: <IconBlock /> },
+  {
+    kind: "array_element",
+    testId: "palette-add-element",
+    label: "Array cell",
+    keywords: "array element cell box",
+    category: "blocks",
+    icon: <IconBlock />,
+  },
+  {
+    kind: "node_list",
+    testId: "palette-add-node-list",
+    label: "List node",
+    keywords: "linked list node next",
+    category: "blocks",
+    icon: <IconList />,
+  },
+  {
+    kind: "node_doubly",
+    testId: "palette-add-node-doubly",
+    label: "Doubly node",
+    keywords: "doubly node prev next",
+    category: "blocks",
+    icon: <IconList />,
+  },
+  {
+    kind: "node_tree",
+    testId: "palette-add-node-tree",
+    label: "Tree node",
+    keywords: "tree node left right",
+    category: "blocks",
+    icon: <IconTree />,
+  },
+  {
+    kind: "node_trie",
+    testId: "palette-add-node-trie",
+    label: "Trie node",
+    keywords: "trie char node",
+    category: "blocks",
+    icon: <IconTree />,
+  },
+  {
+    kind: "node_graph",
+    testId: "palette-add-node-graph",
+    label: "Vertex",
+    keywords: "graph vertex node",
+    category: "blocks",
+    icon: <IconGraph />,
+  },
+  {
+    kind: "node_dp_cell",
+    testId: "palette-add-node-dp-cell",
+    label: "DP cell",
+    keywords: "dp cell block",
+    category: "blocks",
+    icon: <IconGrid />,
+  },
+  {
+    kind: "node_null",
+    testId: "palette-add-node-null",
+    label: "Null",
+    keywords: "null terminator empty",
+    category: "blocks",
+    icon: <IconBlock />,
+  },
+  // Notebook components (Phase 1)
+  {
+    kind: "note_problem",
+    testId: "palette-note-problem",
+    label: "Problem",
+    keywords: "note problem statement leetcode example constraints",
+    category: "notes",
+    icon: <NotebookIcon name="problem" />,
+  },
+  {
+    kind: "note_checkpoint",
+    testId: "palette-note-checkpoint",
+    label: "Checkpoint",
+    keywords: "note checkpoint step dry run timeline replay snapshot",
+    category: "notes",
+    icon: <NotebookIcon name="checkpoint" />,
+  },
+  {
+    kind: "note_heading",
+    testId: "palette-note-heading",
+    label: "Heading",
+    keywords: "note heading title h1 h2 h3 outline",
+    category: "notes",
+    icon: <NotebookIcon name="heading" />,
+  },
+  {
+    kind: "note_richtext",
+    testId: "palette-note-richtext",
+    label: "Text note",
+    keywords: "note text paragraph rich markdown explanation",
+    category: "notes",
+    icon: <NotebookIcon name="richtext" />,
+  },
+  {
+    kind: "note_sticky",
+    testId: "palette-note-sticky",
+    label: "Sticky note",
+    keywords: "note sticky general quick thought",
+    category: "notes",
+    icon: <NotebookIcon name="sticky" />,
+  },
+  {
+    kind: "note_mistake",
+    testId: "palette-note-mistake",
+    label: "Mistake",
+    keywords: "note mistake failed wrong counterexample trap",
+    category: "notes",
+    icon: <NotebookIcon name="sticky" />,
+  },
+  {
+    kind: "note_observation",
+    testId: "palette-note-observation",
+    label: "Observation",
+    keywords: "note observation insight pattern discovery",
+    category: "notes",
+    icon: <NotebookIcon name="sticky" />,
+  },
+  {
+    kind: "note_code",
+    testId: "palette-note-code",
+    label: "Code block",
+    keywords: "note code python js ts cpp java pseudocode snippet",
+    category: "notes",
+    icon: <NotebookIcon name="code" />,
+  },
+  {
+    kind: "note_checklist",
+    testId: "palette-note-checklist",
+    label: "Checklist",
+    keywords: "note checklist edge cases todo list",
+    category: "notes",
+    icon: <NotebookIcon name="checklist" />,
+  },
+  {
+    kind: "note_section",
+    testId: "palette-note-section",
+    label: "Section",
+    keywords: "note section group approach frame container",
+    category: "notes",
+    icon: <NotebookIcon name="section" />,
+  },
+  {
+    kind: "note_math",
+    testId: "palette-note-math",
+    label: "Math formula",
+    keywords: "note math katex latex complexity recurrence equation",
+    category: "notes",
+    icon: <NotebookIcon name="math" />,
+  },
+  {
+    kind: "note_divider",
+    testId: "palette-note-divider",
+    label: "Divider",
+    keywords: "note divider line separator rule",
+    category: "notes",
+    icon: <NotebookIcon name="divider" />,
+  },
 ];
+
+const NOTE_KIND_MAP: Partial<
+  Record<
+    PaletteDragPayload["kind"],
+    { notebookKind: NotebookBlockKind; notebookPreset?: string }
+  >
+> = {
+  note_problem: { notebookKind: "problem" },
+  note_checkpoint: { notebookKind: "checkpoint" },
+  note_heading: { notebookKind: "heading" },
+  note_richtext: { notebookKind: "richtext" },
+  note_sticky: { notebookKind: "sticky" },
+  note_mistake: { notebookKind: "sticky", notebookPreset: "mistake" },
+  note_observation: { notebookKind: "sticky", notebookPreset: "observation" },
+  note_code: { notebookKind: "code" },
+  note_checklist: { notebookKind: "checklist" },
+  note_section: { notebookKind: "section" },
+  note_math: { notebookKind: "richtext", notebookPreset: "math" },
+  note_divider: { notebookKind: "divider" },
+};
 
 export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
   isOpen,
   onToggleOpen,
   dsaState,
   onExecuteAction,
+  onInsertNotebookBlock,
+  onInsertNotebookTemplate,
   ownerDocument,
 }) => {
   const [notice, setNotice] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"structures" | "blocks" | "patterns">("structures");
+  const [activeTab, setActiveTab] = useState<
+    "structures" | "blocks" | "notes" | "patterns"
+  >("structures");
   const [query, setQuery] = useState("");
-  const [hoveredKind, setHoveredKind] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -280,7 +820,9 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
         if (struct.kind === "tree" || struct.kind === "graph") {
           const fallbackNode =
             hit.elementId ??
-            (struct.kind === "tree" ? struct.rootId : Object.keys(struct.nodes)[0]);
+            (struct.kind === "tree"
+              ? struct.rootId
+              : Object.keys(struct.nodes)[0]);
           if (fallbackNode) {
             return { structureId: struct.id, nodeId: fallbackNode };
           }
@@ -329,7 +871,9 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
       }
       case "array_element": {
         if (selectedArrayTarget) {
-          const targetArr = arrays.find((a) => a.id === selectedArrayTarget.arrayId);
+          const targetArr = arrays.find(
+            (a) => a.id === selectedArrayTarget.arrayId,
+          );
           if (targetArr) {
             return {
               kind,
@@ -386,19 +930,27 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
           args: { template: "circular_linked_list", values: [10, 20, 30] },
         };
       case "stack": {
-        const count = allStructures.filter((s) => s.kind === "stack").length + 1;
+        const count =
+          allStructures.filter((s) => s.kind === "stack").length + 1;
         return {
           kind,
           toolName: "create_stack",
-          args: { label: count === 1 ? "stack" : `stack_${count}`, values: [10, 20, 30] },
+          args: {
+            label: count === 1 ? "stack" : `stack_${count}`,
+            values: [10, 20, 30],
+          },
         };
       }
       case "queue": {
-        const count = allStructures.filter((s) => s.kind === "queue").length + 1;
+        const count =
+          allStructures.filter((s) => s.kind === "queue").length + 1;
         return {
           kind,
           toolName: "create_queue",
-          args: { label: count === 1 ? "queue" : `queue_${count}`, values: [10, 20, 30] },
+          args: {
+            label: count === 1 ? "queue" : `queue_${count}`,
+            values: [10, 20, 30],
+          },
         };
       }
       case "tree":
@@ -430,7 +982,8 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
           args: { template: "trie", words: ["cat", "car", "dog"] },
         };
       case "dp_table": {
-        const count = allStructures.filter((s) => s.kind === "dp_table").length + 1;
+        const count =
+          allStructures.filter((s) => s.kind === "dp_table").length + 1;
         return {
           kind,
           toolName: "create_dp_table",
@@ -443,7 +996,10 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
         };
       }
       case "hashmap": {
-        const count = allStructures.filter((s) => s.kind === "hashmap" && s.variant === "map").length + 1;
+        const count =
+          allStructures.filter(
+            (s) => s.kind === "hashmap" && s.variant === "map",
+          ).length + 1;
         return {
           kind,
           toolName: "create_hashmap",
@@ -458,7 +1014,10 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
         };
       }
       case "hashset": {
-        const count = allStructures.filter((s) => s.kind === "hashmap" && s.variant === "set").length + 1;
+        const count =
+          allStructures.filter(
+            (s) => s.kind === "hashmap" && s.variant === "set",
+          ).length + 1;
         return {
           kind,
           toolName: "create_hashmap",
@@ -470,7 +1029,8 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
         };
       }
       case "call_stack": {
-        const count = allStructures.filter((s) => s.kind === "call_stack").length + 1;
+        const count =
+          allStructures.filter((s) => s.kind === "call_stack").length + 1;
         return {
           kind,
           toolName: "create_call_stack",
@@ -484,31 +1044,83 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
         };
       }
       case "pattern_two_pointers":
-        return { kind, toolName: "load_pattern", args: { pattern: "two_pointers" } };
+        return {
+          kind,
+          toolName: "load_pattern",
+          args: { pattern: "two_pointers" },
+        };
       case "pattern_binary_search":
-        return { kind, toolName: "load_pattern", args: { pattern: "binary_search" } };
+        return {
+          kind,
+          toolName: "load_pattern",
+          args: { pattern: "binary_search" },
+        };
       case "pattern_sliding_window":
-        return { kind, toolName: "load_pattern", args: { pattern: "sliding_window" } };
+        return {
+          kind,
+          toolName: "load_pattern",
+          args: { pattern: "sliding_window" },
+        };
       case "pattern_reverse_list":
-        return { kind, toolName: "load_pattern", args: { pattern: "reverse_linked_list" } };
+        return {
+          kind,
+          toolName: "load_pattern",
+          args: { pattern: "reverse_linked_list" },
+        };
       case "pattern_fast_slow":
-        return { kind, toolName: "load_pattern", args: { pattern: "fast_slow_pointers" } };
+        return {
+          kind,
+          toolName: "load_pattern",
+          args: { pattern: "fast_slow_pointers" },
+        };
       case "pattern_bfs_graph":
-        return { kind, toolName: "load_pattern", args: { pattern: "bfs_graph" } };
+        return {
+          kind,
+          toolName: "load_pattern",
+          args: { pattern: "bfs_graph" },
+        };
       case "node_list":
-        return { kind, toolName: "create_node", args: { kind: "list_node", value: 10 } };
+        return {
+          kind,
+          toolName: "create_node",
+          args: { kind: "list_node", value: 10 },
+        };
       case "node_doubly":
-        return { kind, toolName: "create_node", args: { kind: "doubly_list_node", value: 10 } };
+        return {
+          kind,
+          toolName: "create_node",
+          args: { kind: "doubly_list_node", value: 10 },
+        };
       case "node_tree":
-        return { kind, toolName: "create_node", args: { kind: "tree_node", value: 50 } };
+        return {
+          kind,
+          toolName: "create_node",
+          args: { kind: "tree_node", value: 50 },
+        };
       case "node_trie":
-        return { kind, toolName: "create_node", args: { kind: "trie_node", value: "a", label: "a" } };
+        return {
+          kind,
+          toolName: "create_node",
+          args: { kind: "trie_node", value: "a", label: "a" },
+        };
       case "node_graph":
-        return { kind, toolName: "create_node", args: { kind: "graph_vertex", value: "A", label: "A" } };
+        return {
+          kind,
+          toolName: "create_node",
+          args: { kind: "graph_vertex", value: "A", label: "A" },
+        };
       case "node_null":
-        return { kind, toolName: "create_node", args: { kind: "null_node", value: null } };
+        return {
+          kind,
+          toolName: "create_node",
+          args: { kind: "null_node", value: null },
+        };
       case "node_dp_cell":
-        return { kind, toolName: "create_node", args: { kind: "dp_cell", value: 0 } };
+        return {
+          kind,
+          toolName: "create_node",
+          args: { kind: "dp_cell", value: 0 },
+        };
       case "variable":
         return {
           kind,
@@ -519,6 +1131,19 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
             overwrite: true,
           },
         };
+      default: {
+        const noteSpec = NOTE_KIND_MAP[kind];
+        if (noteSpec) {
+          return {
+            kind,
+            toolName: "__notebook_block__",
+            args: {},
+            notebookKind: noteSpec.notebookKind,
+            notebookPreset: noteSpec.notebookPreset,
+          };
+        }
+        return null;
+      }
     }
   };
 
@@ -541,6 +1166,19 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
     kind: PaletteDragPayload["kind"],
     keepOpen = false,
   ) => {
+    const noteSpec = NOTE_KIND_MAP[kind];
+    if (noteSpec) {
+      if (onInsertNotebookBlock) {
+        onInsertNotebookBlock(noteSpec.notebookKind, {
+          preset: noteSpec.notebookPreset,
+        });
+        setNotice(null);
+        if (!keepOpen) onToggleOpen(false);
+      } else {
+        setNotice("Notebook blocks are unavailable here");
+      }
+      return;
+    }
     const payload = buildPayload(kind);
     if (!payload) {
       setNotice("Add a structure or node first to attach a pointer");
@@ -560,346 +1198,191 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
   const visibleItems = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (q) {
-      return CATALOG_ITEMS.filter(
-        (item) =>
-          item.label.toLowerCase().includes(q) ||
-          item.keywords.includes(q),
-      );
+      const tools: CatalogItem[] = [
+        {
+          kind: "pointer",
+          testId: "palette-add-pointer",
+          label: "Pointer",
+          category: "blocks",
+          keywords: "pointer index",
+          icon: <NotebookIcon name="pointer" />,
+        },
+        {
+          kind: "variable",
+          testId: "palette-add-variable",
+          label: "Variable",
+          category: "blocks",
+          keywords: "variable value formula",
+          icon: <NotebookIcon name="variable" />,
+        },
+      ];
+      // Prefer the visible tool name over a substring of a keyword such as "leetcode".
+      const rank = (item: CatalogItem) => {
+        const label = item.label.toLowerCase();
+        if (label === q) return 0;
+        if (label.startsWith(q)) return 1;
+        return label.includes(q) ? 2 : 3;
+      };
+      return [...CATALOG_ITEMS, ...tools]
+        .filter(
+          (item) =>
+            item.label.toLowerCase().includes(q) || item.keywords.includes(q),
+        )
+        .sort((a, b) => rank(a) - rank(b));
     }
     return CATALOG_ITEMS.filter((item) => item.category === activeTab);
   }, [query, activeTab]);
 
+  useEffect(() => {
+    if (!isOpen) {
+      setQuery("");
+      setNotice(null);
+    }
+  }, [isOpen]);
+
   return (
     <div ref={panelRef}>
-      {/* Right Dock Rail Trigger (+) — zero collision with Excalidraw's left property bar */}
-      <div
-        className="pointer-events-auto"
-        style={{
-          position: "absolute",
-          top: "68px",
-          right: "14px",
-          zIndex: 27,
-        }}
+      <button
+        type="button"
+        className="book-trigger book-insert"
+        data-testid="dsa-palette-toggle"
+        aria-label={isOpen ? "Close insert menu" : "Insert structure or block"}
+        aria-expanded={isOpen}
+        title="Insert structures, blocks, notes or patterns"
+        onClick={() => onToggleOpen(!isOpen)}
       >
-        <button
-          type="button"
-          data-testid="dsa-palette-toggle"
-          aria-label={isOpen ? "Close insert menu" : "Insert structure or block"}
-          aria-expanded={isOpen}
-          title="Insert structure or building block"
-          onClick={() => onToggleOpen(!isOpen)}
-          style={{
-            width: "36px",
-            height: "36px",
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            borderRadius: "10px",
-            border: isOpen ? "1px solid #bfdbfe" : "1px solid #e4e4e7",
-            background: isOpen ? "#eff6ff" : "#ffffff",
-            color: isOpen ? "#2563eb" : "#18181b",
-            boxShadow: "0 1px 3px rgba(9, 9, 11, 0.06)",
-            cursor: "pointer",
-            transition: "background 0.12s ease, border-color 0.12s ease",
-          }}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path
-              d="M8 3.2V12.8M3.2 8H12.8"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-            />
-          </svg>
-        </button>
-      </div>
-
-      {/* Figma-Style Searchable Insert Popover (opens leftward from right dock) */}
+        <NotebookIcon name="plus" size={21} />
+      </button>
       {isOpen && (
         <aside
           data-testid="dsa-component-palette"
           aria-label="Insert DSA component"
-          className="pointer-events-auto"
-          style={{
-            position: "absolute",
-            top: "108px",
-            right: "60px",
-            width: "252px",
-            maxHeight: "calc(100% - 176px)",
-            zIndex: 29,
-            display: "flex",
-            flexDirection: "column",
-            borderRadius: "12px",
-            border: "1px solid #e4e4e7",
-            background: "#ffffff",
-            boxShadow: "0 4px 20px rgba(9, 9, 11, 0.09)",
-            overflow: "hidden",
-          }}
+          className="book-panel book-palette"
         >
-          {/* Search + Close */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "8px 8px 6px",
-            }}
-          >
-            <input
-              type="text"
-              autoFocus
-              data-testid="palette-search-input"
-              aria-label="Search structures and blocks"
-              placeholder="Search or drag…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && visibleItems.length > 0) {
-                  handleInsertClick(visibleItems[0].kind, e.shiftKey);
-                }
-              }}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                width: "100%",
-                height: "28px",
-                padding: "0 9px",
-                fontSize: "12px",
-                borderRadius: "7px",
-                border: "1px solid #e4e4e7",
-                background: "#fafafa",
-                color: "#18181b",
-                outline: "none",
-              }}
-            />
+          <header>
+            <NotebookIcon name="insert" size={19} />
+            <strong>Insert</strong>
             <button
               type="button"
               data-testid="dsa-palette-collapse"
               aria-label="Close insert menu"
               onClick={() => onToggleOpen(false)}
-              style={{
-                flexShrink: 0,
-                width: "26px",
-                height: "26px",
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                borderRadius: "6px",
-                border: "none",
-                background: "transparent",
-                color: "#71717a",
-                cursor: "pointer",
-                fontSize: "14px",
-              }}
             >
-              ×
+              <NotebookIcon name="close" />
             </button>
-          </div>
-
-          {/* Minimal 3-Tab Bar: Structures | Blocks | Patterns (hidden while searching) */}
-          {!query.trim() && (
-            <div
-              style={{
-                display: "flex",
-                gap: "2px",
-                margin: "0 8px 6px",
-                padding: "2px",
-                borderRadius: "8px",
-                background: "#f4f4f5",
+          </header>
+          <label className="book-search">
+            <NotebookIcon name="search" />
+            <input
+              type="search"
+              autoFocus
+              data-testid="palette-search-input"
+              aria-label="Search structures and blocks"
+              placeholder="Search all tools"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  !e.nativeEvent.isComposing &&
+                  visibleItems.length
+                )
+                  handleInsertClick(visibleItems[0].kind, e.shiftKey);
               }}
-            >
-              {(
-                [
-                  { id: "structures" as const, label: "Structures" },
-                  { id: "blocks" as const, label: "Blocks" },
-                  { id: "patterns" as const, label: "Patterns" },
-                ]
-              ).map((tab) => {
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    data-testid={`palette-tab-${tab.id}`}
-                    aria-pressed={active}
-                    onClick={() => setActiveTab(tab.id)}
-                    style={{
-                      flex: 1,
-                      height: "24px",
-                      fontSize: "11.5px",
-                      fontWeight: active ? 600 : 500,
-                      borderRadius: "6px",
-                      border: "none",
-                      background: active ? "#ffffff" : "transparent",
-                      color: active ? "#18181b" : "#71717a",
-                      boxShadow: active ? "0 1px 2px rgba(9, 9, 11, 0.06)" : "none",
-                      cursor: "pointer",
-                    }}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Clean Borderless-at-Rest Item Grid */}
-          <div
-            data-testid={
-              activeTab === "blocks"
-                ? "palette-building-blocks"
-                : activeTab === "patterns"
-                  ? "palette-patterns"
-                  : "palette-structures"
-            }
-            style={{
-              overflowY: "auto",
-              overflowX: "hidden",
-              padding: "2px 8px 8px",
-              display: "grid",
-              gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-              gap: "3px",
-            }}
-          >
-            {visibleItems.map((item) => {
-              const hovered = hoveredKind === item.kind;
-              return (
+            />
+          </label>
+          <nav className="book-tabs" aria-label="Insert categories">
+            {(["structures", "blocks", "notes", "patterns"] as const).map(
+              (tab) => (
                 <button
-                  key={item.kind}
                   type="button"
+                  key={tab}
+                  data-testid={`palette-tab-${tab}`}
+                  aria-pressed={!query.trim() && activeTab === tab}
+                  onClick={() => {
+                    setActiveTab(tab);
+                    setQuery("");
+                    setNotice(null);
+                  }}
+                >
+                  {tab[0].toUpperCase() + tab.slice(1)}
+                </button>
+              ),
+            )}
+          </nav>
+          <div className="book-scroll" key={query.trim() || activeTab}>
+            <div
+              className="book-tools"
+              data-testid={
+                activeTab === "blocks"
+                  ? "palette-building-blocks"
+                  : `palette-${activeTab}`
+              }
+            >
+              {visibleItems.map((item) => (
+                <button
+                  type="button"
+                  key={item.kind}
+                  data-kind={item.kind}
                   data-testid={item.testId}
                   draggable
                   onDragStart={(e) => handleDragStart(e, item.kind)}
                   onClick={(e) => handleInsertClick(item.kind, e.shiftKey)}
-                  onMouseEnter={() => setHoveredKind(item.kind)}
-                  onMouseLeave={() => setHoveredKind(null)}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "7px",
-                    minWidth: 0,
-                    padding: "7px 8px",
-                    borderRadius: "7px",
-                    border: "none",
-                    background: hovered ? "#f4f4f5" : "transparent",
-                    color: "#3f3f46",
-                    fontSize: "12px",
-                    fontWeight: 500,
-                    cursor: "grab",
-                    textAlign: "left",
-                    transition: "background 0.1s ease",
-                  }}
                 >
-                  <span style={{ display: "inline-flex", flexShrink: 0, color: "#52525b" }}>
-                    {item.icon}
-                  </span>
-                  <span style={{ color: "#18181b", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {item.label}
-                  </span>
+                  <span>{item.icon}</span>
+                  {item.label}
                 </button>
-              );
-            })}
-            {visibleItems.length === 0 && (
-              <div
-                style={{
-                  gridColumn: "1 / -1",
-                  padding: "14px 8px",
-                  textAlign: "center",
-                  fontSize: "12px",
-                  color: "#71717a",
-                }}
-              >
-                No matching items
-              </div>
+              ))}
+            </div>
+            {!visibleItems.length && (
+              <p>No matching tools. Try a different name.</p>
             )}
+            {!query.trim() &&
+              activeTab === "notes" &&
+              onInsertNotebookTemplate && (
+                <section data-testid="palette-starter-templates">
+                  <h3>Starter templates</h3>
+                  <div className="book-templates">
+                    {(
+                      ["problem_sheet", "concept_note", "rough_work"] as const
+                    ).map((id) => (
+                      <button
+                        type="button"
+                        key={id}
+                        data-testid={`palette-template-${id}`}
+                        onClick={() => {
+                          onInsertNotebookTemplate(id);
+                          onToggleOpen(false);
+                        }}
+                      >
+                        {NOTEBOOK_TEMPLATE_LABELS[id]}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+            {!query.trim() &&
+              (activeTab === "structures" || activeTab === "blocks") && (
+                <section className="book-tools">
+                  {(["pointer", "variable"] as const).map((kind) => (
+                    <button
+                      type="button"
+                      key={kind}
+                      data-testid={`palette-add-${kind}`}
+                      draggable
+                      onDragStart={(e) => handleDragStart(e, kind)}
+                      onClick={(e) => handleInsertClick(kind, e.shiftKey)}
+                    >
+                      <span>
+                        <NotebookIcon name={kind} />
+                      </span>
+                      {kind === "pointer" ? "Pointer" : "Variable"}
+                    </button>
+                  ))}
+                </section>
+              )}
           </div>
-
-          {notice && (
-            <p
-              role="status"
-              style={{
-                margin: "0 8px 6px",
-                fontSize: "11px",
-                color: "#dc2626",
-                padding: "4px 7px",
-                borderRadius: "6px",
-                background: "#fef2f2",
-              }}
-            >
-              {notice}
-            </p>
-          )}
-
-          {/* Pinned 2-Item Quick References Footer */}
-          <div
-            style={{
-              display: "flex",
-              gap: "4px",
-              padding: "6px 8px",
-              borderTop: "1px solid #f4f4f5",
-              background: "#fafafa",
-            }}
-          >
-            <button
-              type="button"
-              data-testid="palette-add-pointer"
-              draggable
-              onDragStart={(e) => handleDragStart(e, "pointer")}
-              onClick={(e) => handleInsertClick("pointer", e.shiftKey)}
-              style={{
-                flex: 1,
-                height: "28px",
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "5px",
-                borderRadius: "7px",
-                border: "1px solid #e4e4e7",
-                background: "#ffffff",
-                color: "#18181b",
-                fontSize: "11.5px",
-                fontWeight: 500,
-                cursor: "grab",
-              }}
-            >
-              <span style={{ color: "#2563eb", fontWeight: 700 }}>↓</span>
-              <span>Pointer</span>
-            </button>
-            <button
-              type="button"
-              data-testid="palette-add-variable"
-              draggable
-              onDragStart={(e) => handleDragStart(e, "variable")}
-              onClick={(e) => handleInsertClick("variable", e.shiftKey)}
-              style={{
-                flex: 1,
-                height: "28px",
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "5px",
-                borderRadius: "7px",
-                border: "1px solid #e4e4e7",
-                background: "#ffffff",
-                color: "#18181b",
-                fontSize: "11.5px",
-                fontWeight: 500,
-                cursor: "grab",
-              }}
-            >
-              <span
-                style={{
-                  fontFamily: '"JetBrains Mono", ui-monospace, monospace',
-                  color: "#2563eb",
-                  fontWeight: 700,
-                  fontSize: "11px",
-                }}
-              >
-                fx
-              </span>
-              <span>Variable</span>
-            </button>
-          </div>
+          {notice && <p role="status">{notice}</p>}
         </aside>
       )}
     </div>

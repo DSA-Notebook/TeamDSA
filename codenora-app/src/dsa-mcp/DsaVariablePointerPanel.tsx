@@ -1,3 +1,4 @@
+import { NotebookIcon } from "../notebook/NotebookIcon";
 import React, { useEffect, useMemo, useState } from "react";
 
 import type {
@@ -70,24 +71,24 @@ function summarizeSnapshotForTimeline(snapshot: DsaNotebookState): {
       p.targetKind === "null"
         ? "null"
         : p.detachedReason
-          ? "detached"
-          : p.targetIndex !== null
-            ? `[${p.targetIndex}]=${String(p.resolvedValue ?? "")}`
-            : String(p.resolvedValue ?? "null"),
+        ? "detached"
+        : p.targetIndex !== null
+        ? `[${p.targetIndex}]=${String(p.resolvedValue ?? "")}`
+        : String(p.resolvedValue ?? "null"),
   }));
   const variables = Object.values(snapshot.variables ?? {}).map((v) => ({
     name: v.name,
     value: v.evaluationError
       ? "ERR"
       : v.isGoal
-        ? v.name === "done"
-          ? v.value
-            ? "Done"
-            : "In progress"
-          : v.value
-            ? "Found"
-            : "Searching"
-        : String(v.value),
+      ? v.name === "done"
+        ? v.value
+          ? "Done"
+          : "In progress"
+        : v.value
+        ? "Found"
+        : "Searching"
+      : String(v.value),
     isError: Boolean(v.evaluationError),
     isAssertion: Boolean(v.isAssertion),
     passed: Boolean(v.isAssertion && !v.evaluationError && Boolean(v.value)),
@@ -145,7 +146,9 @@ const CODE_PRESETS: Record<string, { label: string; code: string }> = {
   },
 };
 
-export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = ({
+export const DsaVariablePointerPanel: React.FC<
+  DsaVariablePointerPanelProps
+> = ({
   isOpen,
   onToggleOpen,
   dsaState,
@@ -172,17 +175,36 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
   const [localActiveTraceIdx, setLocalActiveTraceIdx] = useState<number>(0);
   const [isPlayingTrace, setIsPlayingTrace] = useState(false);
   const [copiedTrace, setCopiedTrace] = useState(false);
-  const [codeByPage, setCodeByPage] = useState<Record<string, {
-    preset: string; text: string; line: number | null;
-  }>>({});
+  const [codeByPage, setCodeByPage] = useState<
+    Record<
+      string,
+      {
+        preset: string;
+        text: string;
+        line: number | null;
+      }
+    >
+  >({});
   const [isEditingCode, setIsEditingCode] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const traceScopeKey = `${dsaState?.notebookId ?? "default"}::${dsaState?.pageId ?? "page-1"}`;
-  const { preset: codePreset, text: codeText, line: activeCodeLine } =
-    codeByPage[traceScopeKey] ?? { preset: "", text: "", line: null };
-  const bindCode = (preset: string, text: string, line: number | null = null) => {
-    setCodeByPage(prev => ({ ...prev, [traceScopeKey]: { preset, text, line } }));
+  const traceScopeKey = `${dsaState?.notebookId ?? "default"}::${
+    dsaState?.pageId ?? "page-1"
+  }`;
+  const {
+    preset: codePreset,
+    text: codeText,
+    line: activeCodeLine,
+  } = codeByPage[traceScopeKey] ?? { preset: "", text: "", line: null };
+  const bindCode = (
+    preset: string,
+    text: string,
+    line: number | null = null,
+  ) => {
+    setCodeByPage((prev) => ({
+      ...prev,
+      [traceScopeKey]: { preset, text, line },
+    }));
   };
 
   useEffect(() => {
@@ -190,8 +212,17 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
     setLocalActiveTraceIdx(0);
     setIsEditingCode(false);
     setEditingVarName(null);
+    setPtrTarget("");
+    setPtrName("");
+    setVarInput("");
+    setVarName("");
+    setVarIsAssertion(false);
     setNotice(null);
   }, [traceScopeKey]);
+
+  useEffect(() => {
+    if (!isOpen || activeTab !== "trace") setIsPlayingTrace(false);
+  }, [isOpen, activeTab]);
 
   const traceEntries: TraceEntry[] = useMemo(() => {
     if (!isUnifiedTimeline) {
@@ -224,11 +255,14 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
 
   // Keep Code tab highlight synchronized when active unified checkpoint changes
   // (via bottom bar, fx scrubber/play, or MCP go_to_learning_step).
-  const activeUnifiedStep = isUnifiedTimeline && learningSession
-    ? learningSession.steps[learningSession.currentStepIndex]
-    : undefined;
+  const activeUnifiedStep =
+    isUnifiedTimeline && learningSession
+      ? learningSession.steps[learningSession.currentStepIndex]
+      : undefined;
   const activeUnifiedStepKey = activeUnifiedStep
-    ? `${learningSession?.id}:${activeUnifiedStep.id}:${activeUnifiedStep.codeLine ?? ""}:${activeUnifiedStep.code ?? ""}`
+    ? `${learningSession?.id}:${activeUnifiedStep.id}:${
+        activeUnifiedStep.codeLine ?? ""
+      }:${activeUnifiedStep.code ?? ""}`
     : "";
   useEffect(() => {
     if (!isUnifiedTimeline || !activeUnifiedStep) return;
@@ -296,7 +330,13 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
     }
     const timer = win.setTimeout(() => jumpToTraceIndex(next), 900);
     return () => win.clearTimeout(timer);
-  }, [isPlayingTrace, activeTraceIdx, traceEntries, ownerDocument, onRestoreSnapshot]);
+  }, [
+    isPlayingTrace,
+    activeTraceIdx,
+    traceEntries,
+    ownerDocument,
+    onRestoreSnapshot,
+  ]);
 
   const pointers = useMemo(
     () => Object.values(dsaState?.pointers ?? {}),
@@ -310,7 +350,6 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
     () => Object.values(dsaState?.windows ?? {}),
     [dsaState],
   );
-  const totalCount = pointers.length + variables.length;
 
   // Detect if 2+ pointers sit on the same array for 1-click Swap & Window actions
   const sharedArrayPointerPair = useMemo(() => {
@@ -403,9 +442,7 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
     return list;
   }, [dsaState]);
 
-  const currentPointerTargetKey = (
-    ptr: (typeof pointers)[number],
-  ): string => {
+  const currentPointerTargetKey = (ptr: typeof pointers[number]): string => {
     if (
       ptr.targetKind === "null" ||
       (!ptr.targetElementId && ptr.targetIndex === null)
@@ -570,7 +607,11 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
       onRestoreSnapshot?.(entry.snapshot);
     }
     if (entry.code) {
-      bindCode(entry.codePreset || "custom", entry.code, entry.codeLine ?? null);
+      bindCode(
+        entry.codePreset || "custom",
+        entry.code,
+        entry.codeLine ?? null,
+      );
     } else {
       bindCode(codePreset, codeText, entry.codeLine ?? null);
     }
@@ -596,7 +637,9 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
         const summary = (e.title || e.explanation || "-")
           .replace(/\|/g, "\\|")
           .replace(/\r?\n/g, " ");
-        return `| ${e.step} | ${src} | ${e.codeLine ? `L${e.codeLine}` : "-"} | ${ptrStr} | ${varStr} | ${summary} |`;
+        return `| ${e.step} | ${src} | ${
+          e.codeLine ? `L${e.codeLine}` : "-"
+        } | ${ptrStr} | ${varStr} | ${summary} |`;
       }),
     ];
     try {
@@ -646,283 +689,94 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
     win?.URL?.revokeObjectURL?.(url);
   };
 
-  const codeLines = useMemo(() => codeText ? codeText.split("\n") : [], [codeText]);
+  const codeLines = useMemo(
+    () => (codeText ? codeText.split("\n") : []),
+    [codeText],
+  );
 
   return (
     <div>
-      {/* Right Dock Rail Trigger (fx) */}
-      <div
-        className="pointer-events-auto"
-        style={{
-          position: "absolute",
-          top: "110px",
-          right: "14px",
-          zIndex: 27,
-        }}
+      <button
+        type="button"
+        className="book-trigger book-fx"
+        data-testid="dsa-var-ptr-toggle"
+        aria-label={
+          isOpen
+            ? "Close variables and pointers"
+            : "Open variables and pointers"
+        }
+        aria-expanded={isOpen}
+        title="Variables, invariants, pointers, trace & code sync"
+        onClick={() => onToggleOpen(!isOpen)}
       >
-        <button
-          type="button"
-          data-testid="dsa-var-ptr-toggle"
-          aria-label={
-            isOpen
-              ? "Close variables and pointers"
-              : "Open variables and pointers"
-          }
-          aria-expanded={isOpen}
-          title="Variables, invariants, pointers, trace & code sync"
-          onClick={() => onToggleOpen(!isOpen)}
-          style={{
-            position: "relative",
-            width: "36px",
-            height: "36px",
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            borderRadius: "10px",
-            border: isOpen ? "1px solid #bfdbfe" : "1px solid #e4e4e7",
-            background: isOpen ? "#eff6ff" : "#ffffff",
-            color: isOpen ? "#2563eb" : "#18181b",
-            fontFamily: '"JetBrains Mono", ui-monospace, monospace',
-            fontSize: "12.5px",
-            fontWeight: 700,
-            boxShadow: "0 1px 3px rgba(9, 9, 11, 0.06)",
-            cursor: "pointer",
-            transition: "background 0.12s ease, border-color 0.12s ease",
-          }}
-        >
-          <span>fx</span>
-          {totalCount > 0 && (
-            <span
-              style={{
-                position: "absolute",
-                top: "-4px",
-                right: "-4px",
-                minWidth: "15px",
-                height: "15px",
-                padding: "0 3px",
-                borderRadius: "9999px",
-                background: "#2563eb",
-                color: "#ffffff",
-                fontSize: "9.5px",
-                fontWeight: 600,
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                lineHeight: 1,
-              }}
-            >
-              {totalCount}
-            </span>
-          )}
-        </button>
-      </div>
-
-      {/* Right-Adjacent Flyout (Live | Trace | Code) */}
+        <NotebookIcon name="variable" size={20} />
+      </button>
       {isOpen && (
         <aside
+          className="book-panel book-inspector"
           data-testid="dsa-var-ptr-panel"
           aria-label="Dynamic variables and pointers"
-          className="pointer-events-auto"
-          style={{
-            position: "absolute",
-            top: "108px",
-            right: "60px",
-            width: "304px",
-            maxHeight: "calc(100% - 176px)",
-            zIndex: 29,
-            display: "flex",
-            flexDirection: "column",
-            borderRadius: "12px",
-            border: "1px solid #e4e4e7",
-            background: "#ffffff",
-            boxShadow: "0 4px 20px rgba(9, 9, 11, 0.09)",
-            overflow: "hidden",
-          }}
         >
-          {/* Header: Live | Trace | Code + Record Step */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "4px",
-              padding: "8px 8px 6px",
-              borderBottom: "1px solid #f4f4f5",
-            }}
-          >
-            <div
-              style={{
-                display: "inline-flex",
-                gap: "2px",
-                padding: "2px",
-                borderRadius: "7px",
-                background: "#f4f4f5",
-              }}
+          <header>
+            <NotebookIcon name="variable" size={19} />
+            <strong>Dry run</strong>
+            <button
+              type="button"
+              className="book-primary"
+              data-testid="panel-record-step-btn"
+              title="Save the canvas, pointers, variables and selected code line"
+              onClick={handleRecordStep}
+              disabled={!dsaState}
             >
-              {(
-                [
-                  { id: "live" as const, label: "Live" },
-                  {
-                    id: "trace" as const,
-                    label:
-                      traceEntries.length > 0
-                        ? `Timeline (${traceEntries.length})`
-                        : "Timeline",
-                  },
-                  { id: "code" as const, label: "Code" },
-                ]
-              ).map((tab) => {
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    data-testid={`panel-tab-${tab.id}`}
-                    aria-pressed={active}
-                    onClick={() => setActiveTab(tab.id)}
-                    style={{
-                      height: "22px",
-                      padding: "0 8px",
-                      fontSize: "11px",
-                      fontWeight: active ? 600 : 500,
-                      borderRadius: "5px",
-                      border: "none",
-                      background: active ? "#ffffff" : "transparent",
-                      color: active ? "#18181b" : "#71717a",
-                      boxShadow: active
-                        ? "0 1px 2px rgba(9,9,11,0.06)"
-                        : "none",
-                      cursor: "pointer",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div style={{ display: "flex", alignItems: "center", gap: "3px" }}>
+              <NotebookIcon name="plus" size={14} />
+              Record step
+            </button>
+            <button
+              type="button"
+              data-testid="dsa-var-ptr-close"
+              aria-label="Close variables and pointers"
+              onClick={() => onToggleOpen(false)}
+            >
+              <NotebookIcon name="close" />
+            </button>
+          </header>
+          <nav className="book-tabs" aria-label="Dry run tools">
+            {(["live", "trace", "code"] as const).map((tab) => (
               <button
                 type="button"
-                data-testid="panel-record-step-btn"
-                title="Snapshot current pointers, variables & active code line into the shared Timeline"
-                onClick={handleRecordStep}
-                style={{
-                  height: "24px",
-                  padding: "0 7px",
-                  borderRadius: "6px",
-                  border: "1px solid #e4e4e7",
-                  background: "#fafafa",
-                  color: "#27272a",
-                  fontSize: "11px",
-                  fontWeight: 500,
-                  cursor: "pointer",
-                  whiteSpace: "nowrap",
-                }}
+                key={tab}
+                data-testid={`panel-tab-${tab}`}
+                aria-pressed={activeTab === tab}
+                onClick={() => setActiveTab(tab)}
               >
-                + Step
+                {tab === "live"
+                  ? "Live state"
+                  : tab === "code"
+                  ? "Code sync"
+                  : traceEntries.length
+                  ? `Timeline (${traceEntries.length})`
+                  : "Timeline"}
               </button>
-              <button
-                type="button"
-                data-testid="dsa-var-ptr-close"
-                aria-label="Close variables and pointers"
-                onClick={() => onToggleOpen(false)}
-                style={{
-                  flexShrink: 0,
-                  width: "22px",
-                  height: "22px",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  border: "none",
-                  background: "transparent",
-                  color: "#71717a",
-                  fontSize: "14px",
-                  cursor: "pointer",
-                  borderRadius: "6px",
-                }}
-              >
-                ×
-              </button>
-            </div>
-          </div>
-
+            ))}
+          </nav>
           {activeTab === "live" && (
-            <div
-              style={{
-                overflowY: "auto",
-                padding: "10px 12px",
-                display: "flex",
-                flexDirection: "column",
-                gap: "14px",
-                fontSize: "12px",
-              }}
-            >
+            <div className="book-scroll book-live">
               {/* Pointers */}
               <section>
-                <div
-                  style={{
-                    fontSize: "11px",
-                    fontWeight: 500,
-                    color: "#71717a",
-                    marginBottom: "6px",
-                  }}
-                >
-                  Pointers
-                </div>
+                <h3>Pointers</h3>
                 {pointers.length > 0 && (
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "4px",
-                      marginBottom: "8px",
-                    }}
-                  >
+                  <div>
                     {pointers.map((ptr) => {
                       const isNull = ptr.targetKind === "null";
                       return (
                         <div
+                          className="run-pointer"
                           key={ptr.id}
                           data-testid={`panel-pointer-${ptr.name}`}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "4px",
-                            padding: "4px 6px",
-                            borderRadius: "7px",
-                            background: "#fafafa",
-                          }}
                         >
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "5px",
-                              minWidth: 0,
-                              flex: 1,
-                            }}
-                          >
-                            <span
-                              style={{
-                                width: "7px",
-                                height: "7px",
-                                borderRadius: "50%",
-                                background: ptr.color || "#7c3aed",
-                                flexShrink: 0,
-                              }}
-                            />
-                            <code
-                              style={{
-                                fontWeight: 600,
-                                color: "#18181b",
-                                flexShrink: 0,
-                              }}
-                            >
-                              {ptr.name}
-                            </code>
+                          <div>
+                            <i style={{ background: ptr.color || "#7c3aed" }} />
+                            <code>{ptr.name}</code>
                             <select
                               aria-label={`Target for pointer ${ptr.name}`}
                               data-testid={`panel-ptr-target-${ptr.name}`}
@@ -930,20 +784,6 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                               onChange={(e) =>
                                 handleRetargetPointer(ptr.id, e.target.value)
                               }
-                              style={{
-                                flex: 1,
-                                minWidth: 0,
-                                height: "22px",
-                                padding: "0 3px",
-                                fontSize: "10.5px",
-                                fontFamily:
-                                  '"JetBrains Mono", ui-monospace, monospace',
-                                border: "1px solid transparent",
-                                borderRadius: "5px",
-                                background: "transparent",
-                                color: isNull ? "#7c3aed" : "#52525b",
-                                cursor: "pointer",
-                              }}
                             >
                               {availableTargets.map((t) => (
                                 <option key={t.key} value={t.key}>
@@ -952,14 +792,7 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                               ))}
                             </select>
                           </div>
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "1px",
-                              flexShrink: 0,
-                            }}
-                          >
+                          <div>
                             <button
                               type="button"
                               aria-label={`Step ${ptr.name} previous`}
@@ -976,16 +809,8 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                                 if (!res.ok) setNotice(res.error || null);
                                 else setNotice(null);
                               }}
-                              style={{
-                                border: "none",
-                                background: "transparent",
-                                cursor: isNull ? "not-allowed" : "pointer",
-                                padding: "2px 4px",
-                                fontSize: "10.5px",
-                                color: isNull ? "#d4d4d8" : "#52525b",
-                              }}
                             >
-                              ◀
+                              <NotebookIcon name="prev" />
                             </button>
                             <button
                               type="button"
@@ -1003,16 +828,8 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                                 if (!res.ok) setNotice(res.error || null);
                                 else setNotice(null);
                               }}
-                              style={{
-                                border: "none",
-                                background: "transparent",
-                                cursor: isNull ? "not-allowed" : "pointer",
-                                padding: "2px 4px",
-                                fontSize: "10.5px",
-                                color: isNull ? "#d4d4d8" : "#52525b",
-                              }}
                             >
-                              ▶
+                              <NotebookIcon name="next" />
                             </button>
                             <button
                               type="button"
@@ -1022,16 +839,8 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                                   pointerId: ptr.id,
                                 })
                               }
-                              style={{
-                                border: "none",
-                                background: "transparent",
-                                cursor: "pointer",
-                                padding: "2px 4px",
-                                fontSize: "11px",
-                                color: "#a1a1aa",
-                              }}
                             >
-                              ×
+                              <NotebookIcon name="close" />
                             </button>
                           </div>
                         </div>
@@ -1039,16 +848,9 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                     })}
                   </div>
                 )}
-
                 {/* Quick Array Pointer Pair Actions: Swap & Sliding Window */}
                 {sharedArrayPointerPair && (
-                  <div
-                    style={{
-                      display: "flex",
-                      gap: "4px",
-                      marginBottom: "8px",
-                    }}
-                  >
+                  <div className="run-actions">
                     <button
                       type="button"
                       data-testid="panel-quick-swap-btn"
@@ -1059,20 +861,9 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                           indexB: sharedArrayPointerPair.second.targetIndex,
                         })
                       }
-                      style={{
-                        flex: 1,
-                        height: "24px",
-                        fontSize: "11px",
-                        fontWeight: 500,
-                        borderRadius: "6px",
-                        border: "1px solid #e4e4e7",
-                        background: "#ffffff",
-                        color: "#27272a",
-                        cursor: "pointer",
-                      }}
                     >
-                      Swap({sharedArrayPointerPair.first.name},{" "}
-                      {sharedArrayPointerPair.second.name})
+                      Swap {sharedArrayPointerPair.first.name} and{" "}
+                      {sharedArrayPointerPair.second.name}
                     </button>
                     {windows.some(
                       (w) => w.structureId === sharedArrayPointerPair.array.id,
@@ -1091,19 +882,8 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                             });
                           }
                         }}
-                        style={{
-                          flex: 1,
-                          height: "24px",
-                          fontSize: "11px",
-                          fontWeight: 500,
-                          borderRadius: "6px",
-                          border: "1px solid #bfdbfe",
-                          background: "#eff6ff",
-                          color: "#2563eb",
-                          cursor: "pointer",
-                        }}
                       >
-                        − Window
+                        Remove window
                       </button>
                     ) : (
                       <button
@@ -1117,17 +897,6 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                             label: "window",
                           })
                         }
-                        style={{
-                          flex: 1,
-                          height: "24px",
-                          fontSize: "11px",
-                          fontWeight: 500,
-                          borderRadius: "6px",
-                          border: "1px solid #e4e4e7",
-                          background: "#ffffff",
-                          color: "#2563eb",
-                          cursor: "pointer",
-                        }}
                       >
                         + Window [{sharedArrayPointerPair.first.name}..
                         {sharedArrayPointerPair.second.name}]
@@ -1135,41 +904,23 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                     )}
                   </div>
                 )}
-
-                <div style={{ display: "flex", gap: "4px" }}>
+                <div className="run-new-pointer">
                   <input
                     type="text"
-                    placeholder="i / prev"
+                    aria-label="Pointer name"
+                    placeholder="Name"
                     data-testid="panel-new-ptr-name"
                     value={ptrName}
                     onChange={(e) => setPtrName(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") handleCreatePointer();
                     }}
-                    style={{
-                      width: "58px",
-                      height: "26px",
-                      padding: "0 6px",
-                      fontSize: "11.5px",
-                      fontFamily: '"JetBrains Mono", ui-monospace, monospace',
-                      borderRadius: "6px",
-                      border: "1px solid #e4e4e7",
-                    }}
                   />
                   <select
+                    aria-label="Pointer target"
                     data-testid="panel-new-ptr-target"
                     value={ptrTarget || availableTargets[0]?.key || ""}
                     onChange={(e) => setPtrTarget(e.target.value)}
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      height: "26px",
-                      padding: "0 4px",
-                      fontSize: "11px",
-                      borderRadius: "6px",
-                      border: "1px solid #e4e4e7",
-                      background: "#ffffff",
-                    }}
                   >
                     {availableTargets.map((t) => (
                       <option key={t.key} value={t.key}>
@@ -1179,46 +930,20 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                   </select>
                   <button
                     type="button"
+                    aria-label="Add pointer"
+                    className="book-add"
                     data-testid="panel-add-ptr-btn"
                     onClick={handleCreatePointer}
-                    style={{
-                      height: "26px",
-                      padding: "0 8px",
-                      fontSize: "12px",
-                      fontWeight: 600,
-                      borderRadius: "6px",
-                      border: "none",
-                      background: "#f4f4f5",
-                      color: "#18181b",
-                      cursor: "pointer",
-                    }}
                   >
-                    +
+                    Add
                   </button>
                 </div>
               </section>
-
-              {/* Variables, Reactive Formulas & Live Invariants */}
+              {/* Variables and invariants */}
               <section>
-                <div
-                  style={{
-                    fontSize: "11px",
-                    fontWeight: 500,
-                    color: "#71717a",
-                    marginBottom: "6px",
-                  }}
-                >
-                  Variables &amp; invariants
-                </div>
+                <h3>Variables &amp; invariants</h3>
                 {variables.length > 0 && (
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "3px",
-                      marginBottom: "8px",
-                    }}
-                  >
+                  <div>
                     {variables.map((v) => {
                       const isEditing = editingVarName === v.name;
                       const isAssert = Boolean(v.isAssertion);
@@ -1226,42 +951,17 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                         isAssert && !v.evaluationError && Boolean(v.value);
                       return (
                         <div
+                          className="run-variable"
                           key={v.id}
                           data-testid={`panel-var-${v.name}`}
-                          style={{
-                            padding: "5px 7px",
-                            borderRadius: "7px",
-                            background: v.evaluationError
-                              ? "#fef2f2"
-                              : isEditing
-                                ? "#eff6ff"
-                                : isAssert
-                                  ? assertPass
-                                    ? "#ecfdf5"
-                                    : "#fff1f2"
-                                  : "#fafafa",
-                          }}
                         >
                           {isEditing ? (
-                            <div
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "4px",
-                              }}
-                            >
-                              <code
-                                style={{
-                                  fontWeight: 600,
-                                  color: "#18181b",
-                                  flexShrink: 0,
-                                }}
-                              >
-                                {v.name} =
-                              </code>
+                            <div>
+                              <code>{v.name} =</code>
                               <input
                                 type="text"
                                 autoFocus
+                                aria-label="Edit variable"
                                 data-testid={`panel-var-edit-input-${v.name}`}
                                 value={editingVarDraft}
                                 onChange={(e) =>
@@ -1277,22 +977,10 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                                     setEditingVarName(null);
                                   }
                                 }}
-                                style={{
-                                  flex: 1,
-                                  minWidth: 0,
-                                  height: "22px",
-                                  padding: "0 5px",
-                                  fontSize: "11.5px",
-                                  fontFamily:
-                                    '"JetBrains Mono", ui-monospace, monospace',
-                                  borderRadius: "5px",
-                                  border: "1px solid #2563eb",
-                                  background: "#ffffff",
-                                  outline: "none",
-                                }}
                               />
                               <button
                                 type="button"
+                                aria-label="Save value"
                                 data-testid={`panel-var-edit-save-${v.name}`}
                                 onClick={() =>
                                   handleCommitInlineVarEdit(
@@ -1300,33 +988,17 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                                     Boolean(v.expression),
                                   )
                                 }
-                                style={{
-                                  height: "22px",
-                                  padding: "0 6px",
-                                  borderRadius: "5px",
-                                  border: "none",
-                                  background: "#2563eb",
-                                  color: "#ffffff",
-                                  fontSize: "10.5px",
-                                  fontWeight: 600,
-                                  cursor: "pointer",
-                                }}
                               >
                                 ✓
                               </button>
                             </div>
                           ) : (
-                            <div
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: "5px",
-                              }}
-                            >
+                            <div>
                               <button
                                 type="button"
+                                className="run-expression"
                                 data-testid={`panel-var-edit-${v.name}`}
+                                aria-label={`Edit ${v.name}`}
                                 title="Click to edit value or formula"
                                 onClick={() => {
                                   setEditingVarName(v.name);
@@ -1334,71 +1006,42 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                                     v.expression ?? String(v.value ?? ""),
                                   );
                                 }}
-                                style={{
-                                  flex: 1,
-                                  minWidth: 0,
-                                  border: "none",
-                                  background: "transparent",
-                                  padding: 0,
-                                  textAlign: "left",
-                                  cursor: "pointer",
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
-                                  fontSize: "12px",
-                                }}
                               >
-                                <code
-                                  style={{ fontWeight: 600, color: "#18181b" }}
-                                >
-                                  {v.name}
-                                </code>
-                                {v.expression && (
-                                  <span
-                                    style={{
-                                      fontSize: "11px",
-                                      color: "#71717a",
-                                      marginLeft: "4px",
-                                    }}
-                                  >
-                                    = {v.expression}
-                                  </span>
-                                )}
+                                <code>{v.name}</code>
+                                {v.expression && <span>= {v.expression}</span>}
                               </button>
-                              <div
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: "4px",
-                                  flexShrink: 0,
-                                }}
-                              >
+                              <div>
                                 <code
-                                  data-testid={`panel-var-val-${v.name}`}
-                                  style={{
-                                    fontWeight: 700,
-                                    fontSize: isAssert ? "10.5px" : "12px",
-                                    color: v.evaluationError
-                                      ? "#dc2626"
+                                  className="run-value"
+                                  data-status={
+                                    v.evaluationError ||
+                                    (isAssert && !assertPass)
+                                      ? "fail"
                                       : isAssert
-                                        ? assertPass
-                                          ? "#059669"
-                                          : "#e11d48"
-                                        : "#2563eb",
-                                  }}
+                                      ? "pass"
+                                      : undefined
+                                  }
+                                  data-testid={`panel-var-val-${v.name}`}
                                 >
                                   {v.evaluationError
                                     ? "ERR"
                                     : isAssert
-                                      ? assertPass
-                                        ? "✓ PASS"
-                                        : "✗ FAIL"
-                                      : v.isGoal
-                                        ? v.name === "done" ? (v.value ? "Done" : "In progress") : (v.value ? "Found" : "Searching")
-                                        : String(v.value)}
+                                    ? assertPass
+                                      ? "✓ PASS"
+                                      : "✗ FAIL"
+                                    : v.isGoal
+                                    ? v.name === "done"
+                                      ? v.value
+                                        ? "Done"
+                                        : "In progress"
+                                      : v.value
+                                      ? "Found"
+                                      : "Searching"
+                                    : String(v.value)}
                                 </code>
                                 <button
                                   type="button"
+                                  aria-pressed={isAssert}
                                   data-testid={`panel-var-assert-${v.name}`}
                                   title={
                                     isAssert
@@ -1412,16 +1055,8 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                                       isAssertion: !isAssert,
                                     })
                                   }
-                                  style={{
-                                    border: "none",
-                                    background: "transparent",
-                                    cursor: "pointer",
-                                    padding: "0 2px",
-                                    fontSize: "10.5px",
-                                    color: isAssert ? "#059669" : "#a1a1aa",
-                                  }}
                                 >
-                                  ✓
+                                  <NotebookIcon name="check" size={15} />
                                 </button>
                                 <button
                                   type="button"
@@ -1431,199 +1066,98 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                                       name: v.name,
                                     })
                                   }
-                                  style={{
-                                    border: "none",
-                                    background: "transparent",
-                                    cursor: "pointer",
-                                    padding: "0 2px",
-                                    fontSize: "11px",
-                                    color: "#a1a1aa",
-                                  }}
                                 >
-                                  ×
+                                  <NotebookIcon name="close" />
                                 </button>
                               </div>
                             </div>
                           )}
                           {v.evaluationError && !isEditing && (
-                            <div
-                              style={{
-                                fontSize: "10.5px",
-                                color: "#dc2626",
-                                marginTop: "2px",
-                              }}
-                            >
-                              {v.evaluationError}
-                            </div>
+                            <div>{v.evaluationError}</div>
                           )}
                         </div>
                       );
                     })}
                   </div>
                 )}
-
-                <div style={{ display: "flex", gap: "4px" }}>
+                <div className="run-new-variable">
                   <input
                     type="text"
-                    placeholder="sum"
+                    aria-label="Variable name"
+                    placeholder="Name"
                     data-testid="panel-new-var-name"
                     value={varName}
                     onChange={(e) => setVarName(e.target.value)}
-                    style={{
-                      width: "58px",
-                      height: "26px",
-                      padding: "0 6px",
-                      fontSize: "11.5px",
-                      fontFamily: '"JetBrains Mono", ui-monospace, monospace',
-                      borderRadius: "6px",
-                      border: "1px solid #e4e4e7",
-                    }}
                   />
                   <input
                     type="text"
-                    placeholder="sum(nums, l, r)"
+                    aria-label="Value or expression"
+                    placeholder="Value or expression"
                     data-testid="panel-new-var-input"
                     value={varInput}
                     onChange={(e) => setVarInput(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") handleCreateVariable();
                     }}
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      height: "26px",
-                      padding: "0 6px",
-                      fontSize: "11.5px",
-                      fontFamily: '"JetBrains Mono", ui-monospace, monospace',
-                      borderRadius: "6px",
-                      border: "1px solid #e4e4e7",
-                    }}
                   />
                   <button
                     type="button"
+                    className="run-watch"
                     data-testid="panel-new-var-assert"
                     aria-pressed={varIsAssertion}
                     title="Create as live Pass/Fail invariant watcher"
                     onClick={() => setVarIsAssertion((a) => !a)}
-                    style={{
-                      width: "26px",
-                      height: "26px",
-                      borderRadius: "6px",
-                      border: varIsAssertion
-                        ? "1px solid #6ee7b7"
-                        : "1px solid #e4e4e7",
-                      background: varIsAssertion ? "#ecfdf5" : "#fafafa",
-                      color: varIsAssertion ? "#059669" : "#71717a",
-                      fontSize: "11.5px",
-                      fontWeight: 700,
-                      cursor: "pointer",
-                      flexShrink: 0,
-                    }}
                   >
-                    ✓
+                    <NotebookIcon name="check" size={14} />
+                    Invariant
                   </button>
                   <button
                     type="button"
+                    aria-label="Add variable"
+                    className="book-add"
                     data-testid="panel-add-var-btn"
                     onClick={handleCreateVariable}
-                    style={{
-                      height: "26px",
-                      padding: "0 8px",
-                      fontSize: "11.5px",
-                      fontWeight: 600,
-                      borderRadius: "6px",
-                      border: "none",
-                      background: "#eff6ff",
-                      color: "#2563eb",
-                      cursor: "pointer",
-                    }}
                   >
                     Add
                   </button>
                 </div>
               </section>
-
-              {notice && (
-                <div role="status" style={{ fontSize: "11px", color: "#dc2626" }}>
-                  {notice}
-                </div>
-              )}
+              {notice && <div role="status">{notice}</div>}
             </div>
           )}
-
           {activeTab === "trace" && (
             /* Playable Dry-Run Step Trace Filmstrip + Export */
             <div
+              className="book-scroll run-timeline"
               data-testid="panel-trace-list"
-              style={{
-                overflowY: "auto",
-                padding: "10px 12px",
-                display: "flex",
-                flexDirection: "column",
-                gap: "8px",
-                fontSize: "12px",
-              }}
             >
               {traceEntries.length === 0 ? (
-                <div
-                  style={{
-                    padding: "18px 8px",
-                    textAlign: "center",
-                    color: "#71717a",
-                    fontSize: "11.5px",
-                    lineHeight: 1.5,
-                  }}
-                >
-                  Click <strong>+ Step</strong> as you step pointers to record a
-                  checkpoint — or ask your AI tutor to add steps on the same
-                  shared timeline.
+                <div>
+                  Move a pointer or update a variable, then choose{" "}
+                  <strong>Record step</strong> to save your first checkpoint.
                 </div>
               ) : (
                 <>
                   {/* Playable Filmstrip Scrubber Bar */}
-                  <div
-                    data-testid="panel-trace-player"
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "6px",
-                      padding: "7px 8px",
-                      borderRadius: "8px",
-                      background: "#f8fafc",
-                      border: "1px solid #e4e4e7",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "6px",
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                  <div className="run-player" data-testid="panel-trace-player">
+                    <div>
+                      <div>
                         <button
                           type="button"
                           aria-label="First step"
+                          disabled={activeTraceIdx <= 0}
+                          title="First step"
                           onClick={() => {
                             setIsPlayingTrace(false);
                             jumpToTraceIndex(0);
                           }}
-                          style={{
-                            height: "24px",
-                            padding: "0 6px",
-                            borderRadius: "6px",
-                            border: "1px solid #e4e4e7",
-                            background: "#ffffff",
-                            fontSize: "11px",
-                            cursor: "pointer",
-                          }}
                         >
-                          ⏮
+                          <NotebookIcon name="prev" />
                         </button>
                         <button
                           type="button"
                           data-testid="panel-trace-play-btn"
+                          disabled={traceEntries.length < 2}
                           onClick={() => {
                             if (isPlayingTrace) {
                               setIsPlayingTrace(false);
@@ -1634,49 +1168,28 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                               setIsPlayingTrace(true);
                             }
                           }}
-                          style={{
-                            height: "24px",
-                            padding: "0 9px",
-                            borderRadius: "6px",
-                            border: "none",
-                            background: "#2563eb",
-                            color: "#ffffff",
-                            fontSize: "11px",
-                            fontWeight: 600,
-                            cursor: "pointer",
-                          }}
                         >
-                          {isPlayingTrace ? "⏸ Pause" : "▶ Play"}
+                          {isPlayingTrace ? "Pause" : "Play"}
                         </button>
                         <button
                           type="button"
                           aria-label="Next step"
+                          disabled={activeTraceIdx >= traceEntries.length - 1}
+                          title="Next step"
                           onClick={() => {
                             setIsPlayingTrace(false);
                             jumpToTraceIndex(
-                              Math.min(traceEntries.length - 1, activeTraceIdx + 1),
+                              Math.min(
+                                traceEntries.length - 1,
+                                activeTraceIdx + 1,
+                              ),
                             );
                           }}
-                          style={{
-                            height: "24px",
-                            padding: "0 6px",
-                            borderRadius: "6px",
-                            border: "1px solid #e4e4e7",
-                            background: "#ffffff",
-                            fontSize: "11px",
-                            cursor: "pointer",
-                          }}
                         >
-                          ⏭
+                          <NotebookIcon name="next" />
                         </button>
                       </div>
-                      <span
-                        style={{
-                          fontSize: "11px",
-                          fontFamily: '"JetBrains Mono", ui-monospace, monospace',
-                          color: "#52525b",
-                        }}
-                      >
+                      <span>
                         {Math.min(activeTraceIdx + 1, traceEntries.length)}/
                         {traceEntries.length}
                       </span>
@@ -1687,16 +1200,17 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                         aria-label="Scrub trace step"
                         min={0}
                         max={traceEntries.length - 1}
-                        value={Math.min(activeTraceIdx, traceEntries.length - 1)}
+                        value={Math.min(
+                          activeTraceIdx,
+                          traceEntries.length - 1,
+                        )}
                         onChange={(e) => {
                           setIsPlayingTrace(false);
                           jumpToTraceIndex(Number(e.target.value));
                         }}
-                        style={{ width: "100%", accentColor: "#2563eb" }}
                       />
                     )}
                   </div>
-
                   {traceEntries.map((entry, idx) => {
                     const isActive = idx === activeTraceIdx;
                     const defaultTitle = `Step ${entry.step}`;
@@ -1704,147 +1218,52 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                       Boolean(entry.title) &&
                       entry.title !== defaultTitle &&
                       !entry.title?.startsWith(`${defaultTitle}:`);
-                    const trimmedStepTitle = entry.title?.startsWith(`${defaultTitle}: `)
+                    const trimmedStepTitle = entry.title?.startsWith(
+                      `${defaultTitle}: `,
+                    )
                       ? entry.title.slice(`${defaultTitle}: `.length)
                       : entry.title;
                     return (
                       <button
                         key={entry.step}
                         type="button"
+                        className="run-step"
+                        aria-current={isActive ? "step" : false}
                         data-testid={`panel-trace-step-${entry.step}`}
                         onClick={() => {
                           setIsPlayingTrace(false);
                           jumpToTraceIndex(idx);
                         }}
                         title="Click to restore this step onto the canvas"
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "4px",
-                          width: "100%",
-                          padding: "7px 8px",
-                          borderRadius: "8px",
-                          border: isActive
-                            ? "1px solid #93c5fd"
-                            : "1px solid #f4f4f5",
-                          background: isActive ? "#eff6ff" : "#fafafa",
-                          textAlign: "left",
-                          cursor: "pointer",
-                        }}
                       >
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "4px",
-                          }}
-                        >
-                          <span
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "5px",
-                              fontSize: "11px",
-                              fontWeight: 600,
-                              color: "#18181b",
-                              minWidth: 0,
-                            }}
-                          >
+                        <div>
+                          <span>
                             <span>Step {entry.step}</span>
                             {entry.source && (
-                              <span
-                                style={{
-                                  fontSize: "9.5px",
-                                  fontWeight: 600,
-                                  padding: "1px 5px",
-                                  borderRadius: "999px",
-                                  background:
-                                    entry.source === "ai" ? "#eff6ff" : "#f4f4f5",
-                                  color:
-                                    entry.source === "ai" ? "#2563eb" : "#52525b",
-                                  border:
-                                    entry.source === "ai"
-                                      ? "1px solid #bfdbfe"
-                                      : "1px solid #e4e4e7",
-                                }}
-                              >
+                              <span>
                                 {entry.source === "ai" ? "AI" : "You"}
                               </span>
                             )}
                             {entry.codeLine ? (
-                              <span
-                                style={{
-                                  color: "#2563eb",
-                                  fontFamily:
-                                    '"JetBrains Mono", ui-monospace, monospace',
-                                }}
-                              >
-                                L{entry.codeLine}
-                              </span>
+                              <span>L{entry.codeLine}</span>
                             ) : null}
-                            {entry.modifiedByUser && (
-                              <span
-                                style={{
-                                  fontSize: "9.5px",
-                                  fontWeight: 600,
-                                  color: "#b45309",
-                                  background: "#fffbeb",
-                                  border: "1px solid #fde68a",
-                                  padding: "0 4px",
-                                  borderRadius: "999px",
-                                }}
-                              >
-                                Edited
-                              </span>
-                            )}
+                            {entry.modifiedByUser && <span>Edited</span>}
                           </span>
-                          <span style={{ fontSize: "10px", color: "#2563eb", flexShrink: 0 }}>
-                            {isActive ? "Active" : "Restore ↺"}
-                          </span>
+                          <span>{isActive ? "Active" : "Restore"}</span>
                         </div>
-                        {(hasCustomTitle || (trimmedStepTitle && trimmedStepTitle !== defaultTitle)) && (
-                          <div
-                            style={{
-                              fontSize: "11px",
-                              fontWeight: 500,
-                              color: "#3f3f46",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {trimmedStepTitle}
-                          </div>
+                        {(hasCustomTitle ||
+                          (trimmedStepTitle &&
+                            trimmedStepTitle !== defaultTitle)) && (
+                          <div>{trimmedStepTitle}</div>
                         )}
-                        <div
-                          style={{
-                            display: "flex",
-                            flexWrap: "wrap",
-                            gap: "4px 8px",
-                            fontFamily:
-                              '"JetBrains Mono", ui-monospace, monospace',
-                            fontSize: "11px",
-                          }}
-                        >
+                        <div className="run-values">
                           {entry.pointers.map((p) => (
                             <span key={p.name} style={{ color: p.color }}>
                               {p.name}:{p.display}
                             </span>
                           ))}
                           {entry.variables.map((v) => (
-                            <span
-                              key={v.name}
-                              style={{
-                                color: v.isError
-                                  ? "#dc2626"
-                                  : v.isAssertion
-                                    ? v.passed
-                                      ? "#059669"
-                                      : "#e11d48"
-                                    : "#27272a",
-                              }}
-                            >
+                            <span key={v.name}>
                               {v.name}={v.value}
                             </span>
                           ))}
@@ -1852,52 +1271,20 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                       </button>
                     );
                   })}
-
                   {/* Export & Clear Footer */}
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "6px",
-                      paddingTop: "4px",
-                      borderTop: "1px solid #f4f4f5",
-                    }}
-                  >
-                    <div style={{ display: "flex", gap: "4px" }}>
+                  <div className="run-export">
+                    <div>
                       <button
                         type="button"
                         data-testid="panel-trace-copy-md-btn"
                         onClick={handleCopyTraceMarkdown}
-                        style={{
-                          height: "24px",
-                          padding: "0 7px",
-                          borderRadius: "6px",
-                          border: "1px solid #e4e4e7",
-                          background: "#ffffff",
-                          color: "#27272a",
-                          fontSize: "10.5px",
-                          fontWeight: 500,
-                          cursor: "pointer",
-                        }}
                       >
-                        {copiedTrace ? "Copied ✓" : "Copy MD"}
+                        {copiedTrace ? "Copied ✓" : "Copy Markdown"}
                       </button>
                       <button
                         type="button"
                         data-testid="panel-trace-export-json-btn"
                         onClick={handleExportTraceJson}
-                        style={{
-                          height: "24px",
-                          padding: "0 7px",
-                          borderRadius: "6px",
-                          border: "1px solid #e4e4e7",
-                          background: "#ffffff",
-                          color: "#27272a",
-                          fontSize: "10.5px",
-                          fontWeight: 500,
-                          cursor: "pointer",
-                        }}
                       >
                         Export JSON
                       </button>
@@ -1916,14 +1303,6 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                           }));
                         }
                       }}
-                      style={{
-                        border: "none",
-                        background: "transparent",
-                        color: "#71717a",
-                        fontSize: "11px",
-                        cursor: "pointer",
-                        padding: "2px 4px",
-                      }}
                     >
                       Clear
                     </button>
@@ -1932,45 +1311,21 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
               )}
             </div>
           )}
-
           {activeTab === "code" && (
             /* Interactive Code <-> Canvas Step Sync */
-            <div
-              data-testid="panel-code-sync"
-              style={{
-                overflowY: "auto",
-                padding: "10px 12px",
-                display: "flex",
-                flexDirection: "column",
-                gap: "8px",
-                fontSize: "12px",
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "6px",
-                }}
-              >
+            <div className="book-scroll run-code" data-testid="panel-code-sync">
+              <div>
                 <select
                   aria-label="Algorithm code preset"
                   data-testid="panel-code-preset-select"
                   value={codePreset}
                   onChange={(e) => {
                     const key = e.target.value;
-                    bindCode(key, CODE_PRESETS[key]?.code ?? (key ? codeText : ""));
+                    bindCode(
+                      key,
+                      CODE_PRESETS[key]?.code ?? (key ? codeText : ""),
+                    );
                     setIsEditingCode(key === "custom");
-                  }}
-                  style={{
-                    flex: 1,
-                    height: "26px",
-                    padding: "0 6px",
-                    fontSize: "11.5px",
-                    borderRadius: "6px",
-                    border: "1px solid #e4e4e7",
-                    background: "#fafafa",
                   }}
                 >
                   <option value="">No code linked</option>
@@ -1985,22 +1340,10 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                   type="button"
                   data-testid="panel-code-edit-toggle"
                   onClick={() => setIsEditingCode((v) => !v)}
-                  style={{
-                    height: "26px",
-                    padding: "0 8px",
-                    fontSize: "11px",
-                    fontWeight: 500,
-                    borderRadius: "6px",
-                    border: "1px solid #e4e4e7",
-                    background: isEditingCode ? "#eff6ff" : "#ffffff",
-                    color: isEditingCode ? "#2563eb" : "#27272a",
-                    cursor: "pointer",
-                  }}
                 >
                   {isEditingCode ? "Done" : "Edit"}
                 </button>
               </div>
-
               {isEditingCode ? (
                 <textarea
                   data-testid="panel-code-textarea"
@@ -2010,31 +1353,12 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                     bindCode("custom", e.target.value);
                   }}
                   rows={8}
-                  style={{
-                    width: "100%",
-                    padding: "8px",
-                    borderRadius: "8px",
-                    border: "1px solid #d4d4d8",
-                    fontFamily: '"JetBrains Mono", ui-monospace, monospace',
-                    fontSize: "11.5px",
-                    lineHeight: 1.5,
-                    resize: "vertical",
-                    outline: "none",
-                  }}
                 />
               ) : (
-                <div
-                  style={{
-                    borderRadius: "8px",
-                    border: "1px solid #e4e4e7",
-                    background: "#fafafa",
-                    padding: "4px 0",
-                    fontFamily: '"JetBrains Mono", ui-monospace, monospace',
-                    fontSize: "11px",
-                    overflowX: "auto",
-                  }}
-                >
-                  {!codeText && <div style={{ padding: 8 }}>Choose a preset or edit a custom snippet.</div>}
+                <div>
+                  {!codeText && (
+                    <div>Choose a preset or edit a custom snippet.</div>
+                  )}
                   {codeLines.map((line, idx) => {
                     const lineNum = idx + 1;
                     const active = activeCodeLine === lineNum;
@@ -2042,49 +1366,26 @@ export const DsaVariablePointerPanel: React.FC<DsaVariablePointerPanelProps> = (
                       <button
                         key={lineNum}
                         type="button"
+                        aria-pressed={active}
                         data-testid={`panel-code-line-${lineNum}`}
-                        onClick={() => bindCode(codePreset, codeText, active ? null : lineNum)}
-                        style={{
-                          display: "flex",
-                          alignItems: "flex-start",
-                          gap: "8px",
-                          width: "100%",
-                          minWidth: "max-content",
-                          padding: "3px 8px",
-                          border: "none",
-                          borderLeft: active
-                            ? "3px solid #2563eb"
-                            : "3px solid transparent",
-                          background: active ? "#eff6ff" : "transparent",
-                          color: active ? "#1d4ed8" : "#27272a",
-                          fontFamily: "inherit",
-                          fontSize: "inherit",
-                          textAlign: "left",
-                          cursor: "pointer",
-                          whiteSpace: "pre",
-                        }}
+                        onClick={() =>
+                          bindCode(
+                            codePreset,
+                            codeText,
+                            active ? null : lineNum,
+                          )
+                        }
                       >
-                        <span
-                          style={{
-                            width: "16px",
-                            textAlign: "right",
-                            color: active ? "#2563eb" : "#a1a1aa",
-                            flexShrink: 0,
-                          }}
-                        >
-                          {lineNum}
-                        </span>
+                        <span>{lineNum}</span>
                         <span>{line || " "}</span>
                       </button>
                     );
                   })}
                 </div>
               )}
-
-              <div style={{ fontSize: "11px", color: "#71717a", lineHeight: 1.4 }}>
-                Click any line to set the active step, then click{" "}
-                <strong>+ Step</strong> to sync that line with your canvas
-                snapshot in <strong>Timeline</strong>.
+              <div>
+                Select a line, then choose <strong>Record step</strong> to link
+                it to the current canvas.
               </div>
             </div>
           )}

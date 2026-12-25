@@ -1,39 +1,24 @@
+@use "../notebook/NotebookPanels";
 [data-testid="dsa-canvas-dropzone"][data-occupied="true"] .HintViewer {
   display: none;
 }
 
-// Keep the working area above the controls on narrow notebook screens.
-@media (max-width: 1320px) and (min-width: 981px) {
-  [data-testid="dsa-canvas-dropzone"]:has([data-testid="learning-session-card"]) {
-    [data-testid="dsa-var-ptr-panel"],
-    [data-testid="dsa-component-palette"] {
-      max-height: max(220px, calc(100% - 335px)) !important;
-    }
-  }
-}
-
 @media (max-width: 980px) {
+  .book-panel {
+    top: auto;
+    bottom: 108px;
+    right: 10px;
+    width: min(376px, calc(100% - 20px));
+    max-height: min(570px, calc(100% - 188px));
+  }
+  .book-outline {
+    left: 10px;
+    right: auto;
+  }
+  .book-inspector .book-scroll {
+    padding: 12px;
+  }
   [data-testid="dsa-canvas-dropzone"] {
-    [data-testid="dsa-var-ptr-panel"],
-    [data-testid="dsa-component-palette"] {
-      top: auto !important;
-      bottom: 112px;
-      right: 12px !important;
-      width: min(390px, calc(100% - 24px)) !important;
-      max-height: min(38%, 350px) !important;
-    }
-
-    &:has([data-testid="learning-session-card"]) {
-      [data-testid="dsa-var-ptr-panel"],
-      [data-testid="dsa-component-palette"] {
-        top: 108px !important;
-        bottom: auto !important;
-        right: 60px !important;
-        width: min(320px, calc(100% - 76px)) !important;
-        max-height: max(190px, calc(100% - 420px)) !important;
-      }
-    }
-
     .notebook-lesson-restore,
     [data-testid="dsa-empty-state"],
     [data-testid="learning-session-card"],
@@ -75,6 +60,91 @@
 
     [data-testid="active-notebook-title-input"] {
       max-width: 30vw;
+    }
+  }
+}
+
+// Keep checkpoint navigation clear of the notebook tools.
+[data-testid="dsa-canvas-dropzone"] {
+  @media (min-width: 1200px) {
+    &[data-tools-open="true"] [data-testid="learning-session-card"] {
+      left: min(50%, calc(100% - 734px)) !important;
+    }
+  }
+  @media (min-width: 981px) {
+    &[data-contents-open="true"][data-tools-open="false"]
+      [data-testid="learning-session-card"] {
+      left: max(50%, min(668px, calc(100% - 300px))) !important;
+    }
+  }
+  @media (max-width: 1199px) {
+    &[data-tools-open="true"] [data-testid="learning-session-card"] {
+      display: none;
+    }
+  }
+  @media (max-width: 1420px) {
+    &[data-contents-open="true"][data-tools-open="true"]
+      [data-testid="learning-session-card"] {
+      display: none;
+    }
+  }
+  @media (max-width: 980px) {
+    &[data-contents-open="true"] [data-testid="learning-session-card"] {
+      display: none;
+    }
+    [data-testid="learning-session-card"] > div:first-child {
+      flex-wrap: wrap;
+      > div:last-child {
+        flex-wrap: wrap;
+        max-width: 100%;
+      }
+    }
+    [data-testid="lesson-step-source-badge"] {
+      display: none;
+    }
+    [data-testid="lesson-prev-btn"] {
+      white-space: nowrap;
+    }
+    [data-testid="learning-session-card"]
+      div:has(> [data-testid="lesson-prev-btn"]) {
+      flex-wrap: wrap;
+    }
+  }
+}
+
+@media (max-height: 540px) {
+  .book-panel {
+    top: 10px;
+    bottom: auto;
+    z-index: 301;
+    max-height: calc(100% - 20px);
+    overflow-y: auto;
+    > * {
+      flex-shrink: 0;
+    }
+    .book-scroll {
+      overflow: visible;
+    }
+  }
+  .book-outline {
+    left: 10px;
+  }
+}
+
+// The timeline tab already provides playback and step selection.
+[data-testid="dsa-canvas-dropzone"]:has(.run-timeline) {
+  [data-testid="learning-session-card"],
+  [data-testid="learning-session-card-collapsed"],
+  .notebook-lesson-restore {
+    display: none;
+  }
+}
+@media (max-width: 980px) {
+  [data-testid="dsa-canvas-dropzone"]:has(.book-panel) {
+    .notebook-lesson-restore,
+    [data-testid="learning-session-card-collapsed"],
+    [data-testid="dsa-empty-state"] {
+      display: none;
     }
   }
 }

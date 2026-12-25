@@ -43,6 +43,7 @@ import {
   IconWhiteboard,
   IconKey,
 } from "../components/icons/PlatformIcons";
+import { CaptureUpdateAction } from "@excalidraw/element";
 import { SmartZeroModal } from "../platform/ui/SmartZeroModal";
 import { DsaStateEngine, type DsaNotebookState, type DsaPatternId } from "../../../server/dsa/dsaStateModel";
 import { useDsaMcpBridge } from "../dsa-mcp/useDsaMcpBridge";
@@ -57,6 +58,28 @@ import { DsaContextualToolbar } from "../dsa-mcp/DsaContextualToolbar";
 import { DsaDeveloperInspector } from "../dsa-mcp/DsaDeveloperInspector";
 import { DsaVariablePointerPanel } from "../dsa-mcp/DsaVariablePointerPanel";
 import { DsaNodePortOverlay } from "../dsa-mcp/DsaNodePortOverlay";
+import { blockBounds, pageBounds, revealNotebookArea } from "../notebook/notebookLayout";
+import { NotebookIcon } from "../notebook/NotebookIcon";
+import { NotebookCanvasLayer } from "../notebook/NotebookCanvasLayer";
+import { NotebookOutlineSidebar } from "../notebook/NotebookOutlineSidebar";
+import type {
+  NotebookBlock,
+  NotebookBlockKind,
+  ProblemBlock,
+  SectionBlock,
+} from "../notebook/notebookTypes";
+import { PROBLEM_DIFFICULTY_META } from "../notebook/notebookTypes";
+import {
+  createNotebookBlock,
+  isBlockInsideSection,
+} from "../notebook/notebookUtils";
+import {
+  buildNotebookTemplate,
+  NOTEBOOK_TEMPLATE_LABELS,
+  type NotebookTemplateId,
+} from "../notebook/notebookTemplates";
+import { RichTextRenderer } from "../notebook/RichTextRenderer";
+import type { AddPageOptions } from "../components/whiteboard/WhiteboardPagesBar";
 
 export const AppShell: React.FC<AppShellProps> = ({
   initialMode,
@@ -159,6 +182,9 @@ export const AppShell: React.FC<AppShellProps> = ({
   const [isMcpModalOpen, setIsMcpModalOpen] = useState<boolean>(false);
   const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
   const [isVarPanelOpen, setIsVarPanelOpen] = useState<boolean>(false);
+  const [isOutlineOpen, setIsOutlineOpen] = useState<boolean>(false);
+  const [isPinnedProblemExpanded, setIsPinnedProblemExpanded] = useState<boolean>(false);
+  const pendingFocusBlockIdRef = useRef<string | null>(null);
   const [isDevInspectorOpen, setIsDevInspectorOpen] = useState<boolean>(false);
   const [isLessonDismissed, setIsLessonDismissed] = useState<boolean>(false);
   const lastLessonSigRef = useRef<string | null>(null);
@@ -375,10 +401,41 @@ export const AppShell: React.FC<AppShellProps> = ({
   }, [activeNotebook?.id]);
 
   const managerRef = useRef<() => void>(null);
-  const addPageRef = useRef<(state: DsaNotebookState) => void>(null);
+  const addPageRef = useRef<(input?: DsaNotebookState | AddPageOptions) => void>(null);
+  const switchPageRef = useRef<(pageId: string) => void>(null);
   const currentPage = activeNotebook?.pages.find((p) => p.id === activeNotebook.activePageId)
     ?? activeNotebook?.pages[0];
   const activePageId = currentPage?.id ?? "page-1";
+  const notebookBlocks: NotebookBlock[] = currentPage?.notebookBlocks ?? [];
+
+  const persistNotebookBlocks = React.useCallback(
+    (nextBlocks: NotebookBlock[]) => {
+      const current = activeNotebookRef.current;
+      if (!current) return;
+      const targetPageId = current.activePageId || current.pages[0]?.id;
+      const now = Date.now();
+      const updatedPages = current.pages.map((p) =>
+        p.id === targetPageId
+          ? { ...p, notebookBlocks: nextBlocks, updatedAt: now }
+          : p,
+      );
+      const updatedNb: NotebookRecord = {
+        ...current,
+        pages: updatedPages,
+        updatedAt: now,
+      };
+      activeNotebookRef.current = updatedNb;
+      setActiveNotebook(updatedNb);
+      syncNotebookPages(current.id, updatedPages, targetPageId, win);
+      try {
+        win?.localStorage?.setItem(
+          `smart_zero_whiteboard_pages_${current.id}`,
+          JSON.stringify(updatedPages),
+        );
+      } catch {}
+    },
+    [win],
+  );
 
   const dsaMcpStatus = useDsaMcpBridge({
     excalidrawAPI: standaloneApi,
@@ -386,6 +443,9 @@ export const AppShell: React.FC<AppShellProps> = ({
     notebookTitle: activeNotebook?.title || "DSA Notebook",
     pageId: activePageId,
     initialState: currentPage?.dsaState,
+    initialLearningSession: currentPage?.learningSession,
+    initialNotebookBlocks: currentPage?.notebookBlocks,
+    onRemoteNotebookBlocks: persistNotebookBlocks,
     pageElements: currentPage?.elements,
     pageView: currentPage?.appState,
     ownerWindow: win,
@@ -394,7 +454,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const insertComponent: typeof dsaMcpStatus.executeDsaAction = (tool, args, point) => {
     if (tool === "load_pattern" && activeNotebook && addPageRef.current &&
-        (standaloneApi?.getSceneElements().length || (dsaMcpStatus.dsaState?.version ?? 1) > 1)) {
+        (notebookBlocks.length || standaloneApi?.getSceneElements().length || (dsaMcpStatus.dsaState?.version ?? 1) > 1)) {
       try {
         const starter = new DsaStateEngine(activeNotebook.id, activePageId);
         starter.loadPattern({ pattern: args.pattern as DsaPatternId });
@@ -417,6 +477,31 @@ export const AppShell: React.FC<AppShellProps> = ({
     activeNotebookRef.current = { ...current, pages };
     syncNotebookPages(current.id, pages, current.activePageId, win);
   }, [dsaMcpStatus.dsaState, win]);
+
+  // Persist unified checkpoint timeline (learningSession) per page across reloads
+  useEffect(() => {
+    const current = activeNotebookRef.current;
+    if (!current) return;
+    const targetPageId = current.activePageId || current.pages[0]?.id;
+    const sess = dsaMcpStatus.learningSession;
+    const existing = current.pages.find((p) => p.id === targetPageId);
+    if (!existing) return;
+    if (existing.learningSession === sess) return;
+    if (!sess && !existing.learningSession) return;
+    const pages = current.pages.map((page) =>
+      page.id === targetPageId
+        ? { ...page, learningSession: sess, updatedAt: Date.now() }
+        : page,
+    );
+    activeNotebookRef.current = { ...current, pages };
+    syncNotebookPages(current.id, pages, targetPageId, win);
+    try {
+      win?.localStorage?.setItem(
+        `smart_zero_whiteboard_pages_${current.id}`,
+        JSON.stringify(pages),
+      );
+    } catch {}
+  }, [dsaMcpStatus.learningSession, activePageId, win]);
 
   // Auto-surface LearningSessionCard when a new lesson starts or a new AI step is added via MCP.
   // Manual "+ Step" checkpoints should not force-reopen a card the user explicitly dismissed.
@@ -477,10 +562,307 @@ export const AppShell: React.FC<AppShellProps> = ({
     dsaMcpStatus.redoDsa,
   ]);
 
+  const handleChangeNotebookBlocks = React.useCallback(
+    (nextBlocks: NotebookBlock[]) => {
+      persistNotebookBlocks(nextBlocks);
+      dsaMcpStatus.syncNotebookBlocks(nextBlocks);
+    },
+    [persistNotebookBlocks, dsaMcpStatus.syncNotebookBlocks],
+  );
+
+  const [writingId, setWritingId] = useState<string>();
+  useEffect(() => setWritingId(undefined), [activePageId, activeNotebook?.id]);
+
+  const handleInsertNotebookBlock = React.useCallback(
+    (
+      kind: NotebookBlockKind,
+      opts?: { preset?: string; dropClientPoint?: { clientX: number; clientY: number } },
+    ) => {
+      const current = activeNotebookRef.current;
+      const page =
+        current?.pages.find((p) => p.id === current.activePageId) ??
+        current?.pages[0];
+      const existingBlocks = page?.notebookBlocks ?? [];
+
+      const created = createNotebookBlock(kind, {
+        x: 160,
+        y: 140,
+        preset: opts?.preset,
+        orderIndex: kind === "section"
+          ? existingBlocks.filter((b) => b.kind === "section").length
+          : undefined,
+      });
+      const writing = opts?.preset === "write";
+      if (writing && created.kind === "richtext") {
+        created.content = "";
+        setWritingId(created.id);
+        standaloneApi?.setActiveTool({ type: "selection" });
+      }
+      if (opts?.dropClientPoint) {
+        const pt = dsaMcpStatus.convertClientToScenePoint(
+          opts.dropClientPoint.clientX,
+          opts.dropClientPoint.clientY,
+        );
+        if (pt) {
+          created.x = pt.x - (kind === "section" ? 160 : 80);
+          created.y = pt.y - 24;
+        }
+      } else if (standaloneApi) {
+        const view = standaloneApi.getAppState();
+        const z = view.zoom.value;
+        const { width, height } = blockBounds(created);
+        // Wrapped paragraphs can be much taller than their line count suggests.
+        const heights = new Map<string, number>();
+        containerRef.current?.querySelectorAll<HTMLElement>("[data-notebook-block]").forEach(node => {
+          if (node.dataset.notebookBlock) heights.set(node.dataset.notebookBlock, node.offsetHeight);
+        });
+        const occupied = [
+          ...existingBlocks.map(b => ({
+            ...blockBounds(b),
+            height: heights.get(b.id) || blockBounds(b).height,
+          })),
+          ...standaloneApi.getSceneElements(),
+        ];
+        created.x = Math.round(view.width / (2 * z) - view.scrollX - width / 2);
+        created.y = Math.round(view.height / (2 * z) - view.scrollY - height / 2);
+        if (kind === "section" && occupied.length) {
+          created.x = occupied.reduce((x, b) => Math.max(x, b.x + b.width), -Infinity) + 48;
+          created.y = Math.min(created.y, 120);
+        } else {
+          const bottom = occupied.reduce((y, b) =>
+            b.x < created.x + width && b.x + b.width > created.x
+              ? Math.max(y, b.y + b.height)
+              : y, -Infinity);
+          if (Number.isFinite(bottom)) created.y = bottom + 24;
+        }
+      }
+      handleChangeNotebookBlocks([...existingBlocks, created]);
+      if (standaloneApi && !opts?.dropClientPoint) {
+        revealNotebookArea(standaloneApi, writing
+          ? { ...blockBounds(created), y: created.y - 50, height: 164 }
+          : blockBounds(created), { outline: isOutlineOpen, force: writing });
+      }
+    },
+    [dsaMcpStatus, standaloneApi, handleChangeNotebookBlocks, isOutlineOpen],
+  );
+
+  const startWriting = React.useCallback(() => {
+    setIsVarPanelOpen(false);
+    setIsPaletteOpen(false);
+    if ((win?.innerWidth ?? 1280) <= 980) setIsOutlineOpen(false);
+    handleInsertNotebookBlock("richtext", {preset: "write"});
+  }, [handleInsertNotebookBlock, win]);
+
+  useEffect(() => {
+    if (!doc || mode !== "whiteboard" || !standaloneApi) return;
+    const writeShortcut = (e: KeyboardEvent) => {
+      if (e.code !== "KeyN" || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+          e.repeat || e.isComposing || e.defaultPrevented ||
+          (e.target as HTMLElement)?.closest?.('input, textarea, select, [contenteditable=true], [role=dialog]') ||
+          doc.querySelector('[role=dialog][aria-modal=true]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      startWriting();
+    };
+    doc.addEventListener("keydown", writeShortcut, true);
+    return () => doc.removeEventListener("keydown", writeShortcut, true);
+  }, [doc, mode, standaloneApi, startWriting]);
+
+  const handleFocusNotebookBlock = React.useCallback(
+    (block: NotebookBlock) => {
+      if (!standaloneApi) return;
+      if (standaloneApi.getAppState().width <= 980) setIsOutlineOpen(false);
+      const blocks = activeNotebookRef.current?.pages.find(p => p.id === activePageId)?.notebookBlocks;
+      if (blocks) {
+        const expanded = blocks.map(b =>
+          b.kind === "section" && b.collapsed && isBlockInsideSection(block, b)
+            ? { ...b, collapsed: false }
+            : b);
+        if (expanded.some((b, i) => b !== blocks[i])) handleChangeNotebookBlocks(expanded);
+      }
+      revealNotebookArea(standaloneApi, blockBounds(block), {
+        force: true, outline: isOutlineOpen, panel: isPaletteOpen || isVarPanelOpen,
+      });
+    },
+    [standaloneApi, activePageId, handleChangeNotebookBlocks, isOutlineOpen, isPaletteOpen, isVarPanelOpen],
+  );
+
+  const handleReorderSection = React.useCallback(
+    (sectionId: string, direction: -1 | 1) => {
+      const current = activeNotebookRef.current;
+      const page =
+        current?.pages.find((p) => p.id === current.activePageId) ??
+        current?.pages[0];
+      const existing = page?.notebookBlocks ?? [];
+      const sections = existing
+        .filter((b): b is SectionBlock => b.kind === "section")
+        .sort((a, b) => {
+          const oa = a.orderIndex ?? Number.POSITIVE_INFINITY;
+          const ob = b.orderIndex ?? Number.POSITIVE_INFINITY;
+          if (oa !== ob) return oa - ob;
+          return a.y !== b.y ? a.y - b.y : a.x - b.x;
+        });
+      const idx = sections.findIndex((s) => s.id === sectionId);
+      const targetIdx = idx + direction;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= sections.length) return;
+      const reordered = [...sections];
+      const [moved] = reordered.splice(idx, 1);
+      reordered.splice(targetIdx, 0, moved);
+      const orderMap = new Map(reordered.map((s, i) => [s.id, i]));
+      handleChangeNotebookBlocks(
+        existing.map((b) =>
+          b.kind === "section" && orderMap.has(b.id)
+            ? { ...b, orderIndex: orderMap.get(b.id), updatedAt: Date.now() }
+            : b,
+        ),
+      );
+    },
+    [handleChangeNotebookBlocks],
+  );
+
+  const handleShiftSectionRegion = React.useCallback(
+    (
+      bounds: { x: number; y: number; width: number; height: number },
+      dx: number,
+      dy: number,
+    ) => {
+      if (dx === 0 && dy === 0) return;
+      if (standaloneApi && !standaloneApi.isDestroyed) {
+        const els = standaloneApi.getSceneElementsIncludingDeleted();
+        let changed = false;
+        const shifted = els.map((el) => {
+          if (el.isDeleted || el.customData?.isDsaMcp) return el;
+          const cx = el.x + el.width / 2;
+          const cy = el.y + el.height / 2;
+          if (
+            cx >= bounds.x &&
+            cx <= bounds.x + bounds.width &&
+            cy >= bounds.y &&
+            cy <= bounds.y + bounds.height
+          ) {
+            changed = true;
+            return { ...el, x: el.x + dx, y: el.y + dy };
+          }
+          return el;
+        });
+        if (changed) {
+          standaloneApi.updateScene({
+            elements: shifted as any,
+            captureUpdate: CaptureUpdateAction.NEVER,
+          });
+        }
+      }
+      dsaMcpStatus.shiftRegionDsa(bounds, dx, dy);
+    },
+    [standaloneApi, dsaMcpStatus],
+  );
+
+  const pinnedProblem = useMemo(
+    () =>
+      notebookBlocks.find(
+        (b): b is ProblemBlock => b.kind === "problem" && Boolean(b.pinned),
+      ) ?? null,
+    [notebookBlocks],
+  );
+
+  // The bridge restores the page scene in a microtask. Frame notes only after
+  // that restore, respecting saved views and explicit search destinations.
+  const openedPage = useRef<{ api: ExcalidrawImperativeAPI; id: string } | null>(null);
+  useEffect(() => {
+    if (!standaloneApi || !currentPage) return;
+    if (openedPage.current?.api === standaloneApi && openedPage.current.id === activePageId) return;
+    openedPage.current = { api: standaloneApi, id: activePageId };
+    if (pendingFocusBlockIdRef.current || currentPage.appState?.zoom ||
+        currentPage.elements?.some(e => !e.isDeleted) || !notebookBlocks.length) return;
+    queueMicrotask(() => {
+      if (openedPage.current?.id !== activePageId || openedPage.current.api !== standaloneApi) return;
+      revealNotebookArea(standaloneApi,
+        pageBounds(notebookBlocks, standaloneApi.getAppState().width), { force: true });
+    });
+  }, [activePageId, currentPage, notebookBlocks, standaloneApi]);
+
+  // After switching pages from a cross-page search/outline jump, focus the target block
+  useEffect(() => {
+    const targetId = pendingFocusBlockIdRef.current;
+    if (!targetId) return;
+    const found = notebookBlocks.find((b) => b.id === targetId);
+    if (found) {
+      pendingFocusBlockIdRef.current = null;
+      queueMicrotask(() => {
+        if (activeNotebookRef.current?.activePageId === activePageId) handleFocusNotebookBlock(found);
+      });
+    }
+  }, [activePageId, notebookBlocks, handleFocusNotebookBlock]);
+
+  const handleNavigatePageLink = React.useCallback(
+    (pageName: string) => {
+      const current = activeNotebookRef.current;
+      const trimmed = pageName.trim();
+      if (!current || !trimmed) return;
+      const match = current.pages.find(
+        (p) => p.name.trim().toLowerCase() === trimmed.toLowerCase(),
+      );
+      if (match) {
+        switchPageRef.current?.(match.id);
+      } else {
+        addPageRef.current?.({ name: trimmed });
+      }
+    },
+    [],
+  );
+
+  const handleNavigateToBlock = React.useCallback(
+    (pageId: string, blockId: string) => {
+      if (pageId === activePageId) {
+        const found = notebookBlocks.find((b) => b.id === blockId);
+        if (found) handleFocusNotebookBlock(found);
+        return;
+      }
+      pendingFocusBlockIdRef.current = blockId;
+      switchPageRef.current?.(pageId);
+    },
+    [activePageId, notebookBlocks, handleFocusNotebookBlock],
+  );
+
+  const handleInsertNotebookTemplate = React.useCallback(
+    (templateId: NotebookTemplateId) => {
+      const blocks = buildNotebookTemplate(templateId, { x: 80, y: 80 });
+      const current = activeNotebookRef.current;
+      const page =
+        current?.pages.find((p) => p.id === current.activePageId) ??
+        current?.pages[0];
+      const existingEls = standaloneApi?.getSceneElements().length ?? 0;
+      const pageHasContent =
+        existingEls > 0 ||
+        (page?.notebookBlocks?.length ?? 0) > 0 ||
+        (dsaMcpStatus.dsaState?.version ?? 1) > 1;
+
+      if (pageHasContent) {
+        addPageRef.current?.({
+          name: NOTEBOOK_TEMPLATE_LABELS[templateId],
+          notebookBlocks: blocks,
+        });
+      } else {
+        handleChangeNotebookBlocks(blocks);
+      }
+
+      if (standaloneApi && win) {
+        win.requestAnimationFrame(() => {
+          const { width } = standaloneApi.getAppState();
+          revealNotebookArea(standaloneApi, pageBounds(blocks, width), {
+            force: true, outline: isOutlineOpen,
+          });
+        });
+      }
+    },
+    [standaloneApi, dsaMcpStatus.dsaState, handleChangeNotebookBlocks, win, isOutlineOpen],
+  );
+
   const hasCanvasContent = useMemo(() => {
     const pageHasElements = Boolean(
       currentPage?.elements?.some((e) => !e?.isDeleted),
     );
+    const hasBlocks = (currentPage?.notebookBlocks?.length ?? 0) > 0;
     const dsa = dsaMcpStatus.dsaState;
     const dsaHasContent = Boolean(
       dsa &&
@@ -490,7 +872,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           Object.keys(dsa.variables).length > 0 ||
           dsa.userAnnotations.length > 0),
     );
-    return pageHasElements || dsaHasContent;
+    return pageHasElements || hasBlocks || dsaHasContent;
   }, [currentPage, dsaMcpStatus.dsaState]);
 
   const handleNotebookPagesChange = React.useCallback(
@@ -500,6 +882,11 @@ export const AppShell: React.FC<AppShellProps> = ({
       pages = pages.map((page) => {
         const saved = current.pages.find((p) => p.id === page.id);
         return saved ? { ...page, dsaState: saved.dsaState ?? page.dsaState,
+          learningSession:
+            saved.learningSession !== undefined
+              ? saved.learningSession
+              : page.learningSession,
+          notebookBlocks: saved.notebookBlocks ?? page.notebookBlocks,
           elements: page.id === current.activePageId && page.id === activePageId
             ? saved.elements : page.elements } : page;
       });
@@ -1207,6 +1594,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <div
                   data-testid="dsa-canvas-dropzone"
                   data-occupied={hasCanvasContent}
+                  data-tools-open={isPaletteOpen || isVarPanelOpen}
+                  data-contents-open={isOutlineOpen}
                   style={{ width: "100%", height: "100%", position: "relative" }}
                   onDragOver={(e) => {
                     if (
@@ -1225,6 +1614,13 @@ export const AppShell: React.FC<AppShellProps> = ({
                     e.preventDefault();
                     try {
                       const payload = JSON.parse(raw) as PaletteDragPayload;
+                      if (payload.notebookKind) {
+                        handleInsertNotebookBlock(payload.notebookKind, {
+                          preset: payload.notebookPreset,
+                          dropClientPoint: { clientX: e.clientX, clientY: e.clientY },
+                        });
+                        return;
+                      }
                       insertComponent(
                         payload.toolName,
                         payload.args,
@@ -1242,6 +1638,163 @@ export const AppShell: React.FC<AppShellProps> = ({
                     initialElements={initialNotebookElements}
                     onSceneChange={handleWhiteboardSceneChange}
                     onExcalidrawAPI={(api) => setStandaloneApi(api)}
+                    canvasOverlay={
+                      <NotebookCanvasLayer
+                        key={activePageId}
+                        writingId={writingId}
+                        excalidrawAPI={standaloneApi}
+                        blocks={notebookBlocks}
+                        dsaState={dsaMcpStatus.dsaState}
+                        learningSession={dsaMcpStatus.learningSession}
+                        pages={activeNotebook.pages}
+                        onChangeBlocks={handleChangeNotebookBlocks}
+                        onExecuteDsaAction={dsaMcpStatus.executeDsaAction}
+                        onNavigatePageLink={handleNavigatePageLink}
+                        onNavigateLearning={dsaMcpStatus.navigateLearning}
+                        onRecordCheckpoint={dsaMcpStatus.recordCheckpoint}
+                        onUpdateCheckpointStep={dsaMcpStatus.updateCheckpointStep}
+                        onShiftRegion={handleShiftSectionRegion}
+                        onFocusBlock={handleFocusNotebookBlock}
+                        onDoubleClickEmptyCanvas={(scenePt) => {
+                          const current = activeNotebookRef.current;
+                          const page =
+                            current?.pages.find((p) => p.id === current.activePageId) ??
+                            current?.pages[0];
+                          const existingBlocks = page?.notebookBlocks ?? [];
+                          const created = createNotebookBlock("richtext", {
+                            x: Math.round(scenePt.x),
+                            y: Math.round(scenePt.y - 12),
+                            preset: "write",
+                          });
+                          if (created.kind === "richtext") created.content = "";
+                          setWritingId(created.id);
+                          handleChangeNotebookBlocks([...existingBlocks, created]);
+                        }}
+                        ownerDocument={doc}
+                        ownerWindow={win}
+                      />
+                    }
+                  />
+
+                  {pinnedProblem && (
+                    <div
+                      data-testid="nb-pinned-problem-bar"
+                      className="nb-pinned-problem-bar"
+                      style={{ zIndex: SZ_LAYERS.FLOATING_CONTROLS }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "8px",
+                          padding: "6px 10px",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "7px", minWidth: 0 }}>
+                          <span
+                            style={{
+                              fontSize: "10px",
+                              fontWeight: 700,
+                              padding: "1px 6px",
+                              borderRadius: "999px",
+                              background: PROBLEM_DIFFICULTY_META[pinnedProblem.difficulty].bg,
+                              border: `1px solid ${PROBLEM_DIFFICULTY_META[pinnedProblem.difficulty].border}`,
+                              color: PROBLEM_DIFFICULTY_META[pinnedProblem.difficulty].color,
+                              flexShrink: 0,
+                            }}
+                          >
+                            {PROBLEM_DIFFICULTY_META[pinnedProblem.difficulty].label}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: "12.5px",
+                              fontWeight: 700,
+                              color: "#09090b",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {pinnedProblem.title}
+                          </span>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "2px", flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            className="nb-icon-btn"
+                            onClick={() => setIsPinnedProblemExpanded((v) => !v)}
+                          >
+                            {isPinnedProblemExpanded ? "Hide" : "View"}
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="nb-pinned-problem-unpin"
+                            className="nb-icon-btn"
+                            onClick={() =>
+                              handleChangeNotebookBlocks(
+                                notebookBlocks.map((b) =>
+                                  b.id === pinnedProblem.id
+                                    ? { ...b, pinned: false, updatedAt: Date.now() }
+                                    : b,
+                                ),
+                              )
+                            }
+                          >
+                            Unpin
+                          </button>
+                        </div>
+                      </div>
+                      {isPinnedProblemExpanded && (
+                        <div
+                          style={{
+                            padding: "6px 12px 10px",
+                            borderTop: "1px solid #f4f4f5",
+                            maxHeight: "180px",
+                            overflowY: "auto",
+                          }}
+                        >
+                          <RichTextRenderer
+                            content={pinnedProblem.statement}
+                            compact
+                            dsaState={dsaMcpStatus.dsaState}
+                            onNavigatePageLink={handleNavigatePageLink}
+                            existingPageNames={activeNotebook.pages.map((p) => p.name)}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <button type="button" className="book-trigger book-write" data-testid="notebook-write"
+                    aria-keyshortcuts="Alt+N" title="Write a note (Alt + N)" onClick={startWriting}>
+                    <NotebookIcon name="write"/> Write
+                  </button>
+                  <NotebookOutlineSidebar
+                    isOpen={isOutlineOpen}
+                    onToggleOpen={(open) => {
+                      setIsOutlineOpen(open);
+                      if (open && (win?.innerWidth ?? 1280) <= 980) {
+                        setIsPaletteOpen(false);
+                        setIsVarPanelOpen(false);
+                      }
+                    }}
+                    notebookTitle={activeNotebook.title}
+                    pages={activeNotebook.pages}
+                    activePageId={activePageId}
+                    blocks={notebookBlocks}
+                    onSelectPage={(pageId) => {
+                      if ((win?.innerWidth ?? 1280) <= 980) setIsOutlineOpen(false);
+                      switchPageRef.current?.(pageId);
+                    }}
+                    onAddPage={() => {
+                      if ((win?.innerWidth ?? 1280) <= 980) setIsOutlineOpen(false);
+                      addPageRef.current?.();
+                    }}
+                    onFocusBlock={handleFocusNotebookBlock}
+                    onNavigateToBlock={handleNavigateToBlock}
+                    onReorderSection={handleReorderSection}
+                    ownerDocument={doc}
                   />
 
                   <DsaNodePortOverlay
@@ -1255,10 +1808,17 @@ export const AppShell: React.FC<AppShellProps> = ({
                     isOpen={isPaletteOpen}
                     onToggleOpen={(open) => {
                       setIsPaletteOpen(open);
-                      if (open) setIsVarPanelOpen(false);
+                      if (open) {
+                        setIsVarPanelOpen(false);
+                        if ((win?.innerWidth ?? 1280) <= 980) {
+                          setIsOutlineOpen(false);
+                        }
+                      }
                     }}
                     dsaState={dsaMcpStatus.dsaState}
                     onExecuteAction={insertComponent}
+                    onInsertNotebookBlock={handleInsertNotebookBlock}
+                    onInsertNotebookTemplate={handleInsertNotebookTemplate}
                     ownerDocument={doc}
                   />
 
@@ -1266,7 +1826,12 @@ export const AppShell: React.FC<AppShellProps> = ({
                     isOpen={isVarPanelOpen}
                     onToggleOpen={(open) => {
                       setIsVarPanelOpen(open);
-                      if (open) setIsPaletteOpen(false);
+                      if (open) {
+                        setIsPaletteOpen(false);
+                        if ((win?.innerWidth ?? 1280) <= 980) {
+                          setIsOutlineOpen(false);
+                        }
+                      }
                     }}
                     dsaState={dsaMcpStatus.dsaState}
                     learningSession={dsaMcpStatus.learningSession}
@@ -1300,7 +1865,10 @@ export const AppShell: React.FC<AppShellProps> = ({
                     initialPageId={activePageId}
                     initialPages={activeNotebook.pages}
                     currentState={dsaMcpStatus.dsaState}
+                    currentLearningSession={dsaMcpStatus.learningSession}
+                    currentNotebookBlocks={notebookBlocks}
                     addPageRef={addPageRef}
+                    switchPageRef={switchPageRef}
                     excalidrawAPI={standaloneApi}
                     lessonId={activeNotebook.id}
                     role={effectiveUser?.role === "student" ? "student" : "teacher"}
@@ -1314,9 +1882,44 @@ export const AppShell: React.FC<AppShellProps> = ({
                     <LearningSessionCard
                       session={dsaMcpStatus.learningSession}
                       replayFlashVersion={dsaMcpStatus.replayFlashVersion}
+                      dsaState={dsaMcpStatus.dsaState}
                       ownerWindow={win}
                       onNavigate={dsaMcpStatus.navigateLearning}
                       onRecordStep={() => dsaMcpStatus.recordCheckpoint()}
+                      onUpdateStep={dsaMcpStatus.updateCheckpointStep}
+                      onFocusCodeBlock={(codeBlockId) => {
+                        const target =
+                          (codeBlockId &&
+                            notebookBlocks.find((b) => b.id === codeBlockId)) ||
+                          notebookBlocks.find((b) => b.kind === "code");
+                        if (target) handleFocusNotebookBlock(target);
+                      }}
+                      onOpenExpandedView={() => {
+                        const existing = notebookBlocks.find(
+                          (b) => b.kind === "checkpoint",
+                        );
+                        if (existing) {
+                          handleFocusNotebookBlock(existing);
+                          return;
+                        }
+                        const rightEdge = notebookBlocks.reduce(
+                          (m, b) => Math.max(m, b.x + b.width),
+                          120,
+                        );
+                        const topY = notebookBlocks.reduce(
+                          (m, b) => Math.min(m, b.y),
+                          100,
+                        );
+                        const created = createNotebookBlock("checkpoint", {
+                          x: notebookBlocks.length > 0 ? rightEdge + 40 : 120,
+                          y: notebookBlocks.length > 0 ? topY : 120,
+                          preset: "vertical",
+                        });
+                        handleChangeNotebookBlocks([...notebookBlocks, created]);
+                        win?.requestAnimationFrame(() =>
+                          handleFocusNotebookBlock(created),
+                        );
+                      }}
                       onDismiss={() => setIsLessonDismissed(true)}
                     />
                   )}
@@ -1362,7 +1965,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   )}
 
                   {/* Whisper-quiet Non-blocking Empty-State Prompt */}
-                  {!hasCanvasContent && !dsaMcpStatus.learningSession && (
+                  {!hasCanvasContent && !isPaletteOpen && !isVarPanelOpen && !dsaMcpStatus.learningSession && (
                     <div
                       data-testid="dsa-empty-state"
                       style={{

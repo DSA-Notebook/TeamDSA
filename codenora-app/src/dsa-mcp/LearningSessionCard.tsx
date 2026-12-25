@@ -1,18 +1,29 @@
 import React, { useEffect, useRef, useState } from "react";
 
+import type { DsaNotebookState } from "../../../server/dsa/dsaStateModel";
 import type {
   LearningSessionState,
   LearningStepDiffItem,
 } from "../../../server/dsa/learningSessionModel";
+import { RichTextRenderer } from "../notebook/RichTextRenderer";
+import { formatCodeLineLabel } from "../notebook/slashCommands";
 import { resolveDomOwnership } from "../platform/utils/domOwnership";
 import type { LearningNavigationAction } from "./useDsaMcpBridge";
 
 export interface LearningSessionCardProps {
   session: LearningSessionState | null;
   replayFlashVersion: number;
+  dsaState?: DsaNotebookState | null;
   ownerWindow?: Window | null;
   onNavigate: (action: LearningNavigationAction, stepIndex?: number) => void;
   onRecordStep?: () => void;
+  onUpdateStep?: (input: {
+    stepIndex: number;
+    title?: string;
+    explanation?: string;
+  }) => void;
+  onFocusCodeBlock?: (codeBlockId?: string | null, codeLine?: number | null) => void;
+  onOpenExpandedView?: () => void;
   onDismiss?: () => void;
 }
 
@@ -38,6 +49,9 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
   ownerWindow,
   onNavigate,
   onRecordStep,
+  onUpdateStep,
+  onFocusCodeBlock,
+  onOpenExpandedView,
   onDismiss,
 }) => {
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -45,6 +59,9 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [confirmResetLesson, setConfirmResetLesson] = useState(false);
   const [replayPulse, setReplayPulse] = useState(false);
+  const [isEditingStep, setIsEditingStep] = useState(false);
+  const [draftTitle, setDraftTitle] = useState("");
+  const [draftExplanation, setDraftExplanation] = useState("");
 
   const dragOriginRef = useRef<{
     startX: number;
@@ -67,6 +84,11 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
     const timer = setTimeout(() => setConfirmResetLesson(false), 4000);
     return () => clearTimeout(timer);
   }, [confirmResetLesson]);
+
+  // Exit inline step editor when navigating to another step
+  useEffect(() => {
+    setIsEditingStep(false);
+  }, [session?.id, session?.currentStepIndex]);
 
   const handleLessonKey = (e: React.KeyboardEvent<HTMLElement>) => {
     if (!session || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
@@ -220,7 +242,7 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
         <button
           type="button"
           data-testid="lesson-expand-btn"
-          aria-label="Expand lesson card"
+          aria-label="Expand timeline"
           onClick={() => setIsCollapsed(false)}
           style={{
             border: "1px solid #e2e8f0",
@@ -237,8 +259,8 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
           <button
             type="button"
             data-testid="lesson-dismiss-btn"
-            aria-label="Hide lesson card"
-            title="Hide lesson card"
+            aria-label="Hide timeline"
+            title="Hide timeline"
             onClick={onDismiss}
             style={{
               border: "none",
@@ -262,7 +284,7 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
     <section
       ref={cardRef} tabIndex={0} onKeyDown={handleLessonKey}
       data-testid="learning-session-card"
-      aria-label="AI Guided Lesson"
+      aria-label="Checkpoint timeline"
       className="pointer-events-auto"
       style={{
         position: "absolute",
@@ -316,9 +338,12 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
-          {currentStep?.codeLine != null && (
-            <span
+          {currentStep && (currentStep.codeLine != null || (currentStep.codeLines?.length ?? 0) > 0) && (
+            <button
+              type="button"
               data-testid="lesson-code-line-badge"
+              title="Focus linked code block on canvas"
+              onClick={() => onFocusCodeBlock?.(currentStep.codeBlockId, currentStep.codeLine)}
               style={{
                 fontSize: "10.5px",
                 fontWeight: 600,
@@ -328,10 +353,32 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
                 border: "1px solid #bfdbfe",
                 color: "#2563eb",
                 fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+                cursor: onFocusCodeBlock ? "pointer" : "default",
               }}
             >
-              L{currentStep.codeLine}
-            </span>
+              {formatCodeLineLabel(currentStep.codeLine, currentStep.codeLines)}
+            </button>
+          )}
+          {onOpenExpandedView && (
+            <button
+              type="button"
+              data-testid="lesson-expanded-view-btn"
+              title="Open expanded step-by-step view on canvas"
+              onClick={onOpenExpandedView}
+              style={{
+                border: "1px solid #e4e4e7",
+                background: "#ffffff",
+                color: "#3f3f46",
+                borderRadius: "6px",
+                padding: "2px 7px",
+                fontSize: "10.5px",
+                fontWeight: 600,
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              ⊞ Steps
+            </button>
           )}
           {currentStep && session.steps.some((s) => s.source === "user") && (
             <span
@@ -400,8 +447,8 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
           <button
             type="button"
             data-testid="lesson-collapse-btn"
-            aria-label="Collapse lesson card"
-            title="Collapse lesson card"
+            aria-label="Collapse timeline"
+            title="Collapse timeline"
             onClick={() => setIsCollapsed(true)}
             style={{
               border: "1px solid transparent",
@@ -420,8 +467,8 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
             <button
               type="button"
               data-testid="lesson-dismiss-btn"
-              aria-label="Hide lesson card"
-              title="Hide lesson card"
+              aria-label="Hide timeline"
+              title="Hide timeline"
               onClick={onDismiss}
               style={{
                 border: "1px solid transparent",
@@ -456,32 +503,150 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
       <div style={{ padding: "11px 14px" }}>
         {!currentStep ? (
           <div style={{ fontSize: "12.5px", color: "#475569" }}>
-            Lesson initialized. Waiting for your AI teacher to add Step 1...
+            Record a step to save your current canvas.
           </div>
         ) : (
           <>
-            <div
-              data-testid="lesson-step-title"
-              style={{
-                fontSize: "12.5px",
-                fontWeight: 700,
-                color: "#1e293b",
-                marginBottom: "4px",
-              }}
-            >
-              {currentStep.title}
-            </div>
-            <p
-              data-testid="lesson-step-explanation"
-              style={{
-                margin: 0,
-                fontSize: "12.5px",
-                lineHeight: 1.48,
-                color: "#334155",
-              }}
-            >
-              {currentStep.explanation}
-            </p>
+            {isEditingStep ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                <input
+                  type="text"
+                  data-testid="lesson-edit-title-input"
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  style={{
+                    fontSize: "12.5px",
+                    fontWeight: 700,
+                    color: "#1e293b",
+                    border: "1px solid #93c5fd",
+                    borderRadius: "6px",
+                    padding: "4px 8px",
+                    outline: "none",
+                  }}
+                />
+                <textarea
+                  data-testid="lesson-edit-explanation-input"
+                  value={draftExplanation}
+                  onChange={(e) => setDraftExplanation(e.target.value)}
+                  rows={2}
+                  style={{
+                    fontSize: "12.5px",
+                    lineHeight: 1.45,
+                    color: "#334155",
+                    border: "1px solid #93c5fd",
+                    borderRadius: "6px",
+                    padding: "5px 8px",
+                    resize: "vertical",
+                    outline: "none",
+                    fontFamily: "inherit",
+                  }}
+                />
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: "6px" }}>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingStep(false)}
+                    style={{
+                      border: "1px solid #e4e4e7",
+                      background: "#ffffff",
+                      color: "#52525b",
+                      borderRadius: "6px",
+                      padding: "3px 9px",
+                      fontSize: "11px",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="lesson-save-step-btn"
+                    onClick={() => {
+                      onUpdateStep?.({
+                        stepIndex: activeIndex,
+                        title: draftTitle.trim() || undefined,
+                        explanation: draftExplanation.trim() || undefined,
+                      });
+                      setIsEditingStep(false);
+                    }}
+                    style={{
+                      border: "1px solid #2563eb",
+                      background: "#2563eb",
+                      color: "#ffffff",
+                      borderRadius: "6px",
+                      padding: "3px 9px",
+                      fontSize: "11px",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "8px",
+                    marginBottom: "4px",
+                  }}
+                >
+                  <div
+                    data-testid="lesson-step-title"
+                    style={{
+                      fontSize: "12.5px",
+                      fontWeight: 700,
+                      color: "#1e293b",
+                    }}
+                  >
+                    {currentStep.title}
+                  </div>
+                  {onUpdateStep && (
+                    <button
+                      type="button"
+                      data-testid="lesson-edit-step-btn"
+                      onClick={() => {
+                        setDraftTitle(currentStep.title);
+                        setDraftExplanation(currentStep.explanation);
+                        setIsEditingStep(true);
+                      }}
+                      style={{
+                        border: "1px solid transparent",
+                        background: "transparent",
+                        color: "#71717a",
+                        borderRadius: "5px",
+                        padding: "1px 6px",
+                        fontSize: "11px",
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        flexShrink: 0,
+                      }}
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+                <div
+                  data-testid="lesson-step-explanation"
+                  style={{
+                    margin: 0,
+                    fontSize: "12.5px",
+                    lineHeight: 1.48,
+                    color: "#334155",
+                  }}
+                >
+                  <RichTextRenderer
+                    content={currentStep.explanation}
+                    compact
+                    dsaState={currentStep.currentSnapshot}
+                  />
+                </div>
+              </>
+            )}
 
             {/* Semantic Diffs: What changed */}
             {currentStep.diffs.length > 0 && (
@@ -654,7 +819,7 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
             {totalSteps > 1 && totalSteps <= 12 && (
               <div
                 style={{ display: "flex", flexWrap: "wrap", alignItems: "center" }}
-                aria-label="Lesson steps"
+                aria-label="Checkpoint steps"
               >
                 {session.steps.map((s, idx) => (
                   <button
@@ -730,7 +895,7 @@ export const LearningSessionCard: React.FC<LearningSessionCardProps> = ({
                 cursor: "pointer",
               }}
             >
-              {confirmResetLesson ? "Confirm Reset?" : "Reset Lesson"}
+              {confirmResetLesson ? "Confirm Reset?" : "Reset timeline"}
             </button>
           </div>
         </div>

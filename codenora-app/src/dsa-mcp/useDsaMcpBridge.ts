@@ -21,7 +21,9 @@ import {
   type LearningSessionState,
 } from "../../../server/dsa/learningSessionModel";
 import type { ServerToBrowserMessage } from "../../../server/mcp/dsaBridgeHub";
+import type { NotebookBlock } from "../../../server/dsa/notebookBlockModel";
 import {
+  computeStructureOrigins,
   detectManualCanvasEdits,
   reconcileDsaCanvas,
   type DsaLayoutOverrides,
@@ -33,6 +35,9 @@ export interface UseDsaMcpBridgeOptions {
   notebookTitle?: string;
   pageId?: string;
   initialState?: DsaNotebookState;
+  initialLearningSession?: LearningSessionState | null;
+  initialNotebookBlocks?: NotebookBlock[];
+  onRemoteNotebookBlocks?: (blocks: NotebookBlock[]) => void;
   pageElements?: readonly ExcalidrawElement[];
   pageView?: Partial<AppState>;
   ownerWindow?: Window | null;
@@ -59,9 +64,20 @@ export type LearningNavigationAction =
 export interface RecordCheckpointInput {
   title?: string;
   explanation?: string;
+  codeBlockId?: string | null;
   codeLine?: number | null;
+  codeLines?: number[] | null;
   code?: string;
   codePreset?: string;
+}
+
+export interface UpdateCheckpointStepInput {
+  stepIndex?: number;
+  title?: string;
+  explanation?: string;
+  codeLine?: number | null;
+  codeLines?: number[] | null;
+  codeBlockId?: string | null;
 }
 
 export interface DsaMcpBridgeStatus {
@@ -93,7 +109,14 @@ export interface DsaMcpBridgeStatus {
     stepIndex?: number,
   ) => void;
   recordCheckpoint: (input?: RecordCheckpointInput) => void;
+  updateCheckpointStep: (input: UpdateCheckpointStepInput) => void;
+  syncNotebookBlocks: (blocks: NotebookBlock[]) => void;
   clearTimeline: () => void;
+  shiftRegionDsa: (
+    bounds: { x: number; y: number; width: number; height: number },
+    dx: number,
+    dy: number,
+  ) => void;
   convertClientToScenePoint: (
     clientX: number,
     clientY: number,
@@ -130,6 +153,9 @@ export function useDsaMcpBridge(
     notebookTitle = "DSA Notebook",
     pageId = "page-1",
     initialState,
+    initialLearningSession,
+    initialNotebookBlocks,
+    onRemoteNotebookBlocks,
     ownerWindow,
     enabled = true,
   } = options;
@@ -175,9 +201,17 @@ export function useDsaMcpBridge(
       }
     >
   >(new Map());
-  const activeScopeKeyRef = useRef(initialState ? "" : `${notebookId}::${pageId}`);
+  const activeScopeKeyRef = useRef(
+    initialState || initialLearningSession ? "" : `${notebookId}::${pageId}`,
+  );
   const scopeMetaRef = useRef({ notebookId, notebookTitle, pageId });
   scopeMetaRef.current = { notebookId, notebookTitle, pageId };
+  const initialNotebookBlocksRef = useRef<NotebookBlock[] | undefined>(
+    initialNotebookBlocks,
+  );
+  initialNotebookBlocksRef.current = initialNotebookBlocks;
+  const onRemoteNotebookBlocksRef = useRef(onRemoteNotebookBlocks);
+  onRemoteNotebookBlocksRef.current = onRemoteNotebookBlocks;
   const isApplyingRemoteRef = useRef(false);
   const prevElementsRef = useRef<readonly ExcalidrawElement[]>([]);
 
@@ -273,8 +307,11 @@ export function useDsaMcpBridge(
           setBridgeConnected(true);
           // The active page may have changed during the handshake.
           ws.send(JSON.stringify({
-            type: "notebook_switch", ...scopeMetaRef.current,
+            type: "notebook_switch",
+            ...scopeMetaRef.current,
             initialState: localDsaEngineRef.current.getSnapshot(),
+            initialLearningSession: localLearningEngineRef.current.getState(),
+            initialNotebookBlocks: initialNotebookBlocksRef.current,
           }));
         };
 
@@ -282,18 +319,39 @@ export function useDsaMcpBridge(
           if (disposed) return;
           try {
             const msg = JSON.parse(String(event.data)) as ServerToBrowserMessage;
+            if (msg.type === "notebook_blocks_update") {
+              const scope = scopeMetaRef.current;
+              if (scope.notebookId !== msg.notebookId || scope.pageId !== msg.pageId) return;
+              recordToolActivity({ tool: msg.toolName, timestamp: msg.timestamp });
+              onRemoteNotebookBlocksRef.current?.(msg.blocks);
+              return;
+            }
             if (msg.type !== "mcp_client_status") {
               const scope = scopeMetaRef.current;
               if (scope.notebookId !== msg.notebookId || scope.pageId !== msg.pageId) return;
               setAiWritesPausedState(msg.aiWritesPaused);
-              // Wait for notebook_switch to seed a fresh hub from persisted state.
-              if (msg.type === "dsa_state_snapshot" && msg.state.version === 1 &&
-                  localDsaEngineRef.current.getSnapshot().version > 1 && !msg.learningSession) return;
+              // Wait for notebook_switch to seed a fresh hub from persisted state / timeline.
+              if (
+                msg.type === "dsa_state_snapshot" &&
+                msg.state.version === 1 &&
+                !msg.learningSession &&
+                (localDsaEngineRef.current.getSnapshot().version > 1 ||
+                  Boolean(localLearningEngineRef.current.getState()?.steps.length))
+              ) {
+                return;
+              }
             }
             if (msg.type === "dsa_state_snapshot") {
               setActiveMcpClients(msg.activeMcpClients);
               if (msg.lastToolCall) {
                 recordToolActivity(msg.lastToolCall);
+              }
+              if (
+                Array.isArray(msg.notebookBlocks) &&
+                msg.notebookBlocks.length > 0 &&
+                (initialNotebookBlocksRef.current?.length ?? 0) === 0
+              ) {
+                onRemoteNotebookBlocksRef.current?.(msg.notebookBlocks);
               }
               applyRemoteState(msg.state, msg.learningSession ?? null);
             } else if (msg.type === "dsa_state_update") {
@@ -367,8 +425,13 @@ export function useDsaMcpBridge(
         if (initialState?.pageId === pageId && initialState.notebookId === notebookId) {
           localDsaEngineRef.current.loadSnapshot(initialState);
         }
-        localLearningEngineRef.current.clearSession();
-        setLearningSession(null);
+        if (initialLearningSession && initialLearningSession.steps.length > 0) {
+          localLearningEngineRef.current.loadState(initialLearningSession);
+          setLearningSession(initialLearningSession);
+        } else {
+          localLearningEngineRef.current.clearSession();
+          setLearningSession(null);
+        }
       }
 
       undoStackRef.current = [];
@@ -422,6 +485,8 @@ export function useDsaMcpBridge(
           notebookTitle,
           pageId,
           initialState: localDsaEngineRef.current.getSnapshot(),
+          initialLearningSession: localLearningEngineRef.current.getState(),
+          initialNotebookBlocks: initialNotebookBlocksRef.current,
         }),
       );
     }
@@ -867,7 +932,9 @@ export function useDsaMcpBridge(
           snapshot: engine.getSnapshot(),
           title: input.title,
           explanation: input.explanation,
+          codeBlockId: input.codeBlockId,
           codeLine: input.codeLine,
+          codeLines: input.codeLines,
           code: input.code,
           codePreset: input.codePreset,
         });
@@ -891,6 +958,46 @@ export function useDsaMcpBridge(
     [applyRemoteState, recordToolActivity],
   );
 
+  const updateCheckpointStep = useCallback(
+    (input: UpdateCheckpointStepInput) => {
+      const learning = localLearningEngineRef.current;
+      const engine = localDsaEngineRef.current;
+      try {
+        learning.updateExplanation({
+          stepIndex: input.stepIndex,
+          title: input.title,
+          explanation: input.explanation,
+          codeLine: input.codeLine,
+          codeLines: input.codeLines,
+          codeBlockId: input.codeBlockId,
+        });
+        recordToolActivity({ tool: "update_step", timestamp: Date.now() });
+        applyRemoteState(engine.getSnapshot(), learning.getState());
+      } catch {
+        // Defer to remote hub
+      }
+
+      const ws = wsRef.current;
+      if (ws && ws.readyState === 1) {
+        ws.send(
+          JSON.stringify({
+            type: "learning_nav",
+            action: "update_step",
+            ...input,
+          }),
+        );
+      }
+    },
+    [applyRemoteState, recordToolActivity],
+  );
+
+  const syncNotebookBlocks = useCallback((blocks: NotebookBlock[]) => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify({ type: "notebook_blocks_sync", blocks }));
+    }
+  }, []);
+
   const clearTimeline = useCallback(() => {
     localLearningEngineRef.current.clearSession();
     setLearningSession(null);
@@ -900,6 +1007,71 @@ export function useDsaMcpBridge(
       ws.send(JSON.stringify({ type: "learning_nav", action: "clear" }));
     }
   }, [recordToolActivity]);
+
+  const shiftRegionDsa = useCallback(
+    (
+      bounds: { x: number; y: number; width: number; height: number },
+      dx: number,
+      dy: number,
+    ) => {
+      if (dx === 0 && dy === 0) return;
+      const engine = localDsaEngineRef.current;
+      const snapshot = engine.getSnapshot();
+      const origins = computeStructureOrigins(snapshot, layoutOverridesRef.current);
+
+      let movedAnyStructure = false;
+      for (const [structId, origin] of origins.entries()) {
+        if (
+          origin.originX >= bounds.x - 40 &&
+          origin.originX <= bounds.x + bounds.width + 40 &&
+          origin.originY >= bounds.y - 40 &&
+          origin.originY <= bounds.y + bounds.height + 40
+        ) {
+          layoutOverridesRef.current[structId] = {
+            originX: origin.originX + dx,
+            originY: origin.originY + dy,
+          };
+          movedAnyStructure = true;
+        }
+      }
+
+      const nodePositionEdits: Array<{ nodeId: string; x: number; y: number }> = [];
+      for (const node of Object.values(snapshot.nodes ?? {})) {
+        if (
+          node.x >= bounds.x - 30 &&
+          node.x <= bounds.x + bounds.width + 30 &&
+          node.y >= bounds.y - 30 &&
+          node.y <= bounds.y + bounds.height + 30
+        ) {
+          nodePositionEdits.push({
+            nodeId: node.nodeId,
+            x: node.x + dx,
+            y: node.y + dy,
+          });
+        }
+      }
+
+      if (!movedAnyStructure && nodePositionEdits.length === 0) return;
+
+      if (nodePositionEdits.length > 0) {
+        engine.applyUserCanvasSync({ nodePositionEdits });
+        const nextSnap = engine.getSnapshot();
+        applyRemoteState(nextSnap, localLearningEngineRef.current.getState());
+        const ws = wsRef.current;
+        if (ws && ws.readyState === 1) {
+          ws.send(
+            JSON.stringify({
+              type: "user_canvas_sync",
+              payload: { nodePositionEdits },
+            }),
+          );
+        }
+      } else {
+        applyRemoteState(snapshot);
+      }
+    },
+    [applyRemoteState],
+  );
 
   const origin = ownerWindow?.location?.origin || "http://localhost:3000";
 
@@ -925,7 +1097,10 @@ export function useDsaMcpBridge(
     clearSelection,
     navigateLearning,
     recordCheckpoint,
+    updateCheckpointStep,
+    syncNotebookBlocks,
     clearTimeline,
+    shiftRegionDsa,
     convertClientToScenePoint,
   };
 }

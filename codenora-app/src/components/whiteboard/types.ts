@@ -166,8 +166,14 @@ export interface SharedWhiteboardCanvasProps {
   /** Callback fired as soon as the imperative API is available */
   onExcalidrawAPI?: (api: ExcalidrawImperativeAPI | null) => void;
 
-  /** UI overlay children (mounted above canvas) */
+  /** UI overlay children (mounted inside Excalidraw menus/slots) */
   children?: ReactNode;
+
+  /**
+   * Non-blocking overlay mounted between Excalidraw's canvas (z-index 1-2) and
+   * its floating toolbars/popovers (z-index 4+).
+   */
+  canvasOverlay?: ReactNode;
 
   /** Optional custom class name */
   className?: string;

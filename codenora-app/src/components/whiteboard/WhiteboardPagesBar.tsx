@@ -15,9 +15,14 @@ import { SZ_LAYERS } from "../../platform/constants/layers";
 import { glassSurfaceStyle, SZ_GLASS } from "../../platform/constants/liquidGlass";
 
 type PageState = import("../../../../server/dsa/dsaStateModel").DsaNotebookState;
+type PageLearningSession =
+  import("../../../../server/dsa/learningSessionModel").LearningSessionState;
+type PageNotebookBlock = import("../../notebook/notebookTypes").NotebookBlock;
 
 export interface WhiteboardPage {
   dsaState?: PageState;
+  learningSession?: PageLearningSession | null;
+  notebookBlocks?: PageNotebookBlock[];
   id: string;
   lessonId: string;
   name: string;
@@ -30,13 +35,23 @@ export interface WhiteboardPage {
   isPublished?: boolean;
 }
 
+export interface AddPageOptions {
+  name?: string;
+  dsaState?: PageState;
+  learningSession?: PageLearningSession | null;
+  notebookBlocks?: PageNotebookBlock[];
+}
+
 export interface WhiteboardPagesBarProps {
   excalidrawAPI: ExcalidrawImperativeAPI | null;
   lessonId?: string;
   initialPages?: WhiteboardPage[];
   initialPageId?: string;
   currentState?: PageState | null;
-  addPageRef?: React.Ref<(state: PageState) => void>;
+  currentLearningSession?: PageLearningSession | null;
+  currentNotebookBlocks?: readonly PageNotebookBlock[];
+  addPageRef?: React.Ref<(input?: PageState | AddPageOptions) => void>;
+  switchPageRef?: React.Ref<(pageId: string) => void>;
   role?: "teacher" | "student" | "admin";
   canEditPages?: boolean;
   onActivePageChange?: (page: WhiteboardPage) => void;
@@ -98,7 +113,10 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
   initialPages,
   initialPageId,
   currentState,
+  currentLearningSession,
+  currentNotebookBlocks,
   addPageRef,
+  switchPageRef,
   role = "teacher",
   canEditPages,
   onActivePageChange,
@@ -182,6 +200,14 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
                     ? { scrollX: view.scrollX, scrollY: view.scrollY, zoom: view.zoom }
                     : p.appState,
                   dsaState: currentState?.pageId === pageId ? currentState : p.dsaState,
+                  learningSession:
+                    currentLearningSession !== undefined
+                      ? currentLearningSession
+                      : p.learningSession,
+                  notebookBlocks:
+                    currentNotebookBlocks !== undefined
+                      ? [...currentNotebookBlocks]
+                      : p.notebookBlocks,
                   updatedAt: Date.now(),
                 }
               : p,
@@ -189,7 +215,7 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
         );
       } catch {}
     },
-    [excalidrawAPI, currentState],
+    [excalidrawAPI, currentState, currentLearningSession, currentNotebookBlocks],
   );
 
   // Switch to a new page
@@ -218,15 +244,23 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
     }
   };
 
-  // Create new page
-  const handleAddPage = (state?: PageState) => {
+  // Create new page (accepts legacy PageState or AddPageOptions)
+  const handleAddPage = (input?: PageState | AddPageOptions) => {
     saveCurrentCanvasToPage(activePageId);
     const newIndex = pages.length;
     const now = Date.now();
+    const isOptions =
+      input !== undefined &&
+      input !== null &&
+      typeof input === "object" &&
+      !("structures" in input);
+    const opts = isOptions ? (input as AddPageOptions) : undefined;
+    const state = isOptions ? opts?.dsaState : (input as PageState | undefined);
+
     const newPage: WhiteboardPage = {
       id: `page_${now}_${Math.random().toString(36).slice(2, 7)}`,
       lessonId,
-      name: `Page ${newIndex + 1}`,
+      name: opts?.name?.trim() || `Page ${newIndex + 1}`,
       orderIndex: newIndex,
       elements: [],
       createdAt: now,
@@ -235,6 +269,12 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
     };
 
     if (state) newPage.dsaState = { ...state, pageId: newPage.id };
+    if (opts?.learningSession !== undefined) {
+      newPage.learningSession = opts.learningSession;
+    }
+    if (opts?.notebookBlocks) {
+      newPage.notebookBlocks = JSON.parse(JSON.stringify(opts.notebookBlocks));
+    }
     setPages((prev) => [...prev, newPage]);
     setActivePageId(newPage.id);
 
@@ -250,6 +290,7 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
   };
 
   React.useImperativeHandle(addPageRef, () => handleAddPage);
+  React.useImperativeHandle(switchPageRef, () => handleSwitchPage);
 
   // Duplicate page
   const handleDuplicatePage = (pageToDup: WhiteboardPage, e: React.MouseEvent) => {
@@ -268,7 +309,16 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
 
     setPages((prev) => {
       const source = prev.find((p) => p.id === pageToDup.id)!;
-      const copy = JSON.parse(JSON.stringify({ ...newPage, elements: source.elements, appState: source.appState, dsaState: source.dsaState })) as WhiteboardPage;
+      const copy = JSON.parse(
+        JSON.stringify({
+          ...newPage,
+          elements: source.elements,
+          appState: source.appState,
+          dsaState: source.dsaState,
+          learningSession: source.learningSession,
+          notebookBlocks: source.notebookBlocks,
+        }),
+      ) as WhiteboardPage;
       if (copy.dsaState) copy.dsaState.pageId = copy.id;
       return [...prev, copy];
     });

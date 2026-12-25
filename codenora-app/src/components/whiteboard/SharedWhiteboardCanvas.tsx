@@ -54,6 +54,7 @@ export const SharedWhiteboardCanvas = forwardRef<
     onSnapshotReady,
     onExcalidrawAPI,
     children,
+    canvasOverlay,
     className = "",
     theme = "light",
     ownerDocument,
@@ -287,6 +288,8 @@ export const SharedWhiteboardCanvas = forwardRef<
       >
         {children}
       </Excalidraw>
+
+      {canvasOverlay}
 
       {/* Non-destructive Freeze Overlay */}
       {config.isFrozen && (

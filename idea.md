@@ -114,6 +114,26 @@ Code, written explanations, and DSA visualizations can coexist on the same canva
 
 A code example can sit beside the data structure it operates on. The visualization can show relevant values, indexes, pointers, and changes in state as the algorithm is explained. The goal is for the code, explanation, and visual representation to describe the same algorithmic process.
 
+## Digital DSA Notebook and Problem-Solving Journal
+
+DSA Notebook is a personal, interactive learning notebook where students can document, organise, visualise, experiment with and revisit their entire problem-solving journey.
+
+Alongside stateful DSA components, the infinite whiteboard supports rich text explanations, headings, sticky notes, code blocks, mathematical expressions, checklists, problem statements, named sections and freehand annotations.
+
+Learners can freely arrange these elements together on the same canvas, combining the flexibility of a traditional roughbook with the organisation of a digital notebook and the interactivity of an algorithm visualizer.
+
+Students can document their understanding of a problem, initial thoughts, alternative approaches, failed attempts, observations, dry runs, code, complexity analysis, edge cases and key takeaways. Optional templates help learners structure their work without enforcing a particular problem-solving methodology.
+
+Notebook content can be meaningfully connected to DSA objects. Explanations can reference variables, pointers, individual elements, nodes, code lines and captured algorithm states. Students can convert written example inputs into interactive structures and preserve intermediate states alongside their reasoning.
+
+A unified checkpoint system allows learners and external MCP agents to capture, explain, navigate, replay and experiment with individual stages of a solution. Historical checkpoints preserve the original reasoning while allowing safe exploration of alternative inputs.
+
+Notebooks are organised through optional chapters, pages, sections, headings, bookmarks and internal references, making accumulated knowledge easy to navigate and revise.
+
+External AI agents can collaborate through MCP using the same notebook components available to the learner. They can explain concepts, annotate existing work, demonstrate algorithmic operations, ask guiding questions and help organise student-authored content while respecting learner ownership and control.
+
+The notebook remains fully useful without AI. Its fundamental purpose is to help students independently develop intuition, preserve their thought processes, learn from mistakes and build a personal collection of interactive DSA knowledge.
+
 ## Product Direction
 
 The initial focus of DSA Notebook is the MCP-based experience: reusable DSA components, the MCP tools for working with them, and an interactive whiteboard where connected AI agents can create and manipulate visualizations.

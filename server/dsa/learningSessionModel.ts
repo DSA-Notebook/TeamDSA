@@ -42,7 +42,9 @@ export interface LearningStep {
   title: string;
   explanation: string;
   source?: LearningStepSource;
+  codeBlockId?: string | null;
   codeLine?: number | null;
+  codeLines?: number[] | null;
   code?: string;
   codePreset?: string;
   operations: LearningStepOperation[];
@@ -708,7 +710,9 @@ export class LearningSessionEngine {
     operations?: LearningStepOperation[];
     mode?: InteractionStyle;
     source?: LearningStepSource;
+    codeBlockId?: string | null;
     codeLine?: number | null;
+    codeLines?: number[] | null;
     code?: string;
     codePreset?: string;
   }): LearningSessionState {
@@ -731,7 +735,9 @@ export class LearningSessionEngine {
         title: input.initialStepTitle?.trim() || "Step 1: Setup",
         explanation: input.initialExplanation.trim(),
         source: input.source ?? "ai",
+        ...(input.codeBlockId !== undefined ? { codeBlockId: input.codeBlockId } : {}),
         ...(input.codeLine !== undefined ? { codeLine: input.codeLine } : {}),
+        ...(input.codeLines !== undefined ? { codeLines: input.codeLines } : {}),
         ...(input.code !== undefined ? { code: input.code } : {}),
         ...(input.codePreset !== undefined ? { codePreset: input.codePreset } : {}),
         operations: input.operations ? [...input.operations] : [],
@@ -767,7 +773,9 @@ export class LearningSessionEngine {
     snapshot: DsaNotebookState;
     operations?: LearningStepOperation[];
     source?: LearningStepSource;
+    codeBlockId?: string | null;
     codeLine?: number | null;
+    codeLines?: number[] | null;
     code?: string;
     codePreset?: string;
   }): LearningStep {
@@ -796,7 +804,9 @@ export class LearningSessionEngine {
       title: input.title?.trim() || `Step ${nextIndex + 1}`,
       explanation: trimmedExplanation || this.summarizeCheckpoint(snap, diffs),
       source,
+      ...(input.codeBlockId !== undefined ? { codeBlockId: input.codeBlockId } : {}),
       ...(input.codeLine !== undefined ? { codeLine: input.codeLine } : {}),
+      ...(input.codeLines !== undefined ? { codeLines: input.codeLines } : {}),
       ...(input.code !== undefined ? { code: input.code } : {}),
       ...(input.codePreset !== undefined ? { codePreset: input.codePreset } : {}),
       operations: input.operations ? [...input.operations] : [],
@@ -820,7 +830,9 @@ export class LearningSessionEngine {
     title?: string;
     explanation?: string;
     operations?: LearningStepOperation[];
+    codeBlockId?: string | null;
     codeLine?: number | null;
+    codeLines?: number[] | null;
     code?: string;
     codePreset?: string;
     sessionTitle?: string;
@@ -860,7 +872,9 @@ export class LearningSessionEngine {
       snapshot: snap,
       operations: input.operations,
       source: "user",
+      codeBlockId: input.codeBlockId,
       codeLine: input.codeLine,
+      codeLines: input.codeLines,
       code: input.code,
       codePreset: input.codePreset,
     });
@@ -948,15 +962,29 @@ export class LearningSessionEngine {
   }
 
   updateExplanation(input: {
-    explanation: string;
+    explanation?: string;
     title?: string;
     stepIndex?: number;
+    codeLine?: number | null;
+    codeLines?: number[] | null;
+    codeBlockId?: string | null;
   }): LearningStep {
     if (!this.session) {
       throw new DsaStateError("NO_ACTIVE_SESSION", "No active learning session.");
     }
-    const explanation = input.explanation.trim();
-    if (!explanation) {
+    const hasAnyField =
+      input.explanation !== undefined ||
+      input.title !== undefined ||
+      input.codeLine !== undefined ||
+      input.codeLines !== undefined ||
+      input.codeBlockId !== undefined;
+    if (!hasAnyField) {
+      throw new DsaStateError(
+        "INVALID_INPUT",
+        "Provide at least one field to update on the step.",
+      );
+    }
+    if (input.explanation !== undefined && !input.explanation.trim()) {
       throw new DsaStateError("INVALID_INPUT", "Explanation must be non-empty");
     }
     const targetIndex =
@@ -974,9 +1002,20 @@ export class LearningSessionEngine {
       );
     }
     const step = this.session.steps[targetIndex];
-    step.explanation = explanation;
+    if (input.explanation !== undefined) {
+      step.explanation = input.explanation.trim();
+    }
     if (input.title !== undefined && input.title.trim()) {
       step.title = input.title.trim();
+    }
+    if (input.codeLine !== undefined) {
+      step.codeLine = input.codeLine;
+    }
+    if (input.codeLines !== undefined) {
+      step.codeLines = input.codeLines;
+    }
+    if (input.codeBlockId !== undefined) {
+      step.codeBlockId = input.codeBlockId;
     }
     step.updatedAt = Date.now();
     this.session.updatedAt = step.updatedAt;

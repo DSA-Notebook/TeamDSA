@@ -3430,7 +3430,7 @@ function estimateStructureSize(struct: DsaStructure): { width: number; height: n
   }
 }
 
-function computeStructureOrigins(
+export function computeStructureOrigins(
   state: DsaNotebookState,
   layoutOverrides: DsaLayoutOverrides = {},
 ): Map<string, { originX: number; originY: number }> {

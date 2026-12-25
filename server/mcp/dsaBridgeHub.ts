@@ -25,6 +25,18 @@ import {
   type LearningSessionState,
   type LearningStepOperation,
 } from "../dsa/learningSessionModel";
+import {
+  createMcpNotebookBlock,
+  deleteMcpNotebookBlock,
+  organizeBlocksIntoSection,
+  updateMcpNotebookBlock,
+  type ApproachStatus,
+  type CreateMcpNotebookBlockInput,
+  type NotebookBlock,
+  type NoteAttachment,
+  type SectionTint,
+  type StickyCategory,
+} from "../dsa/notebookBlockModel";
 import { generateSocraticHint } from "../dsa/socraticHintEngine";
 
 export interface BridgeSessionInfo {
@@ -63,8 +75,18 @@ export type ServerToBrowserMessage =
       pageId: string;
       state: DsaNotebookState;
       learningSession: LearningSessionState | null;
+      notebookBlocks?: NotebookBlock[];
       activeMcpClients: number;
       lastToolCall?: { tool: string; timestamp: number };
+    }
+  | {
+      type: "notebook_blocks_update";
+      sessionId: string;
+      notebookId: string;
+      pageId: string;
+      toolName: string;
+      blocks: NotebookBlock[];
+      timestamp: number;
     }
   | {
       type: "dsa_state_update";
@@ -95,9 +117,15 @@ export type BrowserToServerMessage =
   | {
       type: "notebook_switch";
       initialState?: DsaNotebookState;
+      initialLearningSession?: LearningSessionState | null;
+      initialNotebookBlocks?: NotebookBlock[];
       notebookId: string;
       notebookTitle?: string;
       pageId: string;
+    }
+  | {
+      type: "notebook_blocks_sync";
+      blocks: NotebookBlock[];
     }
   | {
       type: "dsa_user_action";
@@ -121,12 +149,15 @@ export type BrowserToServerMessage =
         | "reset_step"
         | "reset_lesson"
         | "record_step"
+        | "update_step"
         | "clear";
       stepIndex?: number;
       mode?: InteractionStyle;
       title?: string;
       explanation?: string;
+      codeBlockId?: string | null;
       codeLine?: number | null;
+      codeLines?: number[] | null;
       code?: string;
       codePreset?: string;
     }
@@ -147,6 +178,7 @@ export class DsaBridgeHub {
   private pausedPages = new Set<string>();
   private engines = new Map<string, DsaStateEngine>();
   private learningEngines = new Map<string, LearningSessionEngine>();
+  private notebookBlocksByPage = new Map<string, NotebookBlock[]>();
   private pendingOperations = new Map<string, LearningStepOperation[]>();
   private sessions = new Map<string, InternalBridgeSession>();
   private activeSessionId: string | null = null;
@@ -362,6 +394,7 @@ export class DsaBridgeHub {
       pageId: session.pageId,
       state: targetEngine.getSnapshot(),
       learningSession: targetLearning.getState(),
+      notebookBlocks: this.getNotebookBlocks(session.notebookId, session.pageId),
       activeMcpClients: this.getActiveMcpClientCount(),
       lastToolCall: session.lastToolCall,
     });
@@ -434,6 +467,25 @@ export class DsaBridgeHub {
           engine.getSnapshot().version === 1 && engine.isEmpty() && !learning.getState()) {
         engine.loadSnapshot(msg.initialState);
       }
+      if (
+        msg.initialLearningSession &&
+        Array.isArray(msg.initialLearningSession.steps) &&
+        msg.initialLearningSession.steps.length > 0 &&
+        !learning.getState()
+      ) {
+        learning.loadState(msg.initialLearningSession);
+      }
+      if (
+        Array.isArray(msg.initialNotebookBlocks) &&
+        msg.initialNotebookBlocks.length > 0 &&
+        this.getNotebookBlocks(session.notebookId, session.pageId).length === 0
+      ) {
+        this.setNotebookBlocks(
+          session.notebookId,
+          session.pageId,
+          msg.initialNotebookBlocks,
+        );
+      }
       this.sendToSocket(senderSocket, {
         type: "dsa_state_snapshot",
         aiWritesPaused: this.pausedPages.has(engineKey(session.notebookId, session.pageId)),
@@ -442,9 +494,17 @@ export class DsaBridgeHub {
         pageId: session.pageId,
         state: engine.getSnapshot(),
         learningSession: learning.getState(),
+        notebookBlocks: this.getNotebookBlocks(session.notebookId, session.pageId),
         activeMcpClients: this.getActiveMcpClientCount(),
         lastToolCall: session.lastToolCall,
       });
+      return;
+    }
+
+    if (msg.type === "notebook_blocks_sync") {
+      if (Array.isArray(msg.blocks)) {
+        this.setNotebookBlocks(session.notebookId, session.pageId, msg.blocks);
+      }
       return;
     }
 
@@ -570,9 +630,21 @@ export class DsaBridgeHub {
               ),
               title: msg.title,
               explanation: msg.explanation,
+              codeBlockId: msg.codeBlockId,
               codeLine: msg.codeLine,
+              codeLines: msg.codeLines,
               code: msg.code,
               codePreset: msg.codePreset,
+            });
+            break;
+          case "update_step":
+            learning.updateExplanation({
+              stepIndex: msg.stepIndex,
+              title: msg.title,
+              explanation: msg.explanation,
+              codeLine: msg.codeLine,
+              codeLines: msg.codeLines,
+              codeBlockId: msg.codeBlockId,
             });
             break;
           case "clear":
@@ -640,6 +712,47 @@ export class DsaBridgeHub {
       };
       for (const ws of session.sockets) {
         if (excludeSocket && ws === excludeSocket) continue;
+        this.sendToSocket(ws, msg);
+      }
+    }
+  }
+
+  private getNotebookBlocks(notebookId: string, pageId: string): NotebookBlock[] {
+    const blocks = this.notebookBlocksByPage.get(engineKey(notebookId, pageId));
+    return blocks ? (JSON.parse(JSON.stringify(blocks)) as NotebookBlock[]) : [];
+  }
+
+  private setNotebookBlocks(
+    notebookId: string,
+    pageId: string,
+    blocks: readonly NotebookBlock[],
+  ): NotebookBlock[] {
+    const cloned = JSON.parse(JSON.stringify(blocks)) as NotebookBlock[];
+    this.notebookBlocksByPage.set(engineKey(notebookId, pageId), cloned);
+    return cloned;
+  }
+
+  private broadcastNotebookBlocksToNotebook(
+    notebookId: string,
+    pageId: string,
+    toolName: string,
+    blocks: NotebookBlock[],
+  ): void {
+    const timestamp = Date.now();
+    for (const session of this.sessions.values()) {
+      if (session.notebookId !== notebookId || session.pageId !== pageId) {
+        continue;
+      }
+      const msg: ServerToBrowserMessage = {
+        type: "notebook_blocks_update",
+        sessionId: session.sessionId,
+        notebookId,
+        pageId,
+        toolName,
+        blocks,
+        timestamp,
+      };
+      for (const ws of session.sockets) {
         this.sendToSocket(ws, msg);
       }
     }
@@ -869,7 +982,9 @@ export class DsaBridgeHub {
             snapshot: initialExplanation ? engine.getSnapshot() : undefined,
             operations: ops,
             source: "ai",
+            codeBlockId: args.codeBlockId as string | null | undefined,
             codeLine: args.codeLine as number | null | undefined,
+            codeLines: args.codeLines as number[] | null | undefined,
             code: args.code as string | undefined,
           });
           payload = {
@@ -892,7 +1007,9 @@ export class DsaBridgeHub {
             snapshot: engine.getSnapshot(),
             operations: ops,
             source: "ai",
+            codeBlockId: args.codeBlockId as string | null | undefined,
             codeLine: args.codeLine as number | null | undefined,
+            codeLines: args.codeLines as number[] | null | undefined,
             code: args.code as string | undefined,
           });
           payload = {
@@ -946,15 +1063,131 @@ export class DsaBridgeHub {
         case "update_learning_explanation": {
           mutating = true;
           const step = learningEngine.updateExplanation({
-            explanation: args.explanation as string,
+            explanation: args.explanation as string | undefined,
             title: args.title as string | undefined,
             stepIndex: args.stepIndex as number | undefined,
+            codeLine: args.codeLine as number | null | undefined,
+            codeLines: args.codeLines as number[] | null | undefined,
+            codeBlockId: args.codeBlockId as string | null | undefined,
           });
           payload = {
             step,
             session: learningEngine.getState(),
             progress: learningEngine.getProgress(),
           };
+          break;
+        }
+        case "get_notebook_content": {
+          const blocks = this.getNotebookBlocks(notebookId, pageId);
+          const summary = {
+            headings: blocks.filter((b) => b.kind === "heading").length,
+            sections: blocks.filter((b) => b.kind === "section").length,
+            notes: blocks.filter((b) => b.kind === "richtext" || b.kind === "sticky").length,
+            codeBlocks: blocks.filter((b) => b.kind === "code").length,
+            problems: blocks.filter((b) => b.kind === "problem").length,
+            checkpoints: blocks.filter((b) => b.kind === "checkpoint").length,
+            learnerAuthored: blocks.filter((b) => b.author !== "ai").length,
+            aiAuthored: blocks.filter((b) => b.author === "ai").length,
+          };
+          payload = {
+            blockCount: blocks.length,
+            blocks,
+            summary,
+            learningSession: learningEngine.getState(),
+            learningProgress: learningEngine.getProgress(),
+          };
+          break;
+        }
+        case "create_notebook_block": {
+          const current = this.getNotebookBlocks(notebookId, pageId);
+          const block = createMcpNotebookBlock(
+            current,
+            args as unknown as CreateMcpNotebookBlockInput,
+          );
+          const next = this.setNotebookBlocks(notebookId, pageId, [...current, block]);
+          this.broadcastNotebookBlocksToNotebook(
+            notebookId,
+            pageId,
+            "create_notebook_block",
+            next,
+          );
+          payload = { block, blockCount: next.length };
+          break;
+        }
+        case "update_notebook_block": {
+          const current = this.getNotebookBlocks(notebookId, pageId);
+          const { blocks: next, updated } = updateMcpNotebookBlock(
+            current,
+            args.blockId as string,
+            (args.patch as Record<string, unknown>) ?? {},
+            Boolean(args.force),
+          );
+          this.setNotebookBlocks(notebookId, pageId, next);
+          this.broadcastNotebookBlocksToNotebook(
+            notebookId,
+            pageId,
+            "update_notebook_block",
+            next,
+          );
+          payload = { block: updated };
+          break;
+        }
+        case "delete_notebook_block": {
+          const current = this.getNotebookBlocks(notebookId, pageId);
+          const { blocks: next, deletedId } = deleteMcpNotebookBlock(
+            current,
+            args.blockId as string,
+            Boolean(args.force),
+          );
+          this.setNotebookBlocks(notebookId, pageId, next);
+          this.broadcastNotebookBlocksToNotebook(
+            notebookId,
+            pageId,
+            "delete_notebook_block",
+            next,
+          );
+          payload = { deletedId, blockCount: next.length };
+          break;
+        }
+        case "annotate_notebook": {
+          const current = this.getNotebookBlocks(notebookId, pageId);
+          const category = ((args.category as StickyCategory | undefined) ?? "question");
+          const block = createMcpNotebookBlock(current, {
+            kind: "sticky",
+            category,
+            content: args.content as string,
+            title: args.title as string | undefined,
+            nearBlockId: args.targetBlockId as string | undefined,
+            attachment: args.attachment as NoteAttachment | undefined,
+          });
+          const next = this.setNotebookBlocks(notebookId, pageId, [...current, block]);
+          this.broadcastNotebookBlocksToNotebook(
+            notebookId,
+            pageId,
+            "annotate_notebook",
+            next,
+          );
+          payload = { block, blockCount: next.length };
+          break;
+        }
+        case "organize_notebook_sections": {
+          const current = this.getNotebookBlocks(notebookId, pageId);
+          const { blocks: next, section } = organizeBlocksIntoSection(current, {
+            title: (args.title as string) || "Organized Section",
+            blockIds: (args.blockIds as string[]) ?? [],
+            tint: args.tint as SectionTint | undefined,
+            status: args.status as ApproachStatus | undefined,
+            timeComplexity: args.timeComplexity as string | undefined,
+            spaceComplexity: args.spaceComplexity as string | undefined,
+          });
+          this.setNotebookBlocks(notebookId, pageId, next);
+          this.broadcastNotebookBlocksToNotebook(
+            notebookId,
+            pageId,
+            "organize_notebook_sections",
+            next,
+          );
+          payload = { section, blockCount: next.length };
           break;
         }
         case "get_learning_progress": {

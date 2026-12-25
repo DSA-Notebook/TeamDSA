@@ -686,6 +686,7 @@ describe("Redesigned Component Library, Contextual Toolbar & Lesson Card", () =>
       navigateLearning: vi.fn(),
       recordCheckpoint: vi.fn(),
       clearTimeline: vi.fn(),
+      shiftRegionDsa: vi.fn(),
       convertClientToScenePoint: vi.fn().mockReturnValue(null),
     };
 
@@ -821,6 +822,7 @@ describe("Redesigned Component Library, Contextual Toolbar & Lesson Card", () =>
       navigateLearning: vi.fn(),
       recordCheckpoint: vi.fn(),
       clearTimeline: vi.fn(),
+      shiftRegionDsa: vi.fn(),
       convertClientToScenePoint: vi.fn().mockReturnValue(null),
     };
 
