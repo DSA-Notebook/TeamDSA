@@ -11,6 +11,16 @@ import {
 } from "../../codenora-app/src/dsa-mcp/dsaCanvasRenderer";
 
 describe("DSA Canvas Renderer & Bidirectional Sync", () => {
+  it("leaves separate lanes for the lower pointer and sliding window label", () => {
+    const engine = new DsaStateEngine("window", "p");
+    engine.loadPattern({ pattern: "sliding_window" });
+    engine.movePointer({ pointerId: "r", index: 0, placement: "below" });
+    const elements = renderDsaStateToElements(engine.getSnapshot());
+    const badge = elements.find(el => el.customData?.dsaKey === "pointer:r:badge_rect")!;
+    const windowLabel = elements.find(el => el.customData?.dsaKey === "window:win:pill")!;
+    expect(windowLabel.y).toBeGreaterThan(badge.y + badge.height);
+  });
+
   it("places new structures clear of an assembled list", () => {
     const engine = new DsaStateEngine("mixed", "one");
     engine.createArray({ id: "nums", values: [1, 2, 3] });

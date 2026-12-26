@@ -232,6 +232,9 @@ function renderArrayStructure(
   const arrayWindows = Object.values(state.windows ?? {}).filter(
     (w) => w.structureId === array.id && array.elements.length > 0,
   );
+  const lowerLaneOccupied = Object.values(state.pointers).some(
+    ptr => ptr.targetStructureId === array.id && ptr.placement === "below" && !ptr.detachedReason,
+  );
   arrayWindows.forEach((win, wIdx) => {
     const lo = Math.max(0, Math.min(win.startIndex, win.endIndex, array.elements.length - 1));
     const hi = Math.min(array.elements.length - 1, Math.max(win.startIndex, win.endIndex));
@@ -261,7 +264,7 @@ function renderArrayStructure(
     const pillW = Math.max(118, Math.ceil(pillText.length * 7.2) + 18);
     const pillH = 22;
     const pillX = Math.round(wx + ww / 2 - pillW / 2);
-    const pillY = originY + CELL_HEIGHT + 30 + wIdx * 28;
+    const pillY = originY + CELL_HEIGHT + (lowerLaneOccupied ? 94 : 30) + wIdx * 28;
     const pillRect = newElement({
       type: "rectangle",
       x: pillX,
@@ -311,11 +314,14 @@ function renderArrayStructure(
     occupiedBoxes.push({ x: pillX, y: pillY, width: pillW, height: pillH });
   });
 
+  const pointedCells = new Set(Object.values(state.pointers)
+    .filter(p => p.targetStructureId === array.id)
+    .map(p => p.targetElementId));
   array.elements.forEach((cell, idx) => {
     const cellX = originX + idx * (CELL_WIDTH + CELL_GAP);
     const cellY = originY;
     const hl = state.highlights[cell.elementId];
-    const mapped = mapHighlightToPrimitiveAndColors(hl?.style);
+    const mapped = mapHighlightToPrimitiveAndColors(hl?.style ?? (pointedCells.has(cell.elementId) ? "compare" : undefined));
 
     const primitive = createArrayCell({
       id: `${array.id}_${cell.elementId}`,
@@ -3984,9 +3990,11 @@ export function renderDsaStateToElements(
     );
     elements.push(...pointerEls);
 
-    const isArrayWithWindow =
-      structure.kind === "array" &&
-      Object.values(state.windows ?? {}).some((w) => w.structureId === structure.id);
+    const windowCount = Object.values(state.windows ?? {}).filter(
+      w => w.structureId === structure.id,
+    ).length;
+    const arrayFooter = (hasBelowPointers ? 104 : windowCount ? 68 : 48)
+      + Math.max(0, windowCount - 1) * 28;
     const est = estimateStructureSize(structure);
     // Only main-column structures push down the primary variable row when side-column aux structures sit to the right
     const isInMainColumn = originX <= ARRAY_START_X + 260;
@@ -3995,7 +4003,7 @@ export function renderDsaStateToElements(
         maxBottomY,
         originY +
           (structure.kind === "array"
-            ? CELL_HEIGHT + (hasBelowPointers ? 104 : isArrayWithWindow ? 68 : 48)
+            ? CELL_HEIGHT + arrayFooter
             : est.height + (hasBelowPointers ? 56 : 16)),
       );
     }

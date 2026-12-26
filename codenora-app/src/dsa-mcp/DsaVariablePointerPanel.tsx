@@ -21,6 +21,7 @@ import type {
 } from "./useDsaMcpBridge";
 
 export interface DsaVariablePointerPanelProps {
+  codeRequest?: number;
   isOpen: boolean;
   onToggleOpen: (open: boolean) => void;
   dsaState: DsaNotebookState | null;
@@ -149,6 +150,7 @@ const CODE_PRESETS: Record<string, { label: string; code: string }> = {
 export const DsaVariablePointerPanel: React.FC<
   DsaVariablePointerPanelProps
 > = ({
+  codeRequest,
   isOpen,
   onToggleOpen,
   dsaState,
@@ -162,6 +164,12 @@ export const DsaVariablePointerPanel: React.FC<
 }) => {
   const isUnifiedTimeline = Boolean(onRecordStep && onNavigateLearning);
   const [activeTab, setActiveTab] = useState<"live" | "trace" | "code">("live");
+  useEffect(() => {
+    if (codeRequest) {
+      setActiveTab("code");
+      setIsEditingCode(false);
+    }
+  }, [codeRequest]);
   const [varName, setVarName] = useState("");
   const [varInput, setVarInput] = useState("");
   const [varIsAssertion, setVarIsAssertion] = useState(false);

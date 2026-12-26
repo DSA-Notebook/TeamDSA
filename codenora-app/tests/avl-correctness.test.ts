@@ -69,7 +69,7 @@ describe("AVL Tree Correctness and Invariant Verification", () => {
     }
   });
 
-  it("correctly resolves What-If edge weight changes in graphs", () => {
+  it.each(["→", "â†’", "->", " to ", "-"])("resolves edge weights with %s", (arrow) => {
     const mockWorldState: CognoraWorldState = {
       worldVersion: 1,
       branchId: "MAIN",
@@ -158,7 +158,7 @@ describe("AVL Tree Correctness and Invariant Verification", () => {
     } as unknown as CognoraWorldState;
 
     const branch = BranchManager.createBranch(
-      "What if the edge Câ†’D had weight 1 instead of 8?",
+      `What if the edge C${arrow}D had weight 1 instead of 8?`,
       mockWorldState,
     );
 

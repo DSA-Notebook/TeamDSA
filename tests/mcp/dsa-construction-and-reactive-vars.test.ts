@@ -4,6 +4,29 @@ import { DsaStateEngine } from "../../server/dsa/dsaStateModel";
 import { generateSocraticHint } from "../../server/dsa/socraticHintEngine";
 
 describe("Free-Form Visual Construction & Reactive Variable Engine", () => {
+  it("distinguishes fixed windows, shortest runs, and complexity questions", () => {
+    const engine = new DsaStateEngine("nb", "p");
+    engine.loadPattern({ pattern: "sliding_window" });
+    const snapshot = engine.getSnapshot();
+    const title = "Minimum Size Subarray Sum";
+    const valid = generateSocraticHint(snapshot, undefined, title);
+    expect(valid.hint).toContain("sum is 8");
+    expect(valid.guidingQuestion).toContain("shorter window");
+    expect(generateSocraticHint(snapshot, "How do I move a fixed-size window?").hint).toContain("same length");
+    expect(generateSocraticHint(snapshot, "Why two loops?", title).hint).toContain("pointer moves");
+    expect(generateSocraticHint(snapshot).hint).not.toContain("only when");
+    engine.updateArrayElement({ arrayId: "nums", index: 0, value: -3 });
+    expect(generateSocraticHint(engine.getSnapshot(), undefined, title).hint).not.toContain("Positive values");
+  });
+
+  it("addresses the actual traversal question in a hint", () => {
+    const engine = new DsaStateEngine("nb", "p");
+    engine.loadPattern({ pattern: "bfs_graph" });
+    expect(generateSocraticHint(engine.getSnapshot(), "Why a queue?").hint).toContain("earliest arrival");
+    engine.loadPattern({ pattern: "fast_slow_pointers", clearExisting: true });
+    expect(generateSocraticHint(engine.getSnapshot(), "Is there a cycle?").guidingQuestion).toContain("cycle");
+  });
+
   it("protects existing work and respects explicit empty recursion stacks", () => {
     const engine = new DsaStateEngine("nb", "page");
     engine.createCallStack({ id: "calls", frames: [] });

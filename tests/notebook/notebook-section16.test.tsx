@@ -134,9 +134,22 @@ describe("Section 16 — Slash commands & natural writing shortcuts", () => {
       expect.objectContaining({ values: [2, 7, 11, 15] }),
     );
 
-    // `# ` shortcut converts single-line note into H1 HeadingBlock
-    fireEvent.change(ta, { target: { value: "#", selectionStart: 1 } });
-    fireEvent.keyDown(ta, { key: " " });
+    expect(current).toHaveLength(0); // No invisible note remains under the new array.
+    const write = (prefix: string) => {
+      current = [{ ...note, content: "" }];
+      renderLayer();
+      fireEvent.doubleClick(screen.getByTestId(`nb-block-richtext-${note.id}`));
+      const editor = screen.getByTestId(`nb-richtext-input-${note.id}`);
+      fireEvent.change(editor, { target: { value: prefix, selectionStart: prefix.length } });
+      fireEvent.keyDown(editor, { key: " " });
+    };
+    write("[]");
+    const first = screen.getByPlaceholderText("Edge case or item…");
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(first, { key: "Enter" });
+    expect(screen.getAllByPlaceholderText("Edge case or item…")[1]).toHaveFocus();
+
+    write("#");
     expect(current[0].kind).toBe("heading");
     expect((current[0] as HeadingBlock).level).toBe(1);
   });

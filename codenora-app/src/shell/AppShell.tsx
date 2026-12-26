@@ -53,6 +53,7 @@ import {
   DSA_COMPONENT_DRAG_MIME,
   type PaletteDragPayload,
 } from "../dsa-mcp/DsaComponentPalette";
+import { lessonArea, linkedCodeArea, type LessonLayout } from "../notebook/lessonLayout";
 import { LearningSessionCard } from "../dsa-mcp/LearningSessionCard";
 import { DsaContextualToolbar } from "../dsa-mcp/DsaContextualToolbar";
 import { DsaDeveloperInspector } from "../dsa-mcp/DsaDeveloperInspector";
@@ -181,12 +182,14 @@ export const AppShell: React.FC<AppShellProps> = ({
   const [isAboutModalOpen, setIsAboutModalOpen] = useState<boolean>(false);
   const [isMcpModalOpen, setIsMcpModalOpen] = useState<boolean>(false);
   const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
+  const [codeRequest, setCodeRequest] = useState(0);
   const [isVarPanelOpen, setIsVarPanelOpen] = useState<boolean>(false);
   const [isOutlineOpen, setIsOutlineOpen] = useState<boolean>(false);
   const [isPinnedProblemExpanded, setIsPinnedProblemExpanded] = useState<boolean>(false);
   const pendingFocusBlockIdRef = useRef<string | null>(null);
   const [isDevInspectorOpen, setIsDevInspectorOpen] = useState<boolean>(false);
   const [isLessonDismissed, setIsLessonDismissed] = useState<boolean>(false);
+  const [lessonOffscreen, setLessonOffscreen] = useState(false);
   const lastLessonSigRef = useRef<string | null>(null);
   const [authModalRole, setAuthModalRole] = useState<"teacher" | "student" | "personal" | undefined>(undefined);
   const [standaloneApi, setStandaloneApi] = useState<ExcalidrawImperativeAPI | null>(null);
@@ -503,6 +506,91 @@ export const AppShell: React.FC<AppShellProps> = ({
     } catch {}
   }, [dsaMcpStatus.learningSession, activePageId, win]);
 
+  const layout = currentPage?.lessonLayout;
+  const attached = layout?.placement === "attached" && !layout.minimized;
+  const showOnCanvas = !layout || attached;
+  const saveLessonLayout = React.useCallback((next: LessonLayout) => {
+    const current = activeNotebookRef.current;
+    if (!current || current.activePageId !== activePageId) return;
+    const pages = current.pages.map(page => page.id === activePageId
+      ? { ...page, lessonLayout: next, updatedAt: Date.now() } : page);
+    activeNotebookRef.current = { ...current, pages };
+    setActiveNotebook(activeNotebookRef.current);
+    syncNotebookPages(current.id, pages, activePageId, win);
+  }, [activePageId, win]);
+
+  // An explicit MCP jump can also re-open an existing lesson at its current step.
+  // Keep ordinary Next/Back navigation and manual canvas pans independent.
+  const lastJump = useRef<number | null>(null);
+  const toolEvent = dsaMcpStatus.lastToolEvent;
+  useEffect(() => {
+    if (toolEvent?.tool !== "go_to_learning_step" ||
+        lastJump.current === toolEvent.timestamp || !dsaMcpStatus.learningSession) return;
+    lastJump.current = toolEvent.timestamp;
+    setIsLessonDismissed(false);
+    if (layout?.minimized) saveLessonLayout({ ...layout, minimized: false });
+    else if (attached && standaloneApi) revealNotebookArea(standaloneApi, layout);
+  }, [toolEvent, dsaMcpStatus.learningSession, layout, attached, standaloneApi, saveLessonLayout]);
+
+  // Frame a lesson on entry or reattachment.
+  const walkthroughId = dsaMcpStatus.learningSession?.id;
+  useEffect(() => {
+    if (!win || !standaloneApi || !walkthroughId || isLessonDismissed ||
+        !showOnCanvas) return;
+    let narrow = standaloneApi.getAppState().width < 760;
+    let frame = 0;
+    const frameLesson = () => {
+      win.cancelAnimationFrame(frame);
+      frame = win.requestAnimationFrame(() => {
+        const current = activeNotebookRef.current;
+        const page = current?.pages.find(p => p.id === activePageId);
+        if (!page || current?.activePageId !== activePageId || standaloneApi.isDestroyed) return;
+        const area = lessonArea(standaloneApi, page.notebookBlocks ?? [], page.lessonLayout);
+        if (page.lessonLayout !== area.layout) saveLessonLayout(area.layout);
+        revealNotebookArea(standaloneApi, area.target);
+      });
+    };
+    frameLesson();
+    const onResize = () => {
+      const next = win.innerWidth < 760;
+      if (next !== narrow) {
+        narrow = next;
+        frameLesson();
+      }
+    };
+    win.addEventListener("resize", onResize);
+    return () => {
+      win.cancelAnimationFrame(frame);
+      win.removeEventListener("resize", onResize);
+    };
+  }, [win, standaloneApi, walkthroughId, activePageId, showOnCanvas, isLessonDismissed, saveLessonLayout]);
+
+  // Frame a new problem once, even when its notes arrive before the timeline.
+  const lastNoteUpdate = useRef<number | null>(null);
+  useEffect(() => {
+    if (!standaloneApi || !toolEvent || lastNoteUpdate.current === toolEvent.timestamp ||
+        (toolEvent.tool !== "create_problem_note" && toolEvent.tool !== "create_notebook_block")) return;
+    const pair = notebookBlocks.slice(-2);
+    const newProblem = toolEvent.tool === "create_problem_note";
+    if (newProblem && (pair[0]?.kind !== "heading" || pair[1]?.kind !== "problem")) return;
+    lastNoteUpdate.current = toolEvent.timestamp;
+    if (walkthroughId && attached && layout?.automaticFor && !isLessonDismissed) {
+      const area = lessonArea(standaloneApi, notebookBlocks, layout);
+      if (layout.x !== area.layout.x || layout.y !== area.layout.y) {
+        saveLessonLayout(area.layout);
+        revealNotebookArea(standaloneApi, area.target);
+        return;
+      }
+      if (newProblem && standaloneApi.getAppState().width > 980) {
+        revealNotebookArea(standaloneApi, area.target);
+        return;
+      }
+    }
+    if (newProblem) {
+      revealNotebookArea(standaloneApi, pageBounds(pair, standaloneApi.getAppState().width));
+    }
+  }, [standaloneApi, walkthroughId, attached, layout, isLessonDismissed, toolEvent, notebookBlocks, saveLessonLayout]);
+
   // Auto-surface LearningSessionCard when a new lesson starts or a new AI step is added via MCP.
   // Manual "+ Step" checkpoints should not force-reopen a card the user explicitly dismissed.
   useEffect(() => {
@@ -669,7 +757,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   }, [doc, mode, standaloneApi, startWriting]);
 
   const handleFocusNotebookBlock = React.useCallback(
-    (block: NotebookBlock) => {
+    (block: NotebookBlock, area = blockBounds(block)) => {
       if (!standaloneApi) return;
       if (standaloneApi.getAppState().width <= 980) setIsOutlineOpen(false);
       const blocks = activeNotebookRef.current?.pages.find(p => p.id === activePageId)?.notebookBlocks;
@@ -680,7 +768,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             : b);
         if (expanded.some((b, i) => b !== blocks[i])) handleChangeNotebookBlocks(expanded);
       }
-      revealNotebookArea(standaloneApi, blockBounds(block), {
+      revealNotebookArea(standaloneApi, area, {
         force: true, outline: isOutlineOpen, panel: isPaletteOpen || isVarPanelOpen,
       });
     },
@@ -881,7 +969,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       if (!current || pages[0]?.lessonId !== current.id) return;
       pages = pages.map((page) => {
         const saved = current.pages.find((p) => p.id === page.id);
-        return saved ? { ...page, dsaState: saved.dsaState ?? page.dsaState,
+        return saved ? { ...page, lessonLayout: saved.lessonLayout, dsaState: saved.dsaState ?? page.dsaState,
           learningSession:
             saved.learningSession !== undefined
               ? saved.learningSession
@@ -937,6 +1025,69 @@ export const AppShell: React.FC<AppShellProps> = ({
       }
     }
   };
+
+  const lessonCard = layout && dsaMcpStatus.learningSession && !isLessonDismissed && (
+    <LearningSessionCard
+      key={activePageId}
+      layout={layout}
+      onLayoutChange={saveLessonLayout}
+      onOffscreenChange={setLessonOffscreen}
+      session={dsaMcpStatus.learningSession}
+      replayFlashVersion={dsaMcpStatus.replayFlashVersion}
+      dsaState={dsaMcpStatus.dsaState}
+      ownerWindow={win}
+      onNavigate={dsaMcpStatus.navigateLearning}
+      onRecordStep={() => dsaMcpStatus.recordCheckpoint()}
+      onUpdateStep={dsaMcpStatus.updateCheckpointStep}
+      onFocusCodeBlock={(codeBlockId) => {
+        const target =
+          (codeBlockId &&
+            notebookBlocks.find((b) => b.id === codeBlockId)) ||
+          notebookBlocks.find((b) => b.kind === "code");
+        if (attached && standaloneApi && target?.kind === "code") {
+          const { width, height } = standaloneApi.getAppState();
+          const area = linkedCodeArea(layout, blockBounds(target), width, height);
+          if (!area || isOutlineOpen || isPaletteOpen || isVarPanelOpen) {
+            return target.code;
+          }
+          handleFocusNotebookBlock(target, area);
+        } else if (target) handleFocusNotebookBlock(target);
+        else {
+          setIsPaletteOpen(false);
+          setIsOutlineOpen(false);
+          setCodeRequest(n => n + 1);
+          setIsVarPanelOpen(true);
+        }
+      }}
+      onOpenExpandedView={() => {
+        const existing = notebookBlocks.find(
+          (b) => b.kind === "checkpoint",
+        );
+        if (existing) {
+          handleFocusNotebookBlock(existing);
+          return;
+        }
+        const rightEdge = notebookBlocks.reduce(
+          (m, b) => Math.max(m, b.x + b.width),
+          Math.max(120, layout.x + layout.width),
+        );
+        const topY = notebookBlocks.reduce(
+          (m, b) => Math.min(m, b.y),
+          100,
+        );
+        const created = createNotebookBlock("checkpoint", {
+          x: rightEdge + 40,
+          y: notebookBlocks.length > 0 ? topY : 120,
+          preset: "vertical",
+        });
+        handleChangeNotebookBlocks([...notebookBlocks, created]);
+        win?.requestAnimationFrame(() =>
+          handleFocusNotebookBlock(created),
+        );
+      }}
+      onDismiss={() => setIsLessonDismissed(true)}
+    />
+  );
 
   // Check if role guard should prevent rendering teacher studio
   const isTeacherRoute = (router?.pathname || "").startsWith("/teacher") || mode === "teacher";
@@ -1200,7 +1351,10 @@ export const AppShell: React.FC<AppShellProps> = ({
               onOpenChange={setIsMcpModalOpen}
               onOpenDevInspector={() => setIsDevInspectorOpen(true)}
               isLessonDismissed={isLessonDismissed}
-              onRestoreLesson={() => setIsLessonDismissed(false)}
+              onRestoreLesson={isLessonDismissed || attached ? () => {
+                setIsLessonDismissed(false);
+                if (attached && standaloneApi) revealNotebookArea(standaloneApi, layout, { force: true });
+              } : undefined}
               ownerDocument={doc}
               ownerWindow={win}
             />
@@ -1641,6 +1795,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     canvasOverlay={
                       <NotebookCanvasLayer
                         key={activePageId}
+                        lessonCard={attached ? lessonCard : null}
                         writingId={writingId}
                         excalidrawAPI={standaloneApi}
                         blocks={notebookBlocks}
@@ -1667,6 +1822,9 @@ export const AppShell: React.FC<AppShellProps> = ({
                             preset: "write",
                           });
                           if (created.kind === "richtext") created.content = "";
+                          if (standaloneApi) revealNotebookArea(standaloneApi, {
+                            ...blockBounds(created), y: created.y - 50, height: 164,
+                          }, {outline: isOutlineOpen, panel: isPaletteOpen || isVarPanelOpen});
                           setWritingId(created.id);
                           handleChangeNotebookBlocks([...existingBlocks, created]);
                         }}
@@ -1823,6 +1981,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   />
 
                   <DsaVariablePointerPanel
+                    codeRequest={codeRequest}
                     isOpen={isVarPanelOpen}
                     onToggleOpen={(open) => {
                       setIsVarPanelOpen(open);
@@ -1878,53 +2037,9 @@ export const AppShell: React.FC<AppShellProps> = ({
                     ownerWindow={win}
                   />
 
-                  {dsaMcpStatus.learningSession && !isLessonDismissed && (
-                    <LearningSessionCard
-                      session={dsaMcpStatus.learningSession}
-                      replayFlashVersion={dsaMcpStatus.replayFlashVersion}
-                      dsaState={dsaMcpStatus.dsaState}
-                      ownerWindow={win}
-                      onNavigate={dsaMcpStatus.navigateLearning}
-                      onRecordStep={() => dsaMcpStatus.recordCheckpoint()}
-                      onUpdateStep={dsaMcpStatus.updateCheckpointStep}
-                      onFocusCodeBlock={(codeBlockId) => {
-                        const target =
-                          (codeBlockId &&
-                            notebookBlocks.find((b) => b.id === codeBlockId)) ||
-                          notebookBlocks.find((b) => b.kind === "code");
-                        if (target) handleFocusNotebookBlock(target);
-                      }}
-                      onOpenExpandedView={() => {
-                        const existing = notebookBlocks.find(
-                          (b) => b.kind === "checkpoint",
-                        );
-                        if (existing) {
-                          handleFocusNotebookBlock(existing);
-                          return;
-                        }
-                        const rightEdge = notebookBlocks.reduce(
-                          (m, b) => Math.max(m, b.x + b.width),
-                          120,
-                        );
-                        const topY = notebookBlocks.reduce(
-                          (m, b) => Math.min(m, b.y),
-                          100,
-                        );
-                        const created = createNotebookBlock("checkpoint", {
-                          x: notebookBlocks.length > 0 ? rightEdge + 40 : 120,
-                          y: notebookBlocks.length > 0 ? topY : 120,
-                          preset: "vertical",
-                        });
-                        handleChangeNotebookBlocks([...notebookBlocks, created]);
-                        win?.requestAnimationFrame(() =>
-                          handleFocusNotebookBlock(created),
-                        );
-                      }}
-                      onDismiss={() => setIsLessonDismissed(true)}
-                    />
-                  )}
+                  {!attached && lessonCard}
 
-                  {dsaMcpStatus.learningSession && isLessonDismissed && (
+                  {dsaMcpStatus.learningSession && (isLessonDismissed || (attached && lessonOffscreen)) && (
                     <div className="notebook-lesson-restore"
                       style={{
                         position: "absolute",
@@ -1938,7 +2053,12 @@ export const AppShell: React.FC<AppShellProps> = ({
                       <button
                         type="button"
                         data-testid="lesson-restore-pill"
-                        onClick={() => setIsLessonDismissed(false)}
+                        onClick={() => {
+                          if (isLessonDismissed) setIsLessonDismissed(false);
+                          else if (attached && standaloneApi) {
+                            revealNotebookArea(standaloneApi, layout, { force: true });
+                          }
+                        }}
                         style={{
                           display: "inline-flex",
                           alignItems: "center",
@@ -1955,7 +2075,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                           cursor: "pointer",
                         }}
                       >
-                        <span>Show timeline</span>
+                        <span>{isLessonDismissed ? "Show timeline" : "Find lesson"}</span>
                         <span style={{ color: "#71717a", fontWeight: 500 }}>
                           ({Math.max(1, dsaMcpStatus.learningSession.currentStepIndex + 1)}/
                           {dsaMcpStatus.learningSession.steps.length})

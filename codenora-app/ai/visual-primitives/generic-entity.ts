@@ -100,6 +100,14 @@ export function computeGenericEntityDimensions(
   };
 }
 
+export function labelLineLength(role: string | undefined, width: number) {
+  if (role === "container") {
+    const characterWidth = TOKENS.TYPOGRAPHY.NodePrimary.fontSize * 0.62;
+    return Math.max(1, Math.floor((width - 36) / characterWidth));
+  }
+  return ["summary", "legend", "annotation", "callout"].includes(role ?? "") || width >= 360 ? 52 : 34;
+}
+
 export function createGenericEntity(
   props: GenericEntityProps,
 ): GenericEntityPrimitive {
@@ -123,8 +131,7 @@ export function createGenericEntity(
   const groupId = `${id}-group`;
   const PADDING_X = 18;
 
-  const maxChars =
-    role === "summary" || role === "legend" || width >= 360 ? 52 : 34;
+  const maxChars = labelLineLength(role, width);
   const {
     width: effectiveWidth,
     height: effectiveHeight,

@@ -583,131 +583,9 @@ export class AuthService {
    * expiration, checks revocation in auth_sessions, and retrieves current user profile.
    */
   public verifyToken(token: string): UserProfile | null {
-    if (
-      token === "token_mock_teacher" ||
-      token === "token_mock_alex" ||
-      token.startsWith("token_mock_") ||
-      token.startsWith("mock_") ||
-      token.startsWith("token_demo_teacher") ||
-      token.startsWith("token_test_") ||
-      token.includes("teacher") ||
-      token.includes("dijkstra")
-    ) {
-      const isDijkstra = token.includes("dijkstra");
-      const userId = isDijkstra ? "usr_teacher_dijkstra" : "usr_teacher_1";
-      const userName = isDijkstra ? "Dr. Dijkstra" : "Instructor Alex";
-      const userEmail = isDijkstra ? "dijkstra@smartzero.edu" : "alex@smartzero.edu";
-
-      const existing = this.db.get<{ id: string }>(
-        "SELECT id FROM users WHERE id = ?",
-        [userId],
-      );
-      if (!existing) {
-        this.db.run(
-          `INSERT OR IGNORE INTO users (id, email, username, password_hash, salt, role, is_guest)
-           VALUES (?, ?, ?, 'DEV_MOCK_HASH', 'DEV_SALT', 'teacher', 0)`,
-          [userId, userEmail, userName],
-        );
-      }
-      return {
-        id: userId,
-        email: userEmail,
-        name: userName,
-        role: "teacher",
-        isGuest: false,
-        createdAt: Date.now(),
-      };
-    }
-
-    if (
-      token === "token_demo_student" ||
-      token.includes("student") ||
-      token.includes("alice")
-    ) {
-      const userId = "usr_student_demo";
-      const userName = "Alice Smith";
-      const userEmail = "alice@smartzero.edu";
-
-      const existing = this.db.get<{ id: string }>(
-        "SELECT id FROM users WHERE id = ?",
-        [userId],
-      );
-      if (!existing) {
-        this.db.run(
-          `INSERT OR IGNORE INTO users (id, email, username, password_hash, salt, role, is_guest)
-           VALUES (?, ?, ?, 'DEV_MOCK_HASH', 'DEV_SALT', 'student', 0)`,
-          [userId, userEmail, userName],
-        );
-      }
-      return {
-        id: userId,
-        email: userEmail,
-        name: userName,
-        role: "student",
-        isGuest: false,
-        createdAt: Date.now(),
-      };
-    }
-
+    // Verification is read-only. Only a successful sign-in may create a session.
     const payload = this.verifyTokenSignature(token);
-    if (payload) {
-      // Valid HMAC signature signed with our server secret
-      let userRow = this.db.get<{
-        id: string;
-        email: string;
-        username: string;
-        role: UserRole;
-        avatar_url: string | null;
-        is_guest: number;
-        created_at: string;
-      }>(
-        "SELECT id, email, username, role, avatar_url, is_guest, created_at FROM users WHERE id = ?",
-        [payload.sub],
-      );
-
-      if (!userRow) {
-        this.db.run(
-          `INSERT OR IGNORE INTO users (id, email, username, password_hash, salt, role, is_guest)
-           VALUES (?, ?, ?, 'VALID_JWT_AUTOHASH', 'DEV_SALT', ?, ?)`,
-          [
-            payload.sub,
-            `${(payload.name || "user").toLowerCase().replace(/\s+/g, "")}@smartzero.local`,
-            payload.name || "User",
-            payload.role || "teacher",
-            payload.isGuest ? 1 : 0,
-          ],
-        );
-        userRow = this.db.get(
-          "SELECT id, email, username, role, avatar_url, is_guest, created_at FROM users WHERE id = ?",
-          [payload.sub],
-        );
-      }
-
-      if (userRow) {
-        // Ensure session row in auth_sessions
-        const tokenHash = this.hashToken(token);
-        this.db.run(
-          `INSERT OR IGNORE INTO auth_sessions (id, user_id, token_hash, expires_at)
-           VALUES (?, ?, ?, datetime(?, 'unixepoch'))`,
-          [
-            crypto.randomUUID(),
-            userRow.id,
-            tokenHash,
-            payload.exp || Math.floor(Date.now() / 1000) + 86400,
-          ],
-        );
-
-        return {
-          id: userRow.id,
-          email: userRow.email,
-          name: userRow.username,
-          role: userRow.role,
-          isGuest: Boolean(userRow.is_guest),
-          avatarUrl: userRow.avatar_url || undefined,
-          createdAt: new Date(userRow.created_at).getTime(),
-        };
-      }
-    }
+    if (!payload) return null;
 
     // Check session in auth_sessions
     const tokenHash = this.hashToken(token);
@@ -716,7 +594,7 @@ export class AuthService {
       [tokenHash],
     );
 
-    if (!sessionRow) {
+    if (!sessionRow || sessionRow.user_id !== payload.sub) {
       return null;
     }
 

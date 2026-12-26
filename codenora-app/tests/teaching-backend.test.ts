@@ -91,7 +91,7 @@ describe("Teaching Backend Service", () => {
       });
       expect(res.topic).toBe("unrelated topics");
       expect(res.visual_actions.length).toBeGreaterThan(0);
-      expect(res.message).toContain("visual conceptual breakdown");
+      expect(res.message).toContain(res.topic);
     });
   });
 

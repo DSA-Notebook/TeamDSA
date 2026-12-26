@@ -182,6 +182,11 @@ describe("AuthService (node:crypto Zero-Dependency Security)", () => {
       }).toThrow(AuthenticationError);
     });
 
+    it("rejects legacy demo credentials without a session", () => {
+      expect(authService.verifyToken("token_mock_teacher")).toBeNull();
+      expect(authService.verifyToken("token_demo_student")).toBeNull();
+    });
+
     it("statefully verifies token against SQLite auth_sessions", () => {
       const loginRes = authService.login({
         email: "alice@smartzero.edu",

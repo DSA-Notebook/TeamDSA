@@ -69,10 +69,11 @@ export class BranchManager {
       const val = numMatch ? parseInt(numMatch[1], 10) : undefined;
 
       // Check for edge / relationship hypothesis
-      // e.g. "What if the edge Câ†’D had weight 1 instead of 8?", "C->D had weight 1", "edge A-B was 3"
+      // e.g. "What if the edge C→D had weight 1 instead of 8?", "C->D had weight 1", "edge A-B was 3"
       const edgePattern =
-        /(?:edge\s+)?([A-Za-z0-9_-]+)\s*(?:->|â†’|to|-)\s*([A-Za-z0-9_-]+)[^\d]*?(?:had\s+weight|weight|was|=|is|to)?\s*(\d+)(?:\s*(?:instead of|rather than)\s*(\d+))?/i;
-      const edgeMatch = hypothesis.match(edgePattern);
+        /(?:edge\s+)?([A-Za-z0-9_-]+)\s*(?:->|→|\bto\b|-)\s*([A-Za-z0-9_-]+)[^\d]*?(?:had\s+weight|weight|was|=|is|to)?\s*(\d+)(?:\s*(?:instead of|rather than)\s*(\d+))?/i;
+      // Some saved questions contain a misdecoded UTF-8 arrow.
+      const edgeMatch = hypothesis.replace(/â†’/g, "→").match(edgePattern);
 
       if (edgeMatch) {
         const src = edgeMatch[1];
@@ -84,7 +85,7 @@ export class BranchManager {
           targetEntityId: tgt,
           propertyKey: "weight",
           hypotheticalValue: hypVal,
-          description: `Hypothetical weight of ${hypVal} on edge ${src}â†’${tgt}`,
+          description: `Hypothetical weight of ${hypVal} on edge ${src}→${tgt}`,
         };
       } else if (/remove|delete/i.test(lower) && val !== undefined) {
         mutation = {

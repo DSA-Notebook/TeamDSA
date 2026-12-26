@@ -9,7 +9,7 @@ import {
   normalizeRows,
   computeTableColumnWidths,
 } from "./visual-primitives/table-primitive";
-import { computeGenericEntityDimensions } from "./visual-primitives/generic-entity";
+import { computeGenericEntityDimensions, labelLineLength } from "./visual-primitives/generic-entity";
 import { TOKENS } from "./visual-primitives/design-tokens";
 import { VisualElementRegistry } from "./visual-elements/element-registry";
 
@@ -5065,10 +5065,8 @@ export function deriveEntityBounds(
       const baseW = (entity.properties?.width as number) ?? (pType === "Cluster" ? 240 : 200);
       const baseH = (entity.properties?.height as number) ?? (pType === "Cluster" ? 160 : 120);
       if (label) {
-        const maxChars =
-          entity.semanticRole === "summary" || entity.semanticRole === "legend"
-            ? 52
-            : 34;
+        const role = entity.semanticRole ?? (pType === "Container" ? "container" : undefined);
+        const maxChars = labelLineLength(role, baseW);
         const dims = computeGenericEntityDimensions(label, baseW, baseH, maxChars);
         w = dims.width;
         h = dims.height;

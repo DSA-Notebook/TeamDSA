@@ -704,6 +704,46 @@ describe("Redesigned Component Library, Contextual Toolbar & Lesson Card", () =>
     expect(screen.getByText("create_array")).toBeInTheDocument();
   });
 
+  it("keeps the canvas bounds through mini player and floating mode", () => {
+    const dsa = new DsaStateEngine("nb", "page");
+    const learning = new LearningSessionEngine();
+    learning.createSession({
+      title: "Scan", initialStepTitle: "Start", initialExplanation: "Read index 0.",
+      codeLine: 2, codeBlockId: "example",
+      snapshot: dsa.getSnapshot(),
+    });
+    const initial = {
+      x: 220, y: 310, width: 390, height: 320,
+      placement: "attached" as const, minimized: false,
+    };
+    const Player = () => {
+      const [layout, save] = React.useState<import("../../codenora-app/src/notebook/lessonLayout").LessonLayout>(initial);
+      return <LearningSessionCard layout={layout} onLayoutChange={save}
+        onFocusCodeBlock={() => "first line\nsecond line"}
+        session={learning.getState()} replayFlashVersion={0} onNavigate={vi.fn()} />;
+    };
+    render(<Player />);
+    const card = () => screen.getByTestId("learning-session-card");
+    const switchMode = () => {
+      fireEvent.click(screen.getByLabelText("Lesson options"));
+      fireEvent.click(screen.getByTestId("lesson-placement-btn"));
+    };
+    fireEvent.click(screen.getByTestId("lesson-code-line-badge"));
+    expect(card()).toHaveTextContent("second line");
+    expect(card()).not.toHaveTextContent("first line");
+    fireEvent.click(screen.getByTestId("lesson-code-line-badge"));
+    expect(card()).not.toHaveTextContent("second line");
+    fireEvent.keyDown(screen.getByLabelText("Resize lesson card"), { key: "ArrowRight" });
+    fireEvent.click(screen.getByTestId("lesson-collapse-btn"));
+    expect(screen.queryByTestId("lesson-step-explanation")).toBeNull();
+    fireEvent.click(screen.getByTestId("lesson-expand-btn"));
+    expect(card()).toHaveClass("lesson-attached");
+    switchMode();
+    expect(card()).toHaveAttribute("data-placement", "floating");
+    switchMode();
+    expect(card()).toHaveStyle({ left: "220px", top: "310px", width: "406px" });
+  });
+
   it("renders floating lesson card with diffs, Modified badge, Prev/Next, and 2-click Reset Lesson", () => {
     const dsa = new DsaStateEngine("nb-1", "page-1");
     const learning = new LearningSessionEngine();
@@ -770,8 +810,15 @@ describe("Redesigned Component Library, Contextual Toolbar & Lesson Card", () =>
     fireEvent.click(screen.getByTestId("lesson-reset-step-btn"));
     expect(onNavigate).toHaveBeenCalledWith("reset_step", 1);
 
+    expect(screen.getByTestId("lesson-dot-1")).toHaveAttribute("aria-current", "step");
+    fireEvent.click(screen.getByTestId("lesson-next-btn"));
+    expect(onNavigate).toHaveBeenCalledWith("goto", 0);
+
+    const options = screen.getByLabelText("Lesson options");
+    fireEvent.click(options);
     const resetLessonBtn = screen.getByTestId("lesson-reset-all-btn");
     fireEvent.click(resetLessonBtn);
+    expect(options.closest("details")).toHaveAttribute("open");
     expect(resetLessonBtn).toHaveTextContent("Confirm Reset?");
     expect(onNavigate).not.toHaveBeenCalledWith("reset_lesson");
 

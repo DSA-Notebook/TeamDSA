@@ -27,6 +27,7 @@ import {
 } from "../dsa/learningSessionModel";
 import {
   createMcpNotebookBlock,
+  estimateNotebookBlockHeight,
   deleteMcpNotebookBlock,
   organizeBlocksIntoSection,
   updateMcpNotebookBlock,
@@ -948,6 +949,7 @@ export class DsaBridgeHub {
             ...generateSocraticHint(
               engine.getSnapshot(),
               args.learnerQuestion as string | undefined,
+              learningEngine.getProgress().title ?? "",
             ),
           };
           break;
@@ -1084,6 +1086,7 @@ export class DsaBridgeHub {
             sections: blocks.filter((b) => b.kind === "section").length,
             notes: blocks.filter((b) => b.kind === "richtext" || b.kind === "sticky").length,
             codeBlocks: blocks.filter((b) => b.kind === "code").length,
+            dividers: blocks.filter((b) => b.kind === "divider").length,
             problems: blocks.filter((b) => b.kind === "problem").length,
             checkpoints: blocks.filter((b) => b.kind === "checkpoint").length,
             learnerAuthored: blocks.filter((b) => b.author !== "ai").length,
@@ -1096,6 +1099,46 @@ export class DsaBridgeHub {
             learningSession: learningEngine.getState(),
             learningProgress: learningEngine.getProgress(),
           };
+          break;
+        }
+        case "create_problem_note": {
+          if ((args.x == null) !== (args.y == null)) {
+            throw new DsaStateError("INVALID_POSITION", "Supply both x and y or omit both.");
+          }
+          const current = this.getNotebookBlocks(notebookId, pageId);
+          const width = Math.round(Number(args.width ?? 480));
+          const heading = createMcpNotebookBlock(current, {
+            kind: "heading", level: 1, text: (args.heading ?? args.title) as string,
+            width, x: 0, y: 0,
+          });
+          const problem = createMcpNotebookBlock(current, {
+            kind: "problem", title: args.title as string, statement: args.statement as string,
+            difficulty: args.difficulty as CreateMcpNotebookBlockInput["difficulty"],
+            tags: args.tags as string[] | undefined,
+            constraints: args.constraints as string[] | undefined,
+            examples: args.examples as CreateMcpNotebookBlockInput["examples"],
+            width, x: 0, y: 0,
+          });
+          // Reserve the pair as a single rectangle so another note cannot split it.
+          const offset = estimateNotebookBlockHeight(heading) + 20;
+          const height = offset + estimateNotebookBlockHeight(problem);
+          // The default DSA diagram starts at x=120. Keep problem notes to its left.
+          const position = args.x == null
+            ? { x: -width, y: 100 }
+            : { x: Math.round(Number(args.x)), y: Math.round(Number(args.y)) };
+          if (args.x == null) {
+            for (const block of [...current].sort((a, b) => a.y - b.y)) {
+              if (block.x >= 24 || block.x + block.width <= position.x - 24) continue;
+              if (block.y >= position.y + height + 24) break;
+              position.y = Math.max(position.y, block.y + estimateNotebookBlockHeight(block) + 24);
+            }
+          }
+          heading.x = problem.x = position.x;
+          heading.y = position.y;
+          problem.y = position.y + offset;
+          const next = this.setNotebookBlocks(notebookId, pageId, [...current, heading, problem]);
+          this.broadcastNotebookBlocksToNotebook(notebookId, pageId, toolName, next);
+          payload = { heading, problem, bounds: { ...position, width, height }, blockCount: next.length };
           break;
         }
         case "create_notebook_block": {

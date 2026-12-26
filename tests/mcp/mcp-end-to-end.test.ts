@@ -94,6 +94,7 @@ describe("DSA Notebook MCP End-to-End (Streamable HTTP + STDIO + Live Browser WS
     ws.send(JSON.stringify({ type: "set_ai_pause", paused: true }));
     await waitForWsMessage(received, m => m.type === "dsa_state_update" && m.aiWritesPaused);
     expect(await call("create_array", { values: [1] })).toMatchObject({ isError: true });
+    expect(await call("create_problem_note", { title: "Test", statement: "Test" })).toMatchObject({ isError: true });
     const args = { stackId: "calls", fnName: "visit" };
     expect(await call("run_operation", { operation: "call_stack_push", args })).toMatchObject({ isError: true });
     ws.send(JSON.stringify({ type: "dsa_user_action", toolName: "create_call_stack", args: { id: "calls", frames: [] } }));
@@ -102,6 +103,32 @@ describe("DSA Notebook MCP End-to-End (Streamable HTTP + STDIO + Live Browser WS
     ws.send(JSON.stringify({ type: "set_ai_pause", paused: false }));
     await waitForWsMessage(received, m => m.type === "dsa_state_update" && m.toolName === "resume_ai");
     expect((await call("run_operation", { operation: "call_stack_push", args })).isError).toBeFalsy();
+  });
+
+  it("creates a heading and structured problem in one core tool update", async () => {
+    const { port, received } = await bootServerAndBrowser();
+    const client = new Client({ name: "problem-notes", version: "1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp?profile=core`)));
+    cleanups.push(() => client.close());
+    const call = (name: string, args = {}) => client.callTool({ name, arguments: args });
+    const input = {
+      title: "Two Sum", statement: "Return two indices whose values sum to the target.",
+      examples: [{ input: "[2, 7], target = 9", output: "[0, 1]" }],
+      difficulty: "easy", constraints: ["Use distinct indices."],
+    };
+    expect((await call("create_problem_note", { ...input, x: 12 })).isError).toBe(true);
+    const pair = parseToolJson(await call("create_problem_note", input));
+    expect(pair.heading).toMatchObject({ kind: "heading", level: 1, text: input.title });
+    expect(pair.problem).toMatchObject({ kind: "problem", ...input, x: pair.heading.x });
+    expect(pair.bounds.x + pair.bounds.width).toBeLessThanOrEqual(0);
+    expect(pair.problem.y).toBeGreaterThan(pair.heading.y + 48);
+    expect(await waitForWsMessage(received, m => m.type === "notebook_blocks_update"))
+      .toMatchObject({ blocks: [pair.heading, pair.problem] });
+    const second = parseToolJson(await call("create_problem_note", { title: "Maximum", statement: "Find the largest element." }));
+    expect(second.heading.y >= pair.bounds.y + pair.bounds.height ||
+      second.heading.x >= pair.bounds.x + pair.bounds.width).toBe(true);
+    expect(parseToolJson(await call("get_notebook_content")).summary)
+      .toMatchObject({ headings: 2, problems: 2, checkpoints: 0, sections: 0, dividers: 0 });
   });
 
   it("supports full 9-step external agent workflow over Streamable HTTP (/mcp) with live bidirectional WS sync", async () => {
@@ -768,6 +795,11 @@ describe("DSA Notebook MCP End-to-End (Streamable HTTP + STDIO + Live Browser WS
     expect(promptText).toContain("Largest Element in an Array");
     expect(promptText).toContain("[14, 3, 27, 9, 41, 18]");
     expect(promptText).toContain("codeBlockId");
+    for (const text of [instructions, promptText]) {
+      expect(text).toContain("create_problem_note");
+      expect(text).toContain("divider");
+      expect(text).toContain("checkpoint");
+    }
 
     const stdioPath = path.resolve(process.cwd(), "dist/mcp-stdio.mjs");
     const stdioTransport = new StdioClientTransport({
@@ -783,6 +815,7 @@ describe("DSA Notebook MCP End-to-End (Streamable HTTP + STDIO + Live Browser WS
     expect(stdioClient.getInstructions()).toContain("DSA Notebook");
     const stdioTools = await stdioClient.listTools();
     expect(stdioTools.tools.length).toBeLessThanOrEqual(35);
+    expect(stdioTools.tools.map(t => t.name)).toContain("create_problem_note");
     const stdioPrompts = await stdioClient.listPrompts();
     expect(stdioPrompts.prompts.map((p) => p.name)).toContain("teach_concept");
   });

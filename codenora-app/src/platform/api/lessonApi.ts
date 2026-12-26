@@ -177,52 +177,19 @@ function getAuthHeader(token?: string): Record<string, string> {
       }
     } catch {}
   }
-  if (!effectiveToken) {
-    effectiveToken = "token_mock_teacher";
-  }
-  return { Authorization: `Bearer ${effectiveToken}` };
-}
-
-async function fetchWithAuthRetry(
-  url: string,
-  options: RequestInit,
-  token?: string,
-): Promise<Response> {
-  let res = await fetch(url, options);
-  if (res.status === 401 && token !== "token_mock_teacher") {
-    // Attempt self-healing retry with valid fallback teacher token
-    const fallbackHeaders = {
-      ...(options.headers as Record<string, string>),
-      Authorization: "Bearer token_mock_teacher",
-    };
-    const retryRes = await fetch(url, { ...options, headers: fallbackHeaders });
-    if (retryRes.ok) {
-      try {
-        if (typeof window !== "undefined" && window.localStorage) {
-          const raw = window.localStorage.getItem("smart_zero_teacher_auth");
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            parsed.token = "token_mock_teacher";
-            window.localStorage.setItem("smart_zero_teacher_auth", JSON.stringify(parsed));
-          }
-        }
-      } catch {}
-      return retryRes;
-    }
-  }
-  return res;
+  return effectiveToken ? { Authorization: `Bearer ${effectiveToken}` } : {};
 }
 
 export const lessonApi = {
   async listLessons(token?: string, baseUrl = ""): Promise<LessonRecord[]> {
     const headers: Record<string, string> = { ...getAuthHeader(token) };
-    const res = await fetchWithAuthRetry(resolveApiUrl("/api/lessons", baseUrl), { headers }, token);
+    const res = await fetch(resolveApiUrl("/api/lessons", baseUrl), { headers });
     return handleResponse<LessonRecord[]>(res);
   },
 
   async getLesson(id: string, token?: string, baseUrl = ""): Promise<LessonWithActivities> {
     const headers: Record<string, string> = { ...getAuthHeader(token) };
-    const res = await fetchWithAuthRetry(resolveApiUrl(`/api/lessons/${encodeURIComponent(id)}`, baseUrl), { headers }, token);
+    const res = await fetch(resolveApiUrl(`/api/lessons/${encodeURIComponent(id)}`, baseUrl), { headers });
     return handleResponse<LessonWithActivities>(res);
   },
 
@@ -231,11 +198,11 @@ export const lessonApi = {
       "Content-Type": "application/json",
       ...getAuthHeader(token),
     };
-    const res = await fetchWithAuthRetry(resolveApiUrl("/api/lessons", baseUrl), {
+    const res = await fetch(resolveApiUrl("/api/lessons", baseUrl), {
       method: "POST",
       headers,
       body: JSON.stringify(input),
-    }, token);
+    });
     return handleResponse<LessonRecord>(res);
   },
 
@@ -249,20 +216,20 @@ export const lessonApi = {
       "Content-Type": "application/json",
       ...getAuthHeader(token),
     };
-    const res = await fetchWithAuthRetry(resolveApiUrl(`/api/lessons/${encodeURIComponent(id)}`, baseUrl), {
+    const res = await fetch(resolveApiUrl(`/api/lessons/${encodeURIComponent(id)}`, baseUrl), {
       method: "PUT",
       headers,
       body: JSON.stringify(updates),
-    }, token);
+    });
     return handleResponse<LessonRecord>(res);
   },
 
   async deleteLesson(id: string, token?: string, baseUrl = ""): Promise<boolean> {
     const headers: Record<string, string> = { ...getAuthHeader(token) };
-    const res = await fetchWithAuthRetry(resolveApiUrl(`/api/lessons/${encodeURIComponent(id)}`, baseUrl), {
+    const res = await fetch(resolveApiUrl(`/api/lessons/${encodeURIComponent(id)}`, baseUrl), {
       method: "DELETE",
       headers,
-    }, token);
+    });
     const result = await handleResponse<{ deleted: boolean }>(res);
     return Boolean(result.deleted);
   },
@@ -277,11 +244,11 @@ export const lessonApi = {
       "Content-Type": "application/json",
       ...getAuthHeader(token),
     };
-    const res = await fetchWithAuthRetry(resolveApiUrl(`/api/lessons/${encodeURIComponent(lessonId)}/activities`, baseUrl), {
+    const res = await fetch(resolveApiUrl(`/api/lessons/${encodeURIComponent(lessonId)}/activities`, baseUrl), {
       method: "POST",
       headers,
       body: JSON.stringify(input),
-    }, token);
+    });
     return handleResponse<LessonActivityRecord>(res);
   },
 
@@ -296,14 +263,13 @@ export const lessonApi = {
       "Content-Type": "application/json",
       ...getAuthHeader(token),
     };
-    const res = await fetchWithAuthRetry(
+    const res = await fetch(
       resolveApiUrl(`/api/lessons/${encodeURIComponent(lessonId)}/activities/${encodeURIComponent(activityId)}`, baseUrl),
       {
         method: "PUT",
         headers,
         body: JSON.stringify(updates),
       },
-      token,
     );
     return handleResponse<LessonActivityRecord>(res);
   },
@@ -315,13 +281,12 @@ export const lessonApi = {
     baseUrl = "",
   ): Promise<boolean> {
     const headers: Record<string, string> = { ...getAuthHeader(token) };
-    const res = await fetchWithAuthRetry(
+    const res = await fetch(
       resolveApiUrl(`/api/lessons/${encodeURIComponent(lessonId)}/activities/${encodeURIComponent(activityId)}`, baseUrl),
       {
         method: "DELETE",
         headers,
       },
-      token,
     );
     const result = await handleResponse<{ deleted: boolean }>(res);
     return Boolean(result.deleted);

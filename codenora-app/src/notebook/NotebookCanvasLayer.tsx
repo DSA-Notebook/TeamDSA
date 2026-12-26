@@ -88,6 +88,7 @@ export interface NotebookCanvasLayerProps {
   learningSession?: LearningSessionState | null;
   pages?: readonly NotebookPageRecord[];
   writingId?: string;
+  lessonCard?: React.ReactNode;
   onChangeBlocks: (next: NotebookBlock[]) => void;
   onExecuteDsaAction?: (
     toolName: string,
@@ -116,6 +117,7 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = ({
   learningSession,
   pages,
   writingId,
+  lessonCard,
   onChangeBlocks,
   onExecuteDsaAction,
   onNavigatePageLink,
@@ -247,10 +249,51 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = ({
     if (found) {
       pendingFocusEditRef.current = null;
       setSelectedId(found.id);
-      setEditingId(found.id);
+      if (found.kind === "checklist") {
+        pendingItem.current = found.items[0]?.id;
+        setEditingId(null);
+      } else setEditingId(found.id);
     }
   }, [blocks]);
   const zoomRef = useRef<number>(1);
+  const pendingItem = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!pendingItem.current) return;
+    const field = Array.from(layerRef.current?.querySelectorAll<HTMLInputElement>("[data-check-item]") ?? [])
+      .find(input => input.dataset.checkItem === pendingItem.current);
+    pendingItem.current = undefined;
+    field?.focus();
+    field?.select();
+  }, [blocks]);
+
+  // Keep the command list inside the clipped canvas, including at non-unit zoom.
+  React.useLayoutEffect(() => {
+    if (!slashQuery) return;
+    const layer = layerRef.current;
+    const menu = layer?.querySelector<HTMLElement>(".nb-slash-menu");
+    if (!layer || !menu) return;
+    const bounds = layer.getBoundingClientRect();
+    const z = zoomRef.current;
+    menu.style.transform = "";
+    menu.style.maxHeight = "";
+    menu.style.width = Math.min(286, (bounds.width - 24) / z) + "px";
+    const rect = menu.getBoundingClientRect();
+    const topInset = bounds.width < 600 ? 10 : 76;
+    const above = (menu.parentElement?.getBoundingClientRect().top ?? rect.top) - bounds.top - 60 - topInset;
+    const below = bounds.bottom - rect.top - (bounds.width < 600 ? 114 : 76);
+    const flip = below < rect.height && above > below;
+    menu.style.maxHeight = Math.min(310, Math.max(110, (flip ? above : below) / z)) + "px";
+    const height = menu.getBoundingClientRect().height;
+    const dx = Math.max(bounds.left + 10 - rect.left, Math.min(0, bounds.right - 10 - rect.right));
+    const dy = flip ? bounds.top + topInset + above - height - rect.top : 0;
+    menu.style.transform = `translate(${dx/z}px,${dy/z}px)`;
+    const option = menu.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (option) {
+      const box = option.getBoundingClientRect();
+      const list = menu.getBoundingClientRect();
+      menu.scrollTop += (Math.min(0, box.top - list.top) + Math.max(0, box.bottom - list.bottom)) / z;
+    }
+  }, [slashQuery]);
   const activeTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const existingPageNames = useMemo(
     () => (pages ?? []).map((p) => p.name),
@@ -608,6 +651,7 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = ({
   const handleWheelPassThrough = (e: React.WheelEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;
     if (
+      (target?.closest(".lesson-body,.lesson-track,.lesson-options") && !e.ctrlKey && !e.metaKey) ||
       target?.closest(".nb-code-view") ||
       target?.closest(".nb-sticky-body") ||
       target?.tagName === "TEXTAREA"
@@ -1256,8 +1300,9 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = ({
     setSlashQuery(null);
 
     if (cmd.action.type === "dsa_tool") {
-      updateBlock(block.id, { content: cleaned });
       if (onExecuteDsaAction) {
+        const before = new Set(excalidrawAPI?.getSceneElements?.().map(el => el.id));
+        let result;
         const appState = excalidrawAPI?.getAppState?.() as
           | {
               offsetLeft?: number;
@@ -1275,12 +1320,27 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = ({
             (spawnX + 120 + (appState.scrollX ?? 0)) * z + (appState.offsetLeft ?? 0);
           const clientY =
             (spawnY + 36 + (appState.scrollY ?? 0)) * z + (appState.offsetTop ?? 0);
-          onExecuteDsaAction(cmd.action.toolName, cmd.action.args, {
+          result = onExecuteDsaAction(cmd.action.toolName, cmd.action.args, {
             clientX,
             clientY,
           });
         } else {
-          onExecuteDsaAction(cmd.action.toolName, cmd.action.args);
+          result = onExecuteDsaAction(cmd.action.toolName, cmd.action.args);
+        }
+        if (!result.ok) {
+          excalidrawAPI?.setToast?.({ message: result.error || "Could not insert component" });
+          return;
+        }
+        if (!cleaned && block.kind === "richtext") {
+          onChangeBlocks(blocksRef.current.filter(b => b.id !== block.id));
+          setEditingId(null);
+        } else updateBlock(block.id, { content: cleaned });
+        const added = excalidrawAPI?.getSceneElements?.().filter(el => !before.has(el.id));
+        if (added?.length) {
+          excalidrawAPI?.setViewport?.({
+            target: added, fit: "scale-down",
+            offsets: { top: 100, bottom: 120, left: 32, right: 32 },
+          });
         }
       }
       return;
@@ -3436,7 +3496,22 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = ({
                       className="nb-code-line-actions"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {linkedSteps.map((sIdx) => (
+                      {linkedSteps.length > 1 ? (
+                        <select
+                          className={`nb-code-step-select ${isActiveStepLine ? "nb-code-step-pill--active" : ""}`}
+                          title={`Jump to one of ${linkedSteps.length} linked steps`}
+                          aria-label={`Steps linked to line ${ln}`}
+                          value={linkedSteps.includes(activeStepIdx) ? activeStepIdx : ""}
+                          onChange={(event) => onNavigateLearning?.("goto", Number(event.target.value))}
+                        >
+                          <option value="" disabled>×{linkedSteps.length}</option>
+                          {linkedSteps.map(sIdx => (
+                            <option key={sIdx} value={sIdx}>
+                              {sIdx === activeStepIdx ? `S${sIdx + 1}` : `${sIdx + 1} · ${learningSession?.steps[sIdx]?.title}`}
+                            </option>
+                          ))}
+                        </select>
+                      ) : linkedSteps.map((sIdx) => (
                         <button
                           key={sIdx}
                           type="button"
@@ -3497,6 +3572,7 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = ({
 
     const addItem = () => {
       const nextItem = { id: generateNotebookBlockId("ci"), text: "", checked: false };
+      pendingItem.current = nextItem.id;
       updateBlock(block.id, { items: [...block.items, nextItem] });
     };
 
@@ -3566,6 +3642,7 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = ({
                 type="text"
                 className={`nb-checklist-input ${item.checked ? "nb-checklist-input--done" : ""}`}
                 value={item.text}
+                data-check-item={item.id}
                 placeholder="Edge case or item…"
                 onChange={(e) => updateItem(item.id, { text: e.target.value })}
                 onKeyDown={(e) => {
@@ -3574,6 +3651,7 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = ({
                     addItem();
                   } else if (e.key === "Backspace" && !item.text && block.items.length > 1) {
                     e.preventDefault();
+                    pendingItem.current = block.items[block.items.indexOf(item) - 1]?.id ?? block.items[1]?.id;
                     removeItem(item.id);
                   }
                 }}
@@ -4020,6 +4098,7 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = ({
     } catch {}
   };
 
+  const lesson = lessonCard && <div onWheel={handleWheelPassThrough}>{lessonCard}</div>;
   if (blocks.length === 0 && !deleted) {
     return (
       <div
@@ -4028,7 +4107,7 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = ({
         className="nb-layer"
       >
         <div ref={panRef} className="nb-pan">
-          <div ref={stageRef} className="nb-stage" />
+          <div ref={stageRef} className="nb-stage">{lesson}</div>
         </div>
       </div>
     );
@@ -4141,6 +4220,7 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = ({
       )}
       <div ref={panRef} className="nb-pan">
       <div ref={stageRef} className="nb-stage">
+        {lesson}
         <svg className="nb-attachments-svg" aria-hidden="true">
           {blocks.map((block) => {
             if (block.kind !== "sticky" && block.kind !== "richtext") return null;

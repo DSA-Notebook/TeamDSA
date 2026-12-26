@@ -80,6 +80,25 @@ describe("Phase 3 — Interactive Learning Notebook", () => {
     expect(onFreeze).toHaveBeenCalledWith("@target", "@[target=9]");
   });
 
+  it("keeps repeated links in one selectable control per code line", () => {
+    const engine = makeTwoSumState();
+    const learning = new LearningSessionEngine();
+    const block = createNotebookBlock("code", {x:0,y:0}) as CodeCanvasBlock;
+    block.code = "total += x";
+    for (let i = 0; i < 10; i++) {
+      learning.recordCheckpoint({
+        snapshot: engine.getSnapshot(), title: "Add " + i,
+        codeBlockId: block.id, codeLine: 1,
+      });
+    }
+    const navigate = vi.fn();
+    render(<NotebookCanvasLayer excalidrawAPI={null} blocks={[block]}
+      learningSession={learning.getState()} onChangeBlocks={vi.fn()} onNavigateLearning={navigate} />);
+    const select = screen.getByLabelText("Steps linked to line 1");
+    fireEvent.change(select, { target: { value: "4" } });
+    expect(navigate).toHaveBeenCalledWith("goto", 4);
+  });
+
   it("links code lines bidirectionally with checkpoints and highlights active line", () => {
     const engine = makeTwoSumState();
     const learning = new LearningSessionEngine();

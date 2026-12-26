@@ -238,6 +238,21 @@ describe("Challenger M5 Adversarial Stress & Verification Suite", () => {
   // SECTION 3: Dual-Storage Isolation & Concurrency Verification
   // =========================================================================
   describe("3. Dual-Storage Concurrency & Persona Isolation", () => {
+    beforeEach(() => {
+      vi.spyOn(authApi, "login").mockImplementation(async ({ email }) => {
+        const teacher = email === "teacher@example.com";
+        return {
+          user: {
+            id: email, email, isGuest: false,
+            role: teacher ? "teacher" : "student",
+            name: teacher ? "Dr. Dijkstra" : "Alice Smith",
+          },
+          token: email,
+          expiresAt: Date.now() + 60000,
+        };
+      });
+    });
+
     const AuthStateInspector = () => {
       const auth = usePlatformAuth();
       return (
@@ -250,13 +265,13 @@ describe("Challenger M5 Adversarial Stress & Verification Suite", () => {
 
           <button
             data-testid="btn-demo-teacher"
-            onClick={() => auth.switchPersona("teacher_demo")}
+            onClick={() => auth.login("teacher@example.com", "test")}
           >
             Demo Teacher
           </button>
           <button
             data-testid="btn-demo-student"
-            onClick={() => auth.switchPersona("student_demo")}
+            onClick={() => auth.login("student@example.com", "test")}
           >
             Demo Student
           </button>
@@ -294,7 +309,7 @@ describe("Challenger M5 Adversarial Stress & Verification Suite", () => {
       );
 
       // 1. Activate Demo Teacher
-      act(() => {
+      await act(async () => {
         fireEvent.click(screen.getByTestId("btn-demo-teacher"));
       });
 
@@ -306,7 +321,7 @@ describe("Challenger M5 Adversarial Stress & Verification Suite", () => {
       expect(window.sessionStorage.getItem(STUDENT_STORAGE_KEY)).toBeNull();
 
       // 2. Activate Demo Student
-      act(() => {
+      await act(async () => {
         fireEvent.click(screen.getByTestId("btn-demo-student"));
       });
 
@@ -362,7 +377,7 @@ describe("Challenger M5 Adversarial Stress & Verification Suite", () => {
       expect(screen.getByTestId("auth-is-authenticated")).toHaveTextContent("false");
     });
 
-    it("endures rapid concurrent alternating persona switches without race conditions", () => {
+    it("endures rapid concurrent alternating persona switches without race conditions", async () => {
       render(
         <PlatformAuthProvider ownerWindow={window} ownerDocument={document}>
           <AuthStateInspector />
@@ -370,7 +385,7 @@ describe("Challenger M5 Adversarial Stress & Verification Suite", () => {
       );
 
       // 20 rapid alternating clicks
-      act(() => {
+      await act(async () => {
         for (let i = 0; i < 20; i++) {
           if (i % 2 === 0) {
             fireEvent.click(screen.getByTestId("btn-demo-teacher"));
@@ -528,7 +543,7 @@ describe("Challenger M5 Adversarial Stress & Verification Suite", () => {
       });
     });
 
-    it("strictly mounts AuthPortal when student attempts direct URL navigation to /teacher", async () => {
+    it("shows the role restriction when a signed-in student navigates to /teacher", async () => {
       window.history.replaceState({}, "", "/teacher");
 
       render(
@@ -545,14 +560,15 @@ describe("Challenger M5 Adversarial Stress & Verification Suite", () => {
 
       await waitFor(() => {
         expect(screen.queryByTestId("mock-teacher-studio")).not.toBeInTheDocument();
-        expect(screen.getByTestId("auth-portal")).toBeInTheDocument();
+        expect(screen.getByTestId("teacher-role-restricted")).toBeInTheDocument();
+        expect(screen.queryByTestId("auth-portal")).not.toBeInTheDocument();
       });
     });
 
     it("transitions from StudentSpace to whiteboard canvas when student triggers exit", async () => {
       render(
         <Router ownerWindow={window} ownerDocument={document}>
-          <AppShell initialMode="student" />
+          <AppShell initialMode="student" currentUser={{ id: "s1", name: "Alice", role: "student" }} />
         </Router>,
       );
 

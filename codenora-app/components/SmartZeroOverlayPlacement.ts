@@ -696,7 +696,7 @@ export function computeIntelligentOverlayPosition(
         x: input.previousPosition.x,
         y: input.previousPosition.y,
         placement: "floating",
-        preferenceBonus: -25,
+        preferenceBonus: targetRect ? -25 : -150,
       });
     }
   }

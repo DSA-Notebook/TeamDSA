@@ -97,8 +97,11 @@ describe("Phase V: Advanced Canvas Manipulation and Visual Editing", () => {
     expect(movedB.y).toBe(150);
 
     const arrow = els.find((e) => e.id === "conn_ab") as any;
-    expect(arrow.points[1][0]).toBe(360);
-    expect(arrow.points[1][1]).toBe(50);
+    // Edges meet the shape perimeter, leaving both node labels unobstructed.
+    expect(arrow.x).toBe(a.x + a.width);
+    expect(arrow.x + arrow.points[1][0]).toBe(movedB.x);
+    expect(arrow.y).toBeCloseTo(138, 0);
+    expect(arrow.y + arrow.points[1][1]).toBeCloseTo(172, 0);
 
     els = updateConnectorProperties(els, "conn_ab", {
       strokeStyle: "dashed",

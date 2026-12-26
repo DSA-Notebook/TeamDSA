@@ -1,6 +1,10 @@
 import React from "react";
 
 const paths = {
+  replay: "M3 4v6h6M3 10a9 9 0 1 1 1 7",
+  pause: "M8 5v14M16 5v14",
+  play: "M6 4l13 8-13 8z",
+  more: "M5 12h.5m6.25 0h.5m6.25 0h.5",
   write: "M14 5l5 5M3 21l5-1L21 7a2 2 0 000-3l-1-1a2 2 0 00-3 0L4 16z",
   contents: "M4 4h16v16H4zM9 4v16M12 9h5m-5 4h4",
   close: "M6 6l12 12M18 6L6 18",

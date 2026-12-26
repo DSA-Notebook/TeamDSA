@@ -43,6 +43,10 @@ export const McpStatusWidget: React.FC<McpStatusWidgetProps> = ({
   const [recentToolPulse, setRecentToolPulse] = useState(false);
   const [socraticHint, setSocraticHint] = useState<SocraticHintResult | null>(null);
 
+  useEffect(() => {
+    setSocraticHint(null);
+  }, [status.dsaState?.version, status.learningSession?.currentStepIndex]);
+
   const isOpen = controlledOpen !== undefined ? controlledOpen : uncontrolledOpen;
   const setIsOpen = (next: boolean) => {
     if (controlledOpen === undefined) {
@@ -309,7 +313,7 @@ export const McpStatusWidget: React.FC<McpStatusWidgetProps> = ({
             </label>
 
             <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-              {status.learningSession && isLessonDismissed && onRestoreLesson && (
+              {status.learningSession && onRestoreLesson && (
                 <button
                   type="button"
                   data-testid="mcp-restore-lesson-btn"
@@ -329,7 +333,7 @@ export const McpStatusWidget: React.FC<McpStatusWidgetProps> = ({
                     cursor: "pointer",
                   }}
                 >
-                  Show timeline
+                  {isLessonDismissed ? "Show timeline" : "Find lesson card"}
                 </button>
               )}
               <button
@@ -337,7 +341,7 @@ export const McpStatusWidget: React.FC<McpStatusWidgetProps> = ({
                 data-testid="mcp-socratic-hint-btn"
                 onClick={() => {
                   if (status.dsaState) {
-                    setSocraticHint(generateSocraticHint(status.dsaState));
+                    setSocraticHint(generateSocraticHint(status.dsaState, undefined, status.learningSession?.title));
                   }
                 }}
                 style={{

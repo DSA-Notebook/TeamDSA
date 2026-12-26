@@ -21,7 +21,7 @@
   [data-testid="dsa-canvas-dropzone"] {
     .notebook-lesson-restore,
     [data-testid="dsa-empty-state"],
-    [data-testid="learning-session-card"],
+    [data-testid="learning-session-card"]:not(.lesson-attached),
     [data-testid="learning-session-card-collapsed"] {
       bottom: 110px !important;
     }
@@ -67,47 +67,30 @@
 // Keep checkpoint navigation clear of the notebook tools.
 [data-testid="dsa-canvas-dropzone"] {
   @media (min-width: 1200px) {
-    &[data-tools-open="true"] [data-testid="learning-session-card"] {
+    &[data-tools-open="true"] [data-testid="learning-session-card"]:not(.lesson-attached) {
       left: min(50%, calc(100% - 734px)) !important;
     }
   }
   @media (min-width: 981px) {
     &[data-contents-open="true"][data-tools-open="false"]
-      [data-testid="learning-session-card"] {
+      [data-testid="learning-session-card"]:not(.lesson-attached) {
       left: max(50%, min(668px, calc(100% - 300px))) !important;
     }
   }
   @media (max-width: 1199px) {
-    &[data-tools-open="true"] [data-testid="learning-session-card"] {
+    &[data-tools-open="true"] [data-testid="learning-session-card"]:not(.lesson-attached) {
       display: none;
     }
   }
   @media (max-width: 1420px) {
     &[data-contents-open="true"][data-tools-open="true"]
-      [data-testid="learning-session-card"] {
+      [data-testid="learning-session-card"]:not(.lesson-attached) {
       display: none;
     }
   }
   @media (max-width: 980px) {
-    &[data-contents-open="true"] [data-testid="learning-session-card"] {
+    &[data-contents-open="true"] [data-testid="learning-session-card"]:not(.lesson-attached) {
       display: none;
-    }
-    [data-testid="learning-session-card"] > div:first-child {
-      flex-wrap: wrap;
-      > div:last-child {
-        flex-wrap: wrap;
-        max-width: 100%;
-      }
-    }
-    [data-testid="lesson-step-source-badge"] {
-      display: none;
-    }
-    [data-testid="lesson-prev-btn"] {
-      white-space: nowrap;
-    }
-    [data-testid="learning-session-card"]
-      div:has(> [data-testid="lesson-prev-btn"]) {
-      flex-wrap: wrap;
     }
   }
 }
@@ -133,7 +116,7 @@
 
 // The timeline tab already provides playback and step selection.
 [data-testid="dsa-canvas-dropzone"]:has(.run-timeline) {
-  [data-testid="learning-session-card"],
+  [data-testid="learning-session-card"]:not(.lesson-attached),
   [data-testid="learning-session-card-collapsed"],
   .notebook-lesson-restore {
     display: none;

@@ -69,6 +69,11 @@ const comparisonOperandSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+const problemWorkflow =
+  "For each new problem, call create_problem_note once before the solution. It creates a level-1 heading and a structured problem block together. Include the statement, examples and constraints when known. A section title, sticky or lesson card cannot replace them. Reuse existing notes on follow-ups. If only one block is missing, add just that kind with create_notebook_block. Skip this for concept-only explanations, hints and edits.";
+const optionalBlocks =
+  "Use create_notebook_block selectively. Use kind 'section' to group related work or compare approaches, 'divider' to separate phases on a crowded page, and 'checkpoint' for a browsable view of an existing learning session when review or comparison helps. One checkpoint block displays all recorded steps. Use add_learning_step to record each step.";
+
 export const DSA_MCP_INSTRUCTIONS = [
   "You are connected to DSA Notebook — a live, stateful Excalidraw DSA whiteboard.",
   "Your goal is to teach and visualize algorithms interactively on the canvas, not just print static text or jump straight to a final answer.",
@@ -78,12 +83,13 @@ export const DSA_MCP_INSTRUCTIONS = [
   "   - If multiple browser sessions are connected, pass the active/most recently active sessionId explicitly on every call and tell the learner which session/notebook you updated.",
   "   - Never overwrite or delete learner-authored blocks (author !== 'ai'). Place new AI blocks clear of existing blocks' (x, y, width, height) bounding boxes.",
   "   - If a tool returns AI_WRITES_PAUSED, stay read-only, inspect state, and ask the learner to resume canvas edits.",
-  "2. Set up concise lesson blocks (for teaching/concept walkthroughs):",
-  "   - Create an AI-authored section (kind: 'section' with title, tint, status, timeComplexity, spaceComplexity) to frame your lesson.",
+  "2. Structure the notebook before teaching.",
+  problemWorkflow,
+  optionalBlocks,
   "   - Create a code block (kind: 'code') BEFORE calling create_learning_session so every step links cleanly via codeBlockId + 1-based codeLine (or codeLines).",
-  "   - Add a compact 'insight' sticky (loop invariant, common trap/initialization rationale, time & space complexity) and an optional 'checklist' for key edge cases.",
-  "   - Place multiple blocks inside a section with explicit non-overlapping x/y coordinates (e.g. side-by-side columns with >= 24px gap).",
-  "3. Build the visualization step by step as navigable checkpoints:",
+  "   - When useful, add a compact 'insight' sticky (loop invariant, common trap/initialization rationale, time & space complexity) and an optional 'checklist' for key edge cases.",
+  "   - When grouping blocks, place them inside the section with explicit non-overlapping x/y coordinates (e.g. side-by-side columns with >= 24px gap).",
+  "3. Build the visualization step by step as navigable timeline steps:",
   "   - Choose an illustrative example that exercises both update and non-update cases (e.g. do not make the input strictly sorted or put the answer at index 0 unless requested).",
   "   - Initialize the structure (create_array, create_linked_list, create_tree, create_graph, create_hashmap, etc.), semantic pointers (create_pointer), tracked variables/reactive formulas (create_variable with expression when dynamic), and initial highlights.",
   "   - Call create_learning_session with initialExplanation, initialStepTitle, codeBlockId, and codeLine to capture Step 1.",
@@ -92,9 +98,11 @@ export const DSA_MCP_INSTRUCTIONS = [
   "   - Finish with a clean final result step (clear_highlights with clearComparisons: true, mark processed cells 'visited', highlight the answer 'found', and optionally annotate_notebook attached to the winning element/node/pointer).",
   "4. Rewind & verify:",
   "   - After recording all lesson steps, call go_to_learning_step({ stepIndex: 0 }) so the learner starts at Step 1 and can step forward/backward with Next/Previous (unless the user asked to leave the canvas on the final state).",
-  "   - Call get_canvas_state (or get_learning_progress) to verify the exact live state before responding.",
+  "   - Verify with get_canvas_state. For a problem, check get_notebook_content for both the heading and the problem statement before finishing.",
   "5. Coaching & safety:",
   "   - When the learner asks for a hint or is stuck, call get_socratic_hint and ask a guiding question without spoiling the final answer.",
+  "   - Pass the learner’s question to get_socratic_hint. Distinguish fixed-width windows, shortest qualifying windows (shrink while valid), and longest valid windows (repair violations). Explain the positivity assumption for sum thresholds.",
+  "   - The explanation card follows the active step automatically. Keep one concise idea per step. Link only lines executed at that step and give the learner a prediction to test. Avoid one sticky per step.",
   "   - Never pass clearExisting: true to load_pattern unless the learner explicitly asks to replace existing work.",
   "   - Pass frames: [] to create_call_stack when starting recursion at depth 0.",
   "6. Chat response structure:",
@@ -156,14 +164,14 @@ function formatError(err: unknown) {
 const describeSchema = zodToJsonSchema as unknown as (schema: z.ZodTypeAny) => unknown;
 
 const coreTools = new Set([
-  "list_sessions", "list_structures", "get_canvas_state", "get_socratic_hint",
+  "list_sessions", "get_canvas_state", "get_socratic_hint",
   "create_array", "update_array_element", "swap_elements", "create_window",
   "create_linked_list", "create_stack", "create_queue", "create_tree", "create_graph",
   "create_dp_table", "dp_set_cell", "create_hashmap", "load_pattern",
   "create_pointer", "move_pointer", "step_pointer", "create_variable", "set_variable",
   "evaluate_expression", "compare_elements", "highlight_elements", "clear_highlights",
   "create_learning_session", "add_learning_step", "get_learning_session", "go_to_learning_step",
-  "get_notebook_content", "create_notebook_block", "annotate_notebook",
+  "get_notebook_content", "create_problem_note", "create_notebook_block", "annotate_notebook",
 ]);
 
 export function createDsaMcpServer(
@@ -1196,7 +1204,7 @@ export function createDsaMcpServer(
   registerDsaTool(
     "list_sessions",
     "List Sessions",
-    "List connected browser whiteboard sessions and their active notebooks/pages. Always call this first; when multiple sessions are connected, pass the target sessionId explicitly on subsequent tool calls.",
+    "Call this first to list connected whiteboards. For a new problem, inspect get_notebook_content then call create_problem_note for its heading and statement. When multiple sessions are connected, pass the target sessionId explicitly on subsequent tool calls.",
     {},
   );
 
@@ -1206,7 +1214,7 @@ export function createDsaMcpServer(
   registerDsaTool(
     "create_learning_session",
     "Create Learning Session",
-    "Start the interactive step-by-step checkpoint timeline on the whiteboard. To link steps to code lines, create a 'code' notebook block first and pass its ID as codeBlockId. Supply initialExplanation to capture Step 1 from the current canvas state.",
+    "Start the interactive timeline. For a new problem use create_problem_note first. A checkpoint block can display the recorded steps for review. To link steps to code lines, create a 'code' notebook block first and pass its ID as codeBlockId. Supply initialExplanation to capture Step 1 from the current canvas state.",
     {
       title: z.string().min(1).describe("Lesson title shown to the learner, e.g. 'Finding the Largest Element in an Array'."),
       topic: z.string().optional().describe("Optional DSA topic tag, e.g. 'Arrays / Linear Scan'."),
@@ -1376,9 +1384,28 @@ export function createDsaMcpServer(
   );
 
   registerDsaTool(
+    "create_problem_note",
+    "Create Problem Heading and Problem Note",
+    "Use once for each new DSA problem. Adds a heading above a native problem block in one update. Inspect get_notebook_content first and reuse existing work. Omit coordinates for the column left of the default diagram, or set both at the heading's top left clear of diagrams. Keep the solution in separate blocks.",
+    {
+      title: z.string().trim().min(1).describe("Problem name, e.g. Minimum Size Subarray Sum."),
+      heading: z.string().trim().min(1).optional().describe("Defaults to the title. Can add a topic or problem number."),
+      statement: z.string().trim().min(1).describe("State the task, inputs and expected result without giving away the algorithm."),
+      difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+      tags: z.array(z.string()).optional(),
+      examples: z.array(z.object({ input: z.string(), output: z.string(), explanation: z.string().optional() })).optional(),
+      constraints: z.array(z.string()).optional(),
+      x: z.number().optional(),
+      y: z.number().optional(),
+      width: z.number().min(320).optional(),
+      ...targetSessionFields,
+    },
+  );
+
+  registerDsaTool(
     "create_notebook_block",
     "Create Notebook Block",
-    "Create an AI-authored notebook block (author: 'ai') on the active page (heading, richtext, sticky, code, checklist, section, divider, problem, or checkpoint). Omit x/y for auto-placement outside sections, or pass explicit non-overlapping x/y inside a section. Create 'code' blocks before create_learning_session to link steps via codeBlockId.",
+    "For a new problem use create_problem_note. For individual blocks use heading (text, level), problem (title, statement, examples, constraints), checkpoint (layout, showDiffs), section (title, tint), divider (title), richtext, sticky, checklist or code. Omit x/y for automatic placement outside sections. Give explicit positions inside sections. Create code before linking steps.",
     {
       id: z.string().optional(),
       kind: z.enum(["heading", "richtext", "sticky", "code", "checklist", "section", "divider", "problem", "checkpoint"]),
@@ -1774,10 +1801,12 @@ export function createDsaMcpServer(
               "",
               "Follow this workflow:",
               "1. Call list_sessions, then get_canvas_state and get_notebook_content. Keep learner-authored blocks untouched and place new blocks clear of existing ones. Note which sessionId you updated.",
-              "2. Create an AI-authored section framing the lesson (title, tint, status, timeComplexity, spaceComplexity), plus side-by-side non-overlapping blocks: (a) a 'code' block, (b) an 'insight' sticky explaining the loop invariant, initialization/trap rationale, and complexity, and (c) an edge-cases 'checklist'.",
+              problemWorkflow,
+              optionalBlocks,
+              "2. Add linked code. Use a sticky for an insight or a checklist for edge cases only where helpful.",
               "3. Set up the initial data structure, pointers, tracked variables/formulas, and semantic highlights on the canvas. Call create_learning_session with initialExplanation, initialStepTitle, codeBlockId, and 1-based codeLine.",
               "4. Walk through each meaningful iteration incrementally: mutate the canvas (move_pointer, compare_elements with highlightOperands: false when keeping custom highlights, set_variable, highlight_elements), then call add_learning_step linked to the active codeBlockId + codeLine with a clear 'what + why + invariant' explanation.",
-              "5. Finish with a clean result checkpoint (clear_highlights with clearComparisons: true, mark processed items 'visited', highlight the answer 'found', and attach an annotate_notebook insight sticky to the key element/node).",
+              "5. Finish with a clean result checkpoint (clear_highlights with clearComparisons: true, mark processed items 'visited', highlight the answer 'found', and annotate the key element only if useful).",
               "6. Call go_to_learning_step({ stepIndex: 0 }) so the learner starts at Step 1 and can step through with Next/Previous, then verify with get_canvas_state.",
               "7. End with a concise chat summary covering core idea, invariant, matching code, step trace, complexity, edge cases, and blocks added.",
             ].join("\n"),
@@ -1810,7 +1839,10 @@ export function createDsaMcpServer(
               `Run a live step-by-step walkthrough of "${algorithm}" on the DSA Notebook whiteboard.`,
               input ? `Input: ${input}.` : "Choose a concise input that demonstrates the key decision branches.",
               `Use ${language || "python"} if creating a code block.`,
-              "Inspect with list_sessions, get_canvas_state, and get_notebook_content first. Create a linked code block if none matches, record every meaningful state transition via create_learning_session + add_learning_step (linked via codeBlockId/codeLine), rewind to stepIndex 0, verify with get_canvas_state, and summarize the trace and complexity.",
+              "Inspect with list_sessions, get_canvas_state, and get_notebook_content first.",
+              problemWorkflow,
+              optionalBlocks,
+              "Create a linked code block if none matches, record every meaningful state transition via create_learning_session + add_learning_step (linked via codeBlockId/codeLine), rewind to stepIndex 0, verify with get_canvas_state, and summarize the trace and complexity.",
             ].join("\n"),
           },
         },

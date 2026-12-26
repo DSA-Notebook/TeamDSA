@@ -64,10 +64,10 @@ export interface ViewportSafeOffsets {
 }
 
 export const DEFAULT_SAFE_VIEWPORT_OFFSETS: Required<ViewportSafeOffsets> = {
-  top: 108,
+  top: 156,
   right: 28,
-  bottom: 148,
-  left: 88,
+  bottom: 232,
+  left: 100,
 };
 
 /**
@@ -99,15 +99,16 @@ export function focusOnElements(
       ? appState.height
       : 760;
 
+  const measured = appState?.width && appState.height;
   const rawTop = offsets?.top ?? DEFAULT_SAFE_VIEWPORT_OFFSETS.top;
   const rawBottom = offsets?.bottom ?? DEFAULT_SAFE_VIEWPORT_OFFSETS.bottom;
   const rawLeft = offsets?.left ?? DEFAULT_SAFE_VIEWPORT_OFFSETS.left;
   const rawRight = offsets?.right ?? DEFAULT_SAFE_VIEWPORT_OFFSETS.right;
 
   const safeOffsets: Required<ViewportSafeOffsets> = {
-    top: Math.min(rawTop, Math.round(viewH * 0.2)),
+    top: measured ? Math.min(rawTop, Math.round(viewH * 0.2)) : rawTop,
     right: Math.min(rawRight, Math.round(viewW * 0.12)),
-    bottom: Math.min(rawBottom, Math.round(viewH * 0.22)),
+    bottom: measured ? Math.min(rawBottom, Math.round(viewH * 0.22)) : rawBottom,
     left: Math.min(rawLeft, Math.round(viewW * 0.14)),
   };
 
@@ -129,7 +130,7 @@ export function focusOnElements(
   // Use "contain" to gracefully expand medium diagrams into unused canvas space,
   // while keeping "scale-down" when a single tiny shape would zoom above 1.35x.
   const effectiveFit: "contain" | "scale-down" =
-    fit === "contain" || (idealZoom >= 0.75 && idealZoom <= 1.35)
+    fit === "contain" || (measured && idealZoom >= 0.75 && idealZoom <= 1.35)
       ? "contain"
       : "scale-down";
 

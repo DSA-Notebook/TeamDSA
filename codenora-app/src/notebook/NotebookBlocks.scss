@@ -114,6 +114,9 @@
 }
 
 .nb-section-actions {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -123,8 +126,11 @@
 }
 
 .nb-section-header:hover .nb-section-actions,
+.nb-section-actions:focus-within,
 .nb-block--selected .nb-section-actions,
 .nb-section-actions--pinned {
+  position: static;
+  pointer-events: auto;
   opacity: 1;
 }
 
@@ -621,7 +627,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: 5px;
   width: 100%;
   min-width: max-content;
   box-sizing: border-box;
@@ -648,7 +654,7 @@
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  margin-left: 6px;
+  margin-left: 0;
 }
 
 .nb-code-line--active-step {
@@ -673,6 +679,19 @@
   font-weight: 700;
   cursor: pointer;
   line-height: 1;
+}
+
+.nb-code-step-select {
+  width: 59px;
+  height: 19px;
+  padding: 0 2px;
+  border-radius: 5px;
+  border: 1px solid #ccddf8;
+  color: #2459c7;
+  background: #f1f6ff;
+  font: 600 10px/1.3 Inter, system-ui, sans-serif;
+  cursor: pointer;
+  option { color: #202b3c; background: white; }
 }
 
 .nb-code-step-pill--active {
@@ -2031,6 +2050,8 @@
 
 /* Slash Command Menu */
 .nb-slash-menu {
+  box-sizing: border-box;
+  overscroll-behavior: contain;
   position: absolute;
   left: 0;
   top: 100%;
