@@ -69,6 +69,38 @@ const comparisonOperandSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+export const DSA_MCP_INSTRUCTIONS = [
+  "You are connected to DSA Notebook — a live, stateful Excalidraw DSA whiteboard.",
+  "Your goal is to teach and visualize algorithms interactively on the canvas, not just print static text or jump straight to a final answer.",
+  "",
+  "Standard Interactive Workflow:",
+  "1. Inspect first: call list_sessions, then get_canvas_state and get_notebook_content before editing.",
+  "   - If multiple browser sessions are connected, pass the active/most recently active sessionId explicitly on every call and tell the learner which session/notebook you updated.",
+  "   - Never overwrite or delete learner-authored blocks (author !== 'ai'). Place new AI blocks clear of existing blocks' (x, y, width, height) bounding boxes.",
+  "   - If a tool returns AI_WRITES_PAUSED, stay read-only, inspect state, and ask the learner to resume canvas edits.",
+  "2. Set up concise lesson blocks (for teaching/concept walkthroughs):",
+  "   - Create an AI-authored section (kind: 'section' with title, tint, status, timeComplexity, spaceComplexity) to frame your lesson.",
+  "   - Create a code block (kind: 'code') BEFORE calling create_learning_session so every step links cleanly via codeBlockId + 1-based codeLine (or codeLines).",
+  "   - Add a compact 'insight' sticky (loop invariant, common trap/initialization rationale, time & space complexity) and an optional 'checklist' for key edge cases.",
+  "   - Place multiple blocks inside a section with explicit non-overlapping x/y coordinates (e.g. side-by-side columns with >= 24px gap).",
+  "3. Build the visualization step by step as navigable checkpoints:",
+  "   - Choose an illustrative example that exercises both update and non-update cases (e.g. do not make the input strictly sorted or put the answer at index 0 unless requested).",
+  "   - Initialize the structure (create_array, create_linked_list, create_tree, create_graph, create_hashmap, etc.), semantic pointers (create_pointer), tracked variables/reactive formulas (create_variable with expression when dynamic), and initial highlights.",
+  "   - Call create_learning_session with initialExplanation, initialStepTitle, codeBlockId, and codeLine to capture Step 1.",
+  "   - For EACH meaningful iteration/transition: mutate the live whiteboard (move_pointer/step_pointer, compare_elements, set_variable, highlight_elements, swap_elements, etc.), then call add_learning_step with a crisp title, clear 'what + why + invariant' explanation, and matching codeBlockId + codeLine.",
+  "   - Use semantic highlight styles consistently: 'target' (initial/goal), 'current' (active element), 'compare' (compared operand), 'found' (new best / match / answer), 'visited' (already processed), 'eliminated' (discarded search space), 'warning' (violation/trap).",
+  "   - Finish with a clean final result step (clear_highlights with clearComparisons: true, mark processed cells 'visited', highlight the answer 'found', and optionally annotate_notebook attached to the winning element/node/pointer).",
+  "4. Rewind & verify:",
+  "   - After recording all lesson steps, call go_to_learning_step({ stepIndex: 0 }) so the learner starts at Step 1 and can step forward/backward with Next/Previous (unless the user asked to leave the canvas on the final state).",
+  "   - Call get_canvas_state (or get_learning_progress) to verify the exact live state before responding.",
+  "5. Coaching & safety:",
+  "   - When the learner asks for a hint or is stuck, call get_socratic_hint and ask a guiding question without spoiling the final answer.",
+  "   - Never pass clearExisting: true to load_pattern unless the learner explicitly asks to replace existing work.",
+  "   - Pass frames: [] to create_call_stack when starting recursion at depth 0.",
+  "6. Chat response structure:",
+  "   - Give a concise summary matching the whiteboard: (a) core idea & invariant, (b) matching code snippet with line numbers, (c) step-by-step trace matching recorded checkpoints, (d) time/space complexity & edge cases, (e) blocks added & sessionId updated.",
+].join("\n");
+
 function formatSuccess(result: Record<string, unknown>) {
   return {
     content: [
@@ -139,10 +171,15 @@ export function createDsaMcpServer(
   profile: "full" | "core" = "full",
 ): McpServer {
   const specialized = new Map<string, { description: string; shape: z.ZodRawShape }>();
-  const server = new McpServer({
-    name: "dsa-notebook",
-    version: "1.0.0",
-  });
+  const server = new McpServer(
+    {
+      name: "dsa-notebook",
+      version: "1.0.0",
+    },
+    {
+      instructions: DSA_MCP_INSTRUCTIONS,
+    },
+  );
 
   const registerDsaTool = (
     name: string,
@@ -1076,10 +1113,10 @@ export function createDsaMcpServer(
   registerDsaTool(
     "compare_elements",
     "Compare Elements",
-    "Compare two DSA values (array elements and/or variables), visualize the comparison on the canvas, and return the evaluated relation.",
+    "Compare two DSA values (array elements, structure nodes, and/or variables), visualize the comparison badge on the canvas, and return the evaluated relation and boolean result.",
     {
-      left: comparisonOperandSchema.describe("Left operand (array_element or variable)."),
-      right: comparisonOperandSchema.describe("Right operand (array_element or variable)."),
+      left: comparisonOperandSchema.describe("Left operand (array_element, structure_node, or variable)."),
+      right: comparisonOperandSchema.describe("Right operand (array_element, structure_node, or variable)."),
       operator: z
         .enum(["<", "<=", ">", ">=", "==", "!="])
         .optional()
@@ -1088,7 +1125,7 @@ export function createDsaMcpServer(
       highlightOperands: z
         .boolean()
         .optional()
-        .describe("Whether to highlight compared array cells (default true)."),
+        .describe("Whether to highlight compared cells/nodes (default true; set false to preserve custom highlights)."),
       append: z
         .boolean()
         .optional()
@@ -1100,7 +1137,7 @@ export function createDsaMcpServer(
   registerDsaTool(
     "highlight_elements",
     "Highlight Elements",
-    "Highlight one or more indices or nodeIds semantically across any DSA structure (e.g. 'current', 'target', 'found', 'visited', 'eliminated').",
+    "Highlight indices or nodeIds semantically across any DSA structure. Recommended styles: 'target' (initial/goal), 'current' (active), 'compare' (operand), 'found' (new best/answer), 'visited' (processed), 'eliminated' (discarded), 'warning' (trap).",
     {
       arrayId: z.string().optional().describe("ID of the array (alias for structureId)."),
       structureId: z.string().optional().describe("ID of any DSA structure."),
@@ -1141,7 +1178,7 @@ export function createDsaMcpServer(
   registerDsaTool(
     "get_canvas_state",
     "Get Canvas State",
-    "Read the full canonical DSA whiteboard state, including arrays, pointers, variables, highlights, comparisons, user-drawn annotations/notes, and current canvas selection.",
+    "Read the full canonical DSA whiteboard state (structures, pointers, variables, highlights, comparisons, user-drawn annotations, selection) plus active learningSession and learningProgress. Call before editing and again to verify final state.",
     {
       ...targetSessionFields,
     },
@@ -1159,7 +1196,7 @@ export function createDsaMcpServer(
   registerDsaTool(
     "list_sessions",
     "List Sessions",
-    "List connected browser whiteboard sessions and their active notebooks/pages.",
+    "List connected browser whiteboard sessions and their active notebooks/pages. Always call this first; when multiple sessions are connected, pass the target sessionId explicitly on subsequent tool calls.",
     {},
   );
 
@@ -1169,7 +1206,7 @@ export function createDsaMcpServer(
   registerDsaTool(
     "create_learning_session",
     "Create Learning Session",
-    "Start a structured step-by-step DSA visual lesson on the active whiteboard, optionally capturing Step 1 from the current canvas state and explanation.",
+    "Start the interactive step-by-step checkpoint timeline on the whiteboard. To link steps to code lines, create a 'code' notebook block first and pass its ID as codeBlockId. Supply initialExplanation to capture Step 1 from the current canvas state.",
     {
       title: z.string().min(1).describe("Lesson title shown to the learner, e.g. 'Finding the Largest Element in an Array'."),
       topic: z.string().optional().describe("Optional DSA topic tag, e.g. 'Arrays / Linear Scan'."),
@@ -1212,7 +1249,7 @@ export function createDsaMcpServer(
   registerDsaTool(
     "add_learning_step",
     "Add Learning Step",
-    "Record the current canonical DSA whiteboard state and its associated teaching explanation as the next checkpoint step in the active learning session.",
+    "Record the current whiteboard state as the next checkpoint in the active learning session. Call AFTER mutating the canvas for each meaningful step; explain what changed, why (including invariant/edge-case notes), and pass codeBlockId + 1-based codeLine.",
     {
       title: z
         .string()
@@ -1271,7 +1308,7 @@ export function createDsaMcpServer(
   registerDsaTool(
     "go_to_learning_step",
     "Go To Learning Step",
-    "Navigate to a specific zero-based step index in the active learning session and synchronize the whiteboard canvas to that step's checkpoint while preserving handwritten notes.",
+    "Navigate to a specific zero-based step index in the active learning session and synchronize the whiteboard canvas to that checkpoint while preserving handwritten notes. After recording a full lesson, call with stepIndex: 0 so the learner starts at Step 1.",
     {
       stepIndex: z.number().int().min(0).describe("Zero-based step index to jump to."),
       ...targetSessionFields,
@@ -1334,14 +1371,14 @@ export function createDsaMcpServer(
   registerDsaTool(
     "get_notebook_content",
     "Get Notebook Content",
-    "Read all notebook blocks on the active page (headings, notes, stickies, code blocks, problems, sections, checklists, checkpoint views) along with summary counts and the active learning session.",
+    "Read all notebook blocks on the active page (headings, notes, stickies, code blocks, problems, sections, checklists, checkpoint views) with bounding boxes and author tags. Call before creating blocks so new AI blocks never overlap or overwrite learner work.",
     { ...targetSessionFields },
   );
 
   registerDsaTool(
     "create_notebook_block",
     "Create Notebook Block",
-    "Create a new AI-authored notebook block on the active canvas page (heading, richtext, sticky, code, checklist, section, divider, problem, or checkpoint). Clearly tagged with author: 'ai' so learner-authored work remains distinguishable.",
+    "Create an AI-authored notebook block (author: 'ai') on the active page (heading, richtext, sticky, code, checklist, section, divider, problem, or checkpoint). Omit x/y for auto-placement outside sections, or pass explicit non-overlapping x/y inside a section. Create 'code' blocks before create_learning_session to link steps via codeBlockId.",
     {
       id: z.string().optional(),
       kind: z.enum(["heading", "richtext", "sticky", "code", "checklist", "section", "divider", "problem", "checkpoint"]),
@@ -1708,6 +1745,133 @@ export function createDsaMcpServer(
         ],
       };
     },
+  );
+
+  // 8. MCP Teaching & Coaching Prompts
+  server.registerPrompt(
+    "teach_concept",
+    {
+      title: "Teach a DSA Concept Interactively",
+      description:
+        "Guide an interactive step-by-step DSA Notebook lesson with linked code, invariant sticky, edge-case checklist, checkpoints, and a rewind to Step 1.",
+      argsSchema: {
+        concept: z.string().min(1).describe("DSA concept to teach, e.g. 'Finding the Largest Element in an Array'."),
+        example: z.string().optional().describe("Optional example input, e.g. '[14, 3, 27, 9, 41, 18]'."),
+        language: z.string().optional().describe("Optional code language (default 'python')."),
+      },
+    },
+    async ({ concept, example, language }) => ({
+      description: `Interactive DSA Notebook lesson for: ${concept}`,
+      messages: [
+        {
+          role: "user" as const,
+          content: {
+            type: "text" as const,
+            text: [
+              `Teach the DSA concept "${concept}" interactively on the live DSA Notebook whiteboard.`,
+              example ? `Use example input: ${example}.` : "Choose a small, illustrative example that shows both update and non-update cases (avoid trivial sorted inputs).",
+              `Use ${language || "python"} for the linked code block.`,
+              "",
+              "Follow this workflow:",
+              "1. Call list_sessions, then get_canvas_state and get_notebook_content. Keep learner-authored blocks untouched and place new blocks clear of existing ones. Note which sessionId you updated.",
+              "2. Create an AI-authored section framing the lesson (title, tint, status, timeComplexity, spaceComplexity), plus side-by-side non-overlapping blocks: (a) a 'code' block, (b) an 'insight' sticky explaining the loop invariant, initialization/trap rationale, and complexity, and (c) an edge-cases 'checklist'.",
+              "3. Set up the initial data structure, pointers, tracked variables/formulas, and semantic highlights on the canvas. Call create_learning_session with initialExplanation, initialStepTitle, codeBlockId, and 1-based codeLine.",
+              "4. Walk through each meaningful iteration incrementally: mutate the canvas (move_pointer, compare_elements with highlightOperands: false when keeping custom highlights, set_variable, highlight_elements), then call add_learning_step linked to the active codeBlockId + codeLine with a clear 'what + why + invariant' explanation.",
+              "5. Finish with a clean result checkpoint (clear_highlights with clearComparisons: true, mark processed items 'visited', highlight the answer 'found', and attach an annotate_notebook insight sticky to the key element/node).",
+              "6. Call go_to_learning_step({ stepIndex: 0 }) so the learner starts at Step 1 and can step through with Next/Previous, then verify with get_canvas_state.",
+              "7. End with a concise chat summary covering core idea, invariant, matching code, step trace, complexity, edge cases, and blocks added.",
+            ].join("\n"),
+          },
+        },
+      ],
+    }),
+  );
+
+  server.registerPrompt(
+    "walkthrough_algorithm",
+    {
+      title: "Live Algorithm Walkthrough",
+      description:
+        "Trace an algorithm on a concrete input step by step with live comparisons, pointer movement, reactive variables, and checkpoints.",
+      argsSchema: {
+        algorithm: z.string().min(1).describe("Algorithm name, e.g. 'Binary Search' or 'Two Pointers'."),
+        input: z.string().optional().describe("Optional input data, e.g. 'nums = [2, 5, 8, 12, 16], target = 12'."),
+        language: z.string().optional().describe("Optional code language (default 'python')."),
+      },
+    },
+    async ({ algorithm, input, language }) => ({
+      description: `Live algorithm walkthrough for: ${algorithm}`,
+      messages: [
+        {
+          role: "user" as const,
+          content: {
+            type: "text" as const,
+            text: [
+              `Run a live step-by-step walkthrough of "${algorithm}" on the DSA Notebook whiteboard.`,
+              input ? `Input: ${input}.` : "Choose a concise input that demonstrates the key decision branches.",
+              `Use ${language || "python"} if creating a code block.`,
+              "Inspect with list_sessions, get_canvas_state, and get_notebook_content first. Create a linked code block if none matches, record every meaningful state transition via create_learning_session + add_learning_step (linked via codeBlockId/codeLine), rewind to stepIndex 0, verify with get_canvas_state, and summarize the trace and complexity.",
+            ].join("\n"),
+          },
+        },
+      ],
+    }),
+  );
+
+  server.registerPrompt(
+    "socratic_hint",
+    {
+      title: "Socratic Hint (No Spoilers)",
+      description:
+        "Coach the learner from their live whiteboard state using a guiding question without spoiling the final answer.",
+      argsSchema: {
+        question: z.string().optional().describe("Optional question from the learner."),
+      },
+    },
+    async ({ question }) => ({
+      description: "Non-spoiling Socratic hint from the live whiteboard state",
+      messages: [
+        {
+          role: "user" as const,
+          content: {
+            type: "text" as const,
+            text: [
+              "Inspect the live whiteboard using list_sessions, get_canvas_state, get_notebook_content, and get_socratic_hint.",
+              question ? `Learner question: "${question}"` : "The learner wants a gentle nudge on their current canvas state.",
+              "Do NOT spoil the full solution or overwrite learner work. Ask one crisp Socratic guiding question anchored to the exact structure, pointer, variable, or note on the canvas.",
+            ].join("\n"),
+          },
+        },
+      ],
+    }),
+  );
+
+  server.registerPrompt(
+    "review_notebook",
+    {
+      title: "Non-Destructive Notebook Review",
+      description:
+        "Review learner notes, code, and canvas state and attach concise AI sticky annotations without editing learner-authored blocks.",
+      argsSchema: {
+        focus: z.string().optional().describe("Optional focus area, e.g. 'edge cases', 'time complexity', or 'invariant'."),
+      },
+    },
+    async ({ focus }) => ({
+      description: "Non-destructive review of the active DSA Notebook page",
+      messages: [
+        {
+          role: "user" as const,
+          content: {
+            type: "text" as const,
+            text: [
+              "Review the active DSA Notebook page non-destructively.",
+              focus ? `Focus on: ${focus}.` : "Check invariants, potential bugs, edge cases, and complexity claims.",
+              "Call list_sessions, get_notebook_content, and get_canvas_state first. NEVER modify or delete learner-authored blocks. Use annotate_notebook (question, observation, insight, or mistake) attached to the relevant block, pointer, structure, element, or code line, then summarize your feedback concisely in chat.",
+            ].join("\n"),
+          },
+        },
+      ],
+    }),
   );
 
   return server;

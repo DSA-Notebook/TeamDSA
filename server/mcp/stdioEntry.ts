@@ -90,6 +90,13 @@ async function resolveBridgeBaseUrl(): Promise<string> {
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const standalone = args.includes("--standalone");
+  const profileArg = args.find((a) => a.startsWith("--profile="));
+  const rawProfile = (
+    profileArg ? profileArg.slice("--profile=".length) : process.env.DSA_MCP_PROFILE
+  )
+    ?.trim()
+    .toLowerCase();
+  const profile: "full" | "core" = rawProfile === "core" ? "core" : "full";
   const baseUrl = standalone
     ? "standalone"
     : await resolveBridgeBaseUrl();
@@ -98,13 +105,13 @@ async function main(): Promise<void> {
     ? new DsaBridgeHub()
     : createHttpBridgeExecutor(baseUrl);
 
-  const server = createDsaMcpServer(executor);
+  const server = createDsaMcpServer(executor, profile);
   const transport = new StdioServerTransport();
 
   await server.connect(transport);
   // eslint-disable-next-line no-console
   console.error(
-    `[DSA Notebook MCP] STDIO server ready (${standalone ? "standalone mode" : `bridged to ${baseUrl}`})`,
+    `[DSA Notebook MCP] STDIO server ready (profile=${profile}, ${standalone ? "standalone mode" : `bridged to ${baseUrl}`})`,
   );
 }
 

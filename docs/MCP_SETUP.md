@@ -4,12 +4,14 @@
 
 ---
 
-## Choosing an HTTP tool profile
+## Choosing a tool profile (HTTP & STDIO)
 
-Use the default `/mcp` for the full tool list. For a smaller initial list select **Compact tools** in the connection dialog or use `http://localhost:3001/mcp?profile=core`. Reconnect after changing the URL. Both profiles operate on the same notebook. STDIO retains its original tool names.
+Use the default `/mcp` for the full tool list. For a smaller initial list select **Compact tools** in the connection dialog or use `http://localhost:3001/mcp?profile=core`. Reconnect after changing the URL. For STDIO, pass `--profile=core` (or set `DSA_MCP_PROFILE=core`). Both profiles share the same notebook state, teaching instructions, and MCP prompts.
 
 The compact profile exposes 30 frequent tools and two helpers. For example, call `describe_operation` with `{"operation":"linked_list_reverse"}`, then `run_operation` with `{"operation":"linked_list_reverse","args":{"listId":"chain"}}`. Pass any explicit session or page target inside `args`. The same operation schemas validate both profiles.
 
+- The MCP server automatically sends teaching workflow **instructions** on `initialize` (inspect first, preserve learner blocks, link code blocks before recording checkpoints, rewind to Step 1, verify state) so fresh AI clients on any machine follow the same interactive style.
+- Four built-in **MCP prompts** are exposed on both HTTP and STDIO: `teach_concept`, `walkthrough_algorithm`, `socratic_hint`, and `review_notebook`.
 - `load_pattern` on a populated page returns `PAGE_NOT_EMPTY`. Use a blank page or let the learner insert the starter through the palette. Only request `clearExisting: true` for an explicitly authorized replacement.
 - `AI_WRITES_PAUSED` means the learner paused external edits for that page. Inspect with `get_canvas_state` and wait for resume. Commands that highlight or move objects also count as edits.
 - To start recursion at depth zero pass `frames: []` to `create_call_stack`. Omission keeps the sample root frame.

@@ -726,4 +726,64 @@ describe("DSA Notebook MCP End-to-End (Streamable HTTP + STDIO + Live Browser WS
     );
     expect(clearedSession.session).toBeNull();
   });
+
+  it("exposes teaching instructions and reusable prompts on HTTP and STDIO core/full profiles", async () => {
+    const { port } = await bootServerAndBrowser();
+
+    const httpClient = new Client({ name: "instructions-http", version: "1.0.0" });
+    const httpTransport = new StreamableHTTPClientTransport(
+      new URL(`http://127.0.0.1:${port}/mcp`),
+    );
+    await httpClient.connect(httpTransport);
+    cleanups.push(async () => {
+      await httpTransport.close();
+    });
+
+    const instructions = httpClient.getInstructions();
+    expect(instructions).toContain("list_sessions");
+    expect(instructions).toContain("create_learning_session");
+    expect(instructions).toContain("go_to_learning_step");
+
+    const promptsRes = await httpClient.listPrompts();
+    expect(promptsRes.prompts.map((p) => p.name)).toEqual(
+      expect.arrayContaining([
+        "teach_concept",
+        "walkthrough_algorithm",
+        "socratic_hint",
+        "review_notebook",
+      ]),
+    );
+
+    const teachPrompt = await httpClient.getPrompt({
+      name: "teach_concept",
+      arguments: {
+        concept: "Largest Element in an Array",
+        example: "[14, 3, 27, 9, 41, 18]",
+      },
+    });
+    const promptText =
+      teachPrompt.messages[0]?.content.type === "text"
+        ? teachPrompt.messages[0].content.text
+        : "";
+    expect(promptText).toContain("Largest Element in an Array");
+    expect(promptText).toContain("[14, 3, 27, 9, 41, 18]");
+    expect(promptText).toContain("codeBlockId");
+
+    const stdioPath = path.resolve(process.cwd(), "dist/mcp-stdio.mjs");
+    const stdioTransport = new StdioClientTransport({
+      command: process.execPath,
+      args: [stdioPath, "--standalone", "--profile=core"],
+    });
+    const stdioClient = new Client({ name: "instructions-stdio", version: "1.0.0" });
+    await stdioClient.connect(stdioTransport);
+    cleanups.push(async () => {
+      await stdioTransport.close();
+    });
+
+    expect(stdioClient.getInstructions()).toContain("DSA Notebook");
+    const stdioTools = await stdioClient.listTools();
+    expect(stdioTools.tools.length).toBeLessThanOrEqual(35);
+    const stdioPrompts = await stdioClient.listPrompts();
+    expect(stdioPrompts.prompts.map((p) => p.name)).toContain("teach_concept");
+  });
 });
