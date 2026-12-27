@@ -1,3 +1,4 @@
+import {Operations} from "../notebook/ApproachViews";
 import { NotebookIcon } from "../notebook/NotebookIcon";
 import React, { useEffect, useMemo, useState } from "react";
 
@@ -769,6 +770,7 @@ export const DsaVariablePointerPanel: React.FC<
           </nav>
           {activeTab === "live" && (
             <div className="book-scroll book-live">
+              <Operations ops={dsaState?.ops} reset={()=>onExecuteAction("reset_operations",{})}/>
               {/* Pointers */}
               <section>
                 <h3>Pointers</h3>

@@ -1,3 +1,6 @@
+import {buildLesson,validateLesson,type LessonPage} from "../dsa/problemLesson";
+import {arrangeWorkspace, restoreLayout, type Bounds} from "../dsa/workspaceLayout";
+import {defaultPreferences,preferencesSchema,type StudentPreferences} from "../dsa/studentPreferences";
 /**
  * DSA Notebook — Live MCP-to-Whiteboard Session Bridge Hub
  *
@@ -67,6 +70,15 @@ interface InternalBridgeSession {
   };
 }
 
+type BatchUpdate = { id: string; blocks: NotebookBlock[]; error?: string };
+type UndoBatch = {
+  id: string;
+  tool: string;
+  request: string;
+  before: LessonPage;
+  after: LessonPage;
+  pending: LearningStepOperation[];
+};
 export type ServerToBrowserMessage =
   | {
       type: "dsa_state_snapshot";
@@ -98,6 +110,7 @@ export type ServerToBrowserMessage =
       toolName: string;
       state: DsaNotebookState;
       learningSession: LearningSessionState | null;
+      batch?: BatchUpdate;
       replay?: boolean;
       timestamp: number;
     }
@@ -107,6 +120,9 @@ export type ServerToBrowserMessage =
     };
 
 export type BrowserToServerMessage =
+  | {type:"undo_ai_batch";id:string}
+  | {type:"workspace_bounds";obstacles:Bounds[]; measured:Record<string,number>}
+  | {type:"student_preferences"; notebookId:string; preferences: StudentPreferences}
   | {
       type: "user_canvas_sync";
       payload: UserCanvasSyncPayload;
@@ -176,9 +192,12 @@ function engineKey(notebookId: string, pageId: string): string {
 
 export class DsaBridgeHub {
   private wss: WebSocketServer;
+  private batches = new Map<string,UndoBatch>();
+  private workspaceBounds = new Map<string,{obstacles:Bounds[];measured:Record<string,number>}>();
   private pausedPages = new Set<string>();
   private engines = new Map<string, DsaStateEngine>();
   private learningEngines = new Map<string, LearningSessionEngine>();
+  private preferences = new Map<string,StudentPreferences>();
   private notebookBlocksByPage = new Map<string, NotebookBlock[]>();
   private pendingOperations = new Map<string, LearningStepOperation[]>();
   private sessions = new Map<string, InternalBridgeSession>();
@@ -441,6 +460,93 @@ export class DsaBridgeHub {
       return;
     }
 
+    if (msg.type === "workspace_bounds") {
+      this.workspaceBounds.set(engineKey(session.notebookId, session.pageId), {
+        obstacles: msg.obstacles,
+        measured: msg.measured,
+      });
+      return;
+    }
+    if (msg.type === "undo_ai_batch") {
+      const { notebookId, pageId } = session;
+      const key = engineKey(notebookId, pageId);
+      const batch = this.batches.get(key);
+      const engine = this.getOrCreateEngine(notebookId, pageId);
+      const learning = this.getOrCreateLearningEngine(notebookId, pageId);
+      const current = this.getNotebookBlocks(notebookId, pageId);
+      const notify = (error?: string) =>
+        this.broadcastStateToNotebook(
+          notebookId,
+          pageId,
+          "undo_ai_batch",
+          engine.getSnapshot(),
+          learning.getState(),
+          undefined,
+          false,
+          {
+            id: msg.id,
+            blocks: this.getNotebookBlocks(notebookId, pageId),
+            error,
+          },
+        );
+      if (!batch || batch.id !== msg.id) {
+        notify("This undo has expired.");
+        return;
+      }
+      if (batch.tool === "organize_workspace") {
+        this.setNotebookBlocks(
+          notebookId,
+          pageId,
+          restoreLayout(current, batch.before.blocks),
+        );
+      } else {
+        const added = batch.after.blocks.slice(batch.before.blocks.length);
+        const generated = new Map(added.map((b) => [b.id, b]));
+        const timeline = learning.getState();
+        const expected =
+          batch.after.session?.steps[timeline?.currentStepIndex ?? 0]
+            ?.currentSnapshot ?? batch.after.state;
+        const content = (state: DsaNotebookState) =>
+          JSON.stringify([
+            state.structures,
+            state.nodes,
+            state.edges,
+            state.variables,
+            state.pointers,
+            state.windows,
+            state.highlights,
+            state.ops,
+          ]);
+        if (
+          current.some(
+            (b) =>
+              generated.has(b.id) &&
+              b.updatedAt !== generated.get(b.id)?.updatedAt,
+          ) ||
+          timeline?.id !== batch.after.session?.id ||
+          timeline?.steps.length !== batch.after.session?.steps.length ||
+          timeline?.steps.some(
+            (step, i) =>
+              step.updatedAt !== batch.after.session?.steps[i]?.updatedAt,
+          ) ||
+          content(engine.getSnapshot()) !== content(expected)
+        ) {
+          notify("Lesson edited. Undo skipped to keep your changes.");
+          return;
+        }
+        this.setNotebookBlocks(
+          notebookId,
+          pageId,
+          current.filter((b) => !generated.has(b.id)),
+        );
+        engine.loadSnapshot(batch.before.state);
+        learning.loadState(batch.before.session);
+        this.pendingOperations.set(key, batch.pending);
+      }
+      this.batches.delete(key);
+      notify();
+      return;
+    }
     if (msg.type === "set_ai_pause") {
       const { notebookId, pageId } = session;
       const key = engineKey(notebookId, pageId);
@@ -454,6 +560,11 @@ export class DsaBridgeHub {
       return;
     }
 
+    if(msg.type==="student_preferences") {
+      const parsed=preferencesSchema.safeParse(msg.preferences);
+      if(session.notebookId===msg.notebookId && parsed.success) this.preferences.set(session.notebookId,parsed.data);
+      return;
+    }
     if (msg.type === "notebook_switch") {
       session.notebookId = msg.notebookId || DEFAULT_NOTEBOOK_ID;
       session.notebookTitle = msg.notebookTitle || session.notebookTitle;
@@ -475,6 +586,17 @@ export class DsaBridgeHub {
         !learning.getState()
       ) {
         learning.loadState(msg.initialLearningSession);
+      }
+      // A status may have been edited in the index while another page was open.
+      if (Array.isArray(msg.initialNotebookBlocks)) {
+        const local = new Map(msg.initialNotebookBlocks.map(b=>[b.id,b]));
+        const blocks=this.getNotebookBlocks(session.notebookId,session.pageId);
+        this.setNotebookBlocks(session.notebookId,session.pageId,blocks.map(b=>{
+          const newer=local.get(b.id);
+          if (b.kind !== "problem" || newer?.kind !== "problem" || newer.updatedAt <= b.updatedAt) return b;
+          return {...b,status:newer.status,updatedAt:newer.updatedAt,title:newer.title,statement:newer.statement,
+            tags:newer.tags,difficulty:newer.difficulty,constraints:newer.constraints,examples:newer.examples,sourceUrl:newer.sourceUrl};
+        }));
       }
       if (
         Array.isArray(msg.initialNotebookBlocks) &&
@@ -693,6 +815,7 @@ export class DsaBridgeHub {
     learningSession: LearningSessionState | null,
     excludeSocket?: WebSocket,
     replay?: boolean,
+    batch?: BatchUpdate,
   ): void {
     const timestamp = Date.now();
     for (const session of this.sessions.values()) {
@@ -709,6 +832,7 @@ export class DsaBridgeHub {
         state,
         learningSession,
         ...(replay ? { replay: true } : {}),
+        ...(batch ? {batch} : {}),
         timestamp,
       };
       for (const ws of session.sockets) {
@@ -890,6 +1014,7 @@ export class DsaBridgeHub {
     const { engine, notebookId, pageId, sessionId, session } = target;
     const learningEngine = this.getOrCreateLearningEngine(notebookId, pageId);
 
+    let batch:BatchUpdate|undefined;
     let mutating = false;
     let isReplay = false;
     let payload: Record<string, unknown>;
@@ -898,7 +1023,7 @@ export class DsaBridgeHub {
     // dispatch so HTTP, STDIO and explicit page targeting share the same gate.
     if (this.pausedPages.has(engineKey(notebookId, pageId)) &&
         !toolName.startsWith("get_") &&
-        !["list_structures", "evaluate_expression"].includes(toolName)) {
+        !["list_structures", "evaluate_expression","validate_lesson"].includes(toolName)) {
       throw new DsaStateError("AI_WRITES_PAUSED", "Canvas edits are paused on this page. Wait for the learner to resume.");
     }
     const dsaMutationPayload = this.applyDsaMutationTool(engine, toolName, args);
@@ -1079,12 +1204,98 @@ export class DsaBridgeHub {
           };
           break;
         }
+        case "validate_lesson":
+          payload = validateLesson({
+            blocks: this.getNotebookBlocks(notebookId, pageId),
+            state: engine.getSnapshot(),
+            session: learningEngine.getState(),
+          });
+          break;
+        case "create_problem_lesson":
+        case "organize_workspace": {
+          const key = engineKey(notebookId, pageId);
+          const id = String(args.batchId ?? randomUUID());
+          const request = JSON.stringify(args);
+          const previous = this.batches.get(key);
+          if (previous?.id === id) {
+            if (previous.tool !== toolName || previous.request !== request)
+              throw new DsaStateError(
+                "BATCH_CONFLICT",
+                "Use a distinct batchId per operation.",
+              );
+            payload = {
+              batchId: id,
+              replayed: true,
+              validation: validateLesson(previous.after),
+            };
+            break;
+          }
+          const before = {
+            blocks: this.getNotebookBlocks(notebookId, pageId),
+            state: engine.getSnapshot(),
+            session: learningEngine.getState(),
+          };
+          const bounds = this.workspaceBounds.get(key);
+          const after =
+            toolName === "create_problem_lesson"
+              ? buildLesson(
+                  before,
+                  args,
+                  this.preferences.get(notebookId) ?? defaultPreferences,
+                  bounds,
+                )
+              : {
+                  ...before,
+                  blocks: arrangeWorkspace(
+                    before.blocks,
+                    args.preset === "grid" ? "grid" : "teaching",
+                    bounds?.obstacles,
+                    bounds?.measured,
+                  ),
+                };
+          const validation = validateLesson(after);
+          const pending = [...(this.pendingOperations.get(key) ?? [])];
+          if (toolName === "create_problem_lesson") {
+            engine.loadSnapshot(after.state);
+            learningEngine.loadState(after.session);
+            this.pendingOperations.set(key, []);
+          }
+          this.setNotebookBlocks(notebookId, pageId, after.blocks);
+          this.batches.set(key, {
+            id,
+            tool: toolName,
+            request,
+            before,
+            after,
+            pending,
+          });
+          batch = { id, blocks: after.blocks };
+          mutating = true;
+          payload = {
+            batchId: id,
+            blockIds: after.blocks
+              .slice(
+                toolName === "create_problem_lesson" ? before.blocks.length : 0,
+              )
+              .map((b) => b.id),
+            steps: after.session?.steps.length ?? 0,
+            validation,
+          };
+          break;
+        }
+        case "get_student_preferences":
+          payload = {
+            preferences: this.preferences.get(notebookId) ?? defaultPreferences,
+          };
+          break;
         case "get_notebook_content": {
           const blocks = this.getNotebookBlocks(notebookId, pageId);
           const summary = {
             headings: blocks.filter((b) => b.kind === "heading").length,
             sections: blocks.filter((b) => b.kind === "section").length,
-            notes: blocks.filter((b) => b.kind === "richtext" || b.kind === "sticky").length,
+            notes: blocks.filter(
+              (b) => b.kind === "richtext" || b.kind === "sticky",
+            ).length,
             codeBlocks: blocks.filter((b) => b.kind === "code").length,
             dividers: blocks.filter((b) => b.kind === "divider").length,
             problems: blocks.filter((b) => b.kind === "problem").length,
@@ -1093,6 +1304,7 @@ export class DsaBridgeHub {
             aiAuthored: blocks.filter((b) => b.author === "ai").length,
           };
           payload = {
+            preferences: this.preferences.get(notebookId) ?? defaultPreferences,
             blockCount: blocks.length,
             blocks,
             summary,
@@ -1103,51 +1315,88 @@ export class DsaBridgeHub {
         }
         case "create_problem_note": {
           if ((args.x == null) !== (args.y == null)) {
-            throw new DsaStateError("INVALID_POSITION", "Supply both x and y or omit both.");
+            throw new DsaStateError(
+              "INVALID_POSITION",
+              "Supply both x and y or omit both.",
+            );
           }
           const current = this.getNotebookBlocks(notebookId, pageId);
           const width = Math.round(Number(args.width ?? 480));
           const heading = createMcpNotebookBlock(current, {
-            kind: "heading", level: 1, text: (args.heading ?? args.title) as string,
-            width, x: 0, y: 0,
+            kind: "heading",
+            level: 1,
+            text: (args.heading ?? args.title) as string,
+            width,
+            x: 0,
+            y: 0,
           });
           const problem = createMcpNotebookBlock(current, {
-            kind: "problem", title: args.title as string, statement: args.statement as string,
-            difficulty: args.difficulty as CreateMcpNotebookBlockInput["difficulty"],
+            kind: "problem",
+            title: args.title as string,
+            statement: args.statement as string,
+            difficulty:
+              args.difficulty as CreateMcpNotebookBlockInput["difficulty"],
             tags: args.tags as string[] | undefined,
             constraints: args.constraints as string[] | undefined,
             examples: args.examples as CreateMcpNotebookBlockInput["examples"],
-            width, x: 0, y: 0,
+            width,
+            x: 0,
+            y: 0,
           });
           // Reserve the pair as a single rectangle so another note cannot split it.
           const offset = estimateNotebookBlockHeight(heading) + 20;
           const height = offset + estimateNotebookBlockHeight(problem);
           // The default DSA diagram starts at x=120. Keep problem notes to its left.
-          const position = args.x == null
-            ? { x: -width, y: 100 }
-            : { x: Math.round(Number(args.x)), y: Math.round(Number(args.y)) };
+          const position =
+            args.x == null
+              ? { x: -width, y: 100 }
+              : {
+                  x: Math.round(Number(args.x)),
+                  y: Math.round(Number(args.y)),
+                };
           if (args.x == null) {
             for (const block of [...current].sort((a, b) => a.y - b.y)) {
-              if (block.x >= 24 || block.x + block.width <= position.x - 24) continue;
+              if (block.x >= 24 || block.x + block.width <= position.x - 24)
+                continue;
               if (block.y >= position.y + height + 24) break;
-              position.y = Math.max(position.y, block.y + estimateNotebookBlockHeight(block) + 24);
+              position.y = Math.max(
+                position.y,
+                block.y + estimateNotebookBlockHeight(block) + 24,
+              );
             }
           }
           heading.x = problem.x = position.x;
           heading.y = position.y;
           problem.y = position.y + offset;
-          const next = this.setNotebookBlocks(notebookId, pageId, [...current, heading, problem]);
-          this.broadcastNotebookBlocksToNotebook(notebookId, pageId, toolName, next);
-          payload = { heading, problem, bounds: { ...position, width, height }, blockCount: next.length };
+          const next = this.setNotebookBlocks(notebookId, pageId, [
+            ...current,
+            heading,
+            problem,
+          ]);
+          this.broadcastNotebookBlocksToNotebook(
+            notebookId,
+            pageId,
+            toolName,
+            next,
+          );
+          payload = {
+            heading,
+            problem,
+            bounds: { ...position, width, height },
+            blockCount: next.length,
+          };
           break;
         }
         case "create_notebook_block": {
           const current = this.getNotebookBlocks(notebookId, pageId);
-          const block = createMcpNotebookBlock(
-            current,
-            args as unknown as CreateMcpNotebookBlockInput,
-          );
-          const next = this.setNotebookBlocks(notebookId, pageId, [...current, block]);
+          const block = createMcpNotebookBlock(current, {
+            language: this.preferences.get(notebookId)?.preferredLanguage,
+            ...args,
+          } as unknown as CreateMcpNotebookBlockInput);
+          const next = this.setNotebookBlocks(notebookId, pageId, [
+            ...current,
+            block,
+          ]);
           this.broadcastNotebookBlocksToNotebook(
             notebookId,
             pageId,
@@ -1194,7 +1443,8 @@ export class DsaBridgeHub {
         }
         case "annotate_notebook": {
           const current = this.getNotebookBlocks(notebookId, pageId);
-          const category = ((args.category as StickyCategory | undefined) ?? "question");
+          const category =
+            (args.category as StickyCategory | undefined) ?? "question";
           const block = createMcpNotebookBlock(current, {
             kind: "sticky",
             category,
@@ -1203,7 +1453,10 @@ export class DsaBridgeHub {
             nearBlockId: args.targetBlockId as string | undefined,
             attachment: args.attachment as NoteAttachment | undefined,
           });
-          const next = this.setNotebookBlocks(notebookId, pageId, [...current, block]);
+          const next = this.setNotebookBlocks(notebookId, pageId, [
+            ...current,
+            block,
+          ]);
           this.broadcastNotebookBlocksToNotebook(
             notebookId,
             pageId,
@@ -1265,6 +1518,7 @@ export class DsaBridgeHub {
         latestSession,
         undefined,
         isReplay,
+        batch,
       );
     }
 

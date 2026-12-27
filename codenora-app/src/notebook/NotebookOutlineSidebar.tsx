@@ -26,6 +26,12 @@ export interface NotebookOutlineSidebarProps {
   activePageId: string;
   blocks: readonly NotebookBlock[];
   onSelectPage: (pageId: string) => void;
+  onProblemStatus?: (
+    pageId: string,
+    id: string,
+    status: import("./notebookTypes").ProblemBlock["status"],
+  ) => void;
+  onOrganize?:(preset:"grid"|"teaching")=>void;
   onAddPage: () => void;
   onFocusBlock: (block: NotebookBlock) => void;
   onNavigateToBlock?: (pageId: string, blockId: string) => void;
@@ -35,6 +41,8 @@ export interface NotebookOutlineSidebarProps {
 
 const FILTER_OPTIONS: Array<{ id: OutlineFilter; label: string }> = [
   { id: "all", label: "All" },
+  { id: "problems", label: "Problems" },
+  { id: "bookmarks", label: "Bookmarks" },
   { id: "mistakes", label: "Mistakes" },
   { id: "insights", label: "Insights" },
   { id: "questions", label: "Questions" },
@@ -49,6 +57,8 @@ export const NotebookOutlineSidebar: React.FC<NotebookOutlineSidebarProps> = ({
   activePageId,
   blocks,
   onSelectPage,
+  onProblemStatus,
+  onOrganize,
   onAddPage,
   onFocusBlock,
   onNavigateToBlock,
@@ -150,6 +160,7 @@ export const NotebookOutlineSidebar: React.FC<NotebookOutlineSidebarProps> = ({
               <NotebookIcon name="close" />
             </button>
           </header>
+          {onOrganize&&blocks.length>0&&<div className="nb-organize"><label>Organize<select aria-label="Organize workspace" value="" onChange={e=>onOrganize(e.target.value as "grid"|"teaching")}><option value="" disabled>Choose layout</option><option value="grid">Tidy grid</option><option value="teaching">Teaching layout</option></select></label></div>}
           <label className="book-search">
             <NotebookIcon name="search" />
             <input
@@ -180,33 +191,82 @@ export const NotebookOutlineSidebar: React.FC<NotebookOutlineSidebarProps> = ({
                 {!crossPageHits.length && (
                   <p>No results. Try another phrase or filter.</p>
                 )}
-                {crossPageHits.map((hit) => (
-                  <button
-                    type="button"
-                    key={hit.key}
-                    className="book-row book-result"
-                    data-testid={
-                      hit.blockId
-                        ? `outline-item-${hit.blockId}`
-                        : `outline-page-${hit.pageId}`
-                    }
-                    onClick={() => {
-                      if (hit.blockId && onNavigateToBlock)
-                        onNavigateToBlock(hit.pageId, hit.blockId);
-                      else if (hit.blockId && hit.pageId === activePageId) {
-                        const found = blocks.find((b) => b.id === hit.blockId);
-                        if (found) onFocusBlock(found);
-                      } else onSelectPage(hit.pageId);
-                      setSelected(hit.blockId || "");
-                    }}
-                  >
-                    <span>{stripInlineMarkdown(hit.label)}</span>
-                    <small>
-                      {hit.pageName}
-                      {hit.badge && ` · ${hit.badge}`}
-                    </small>
-                  </button>
-                ))}
+                {crossPageHits.map((hit) => {
+                  const items =
+                    pages.find((p) => p.id === hit.pageId)?.notebookBlocks ??
+                    [];
+                  const problem =
+                    filter === "problems" &&
+                    items.find((b) => b.id === hit.blockId);
+                  const mistakes = items.filter(
+                    (b) => b.kind === "sticky" && b.category === "mistake",
+                  ).length;
+                  return (
+                    <div
+                      key={hit.key}
+                      className={problem ? "book-problem" : undefined}
+                    >
+                      <button
+                        type="button"
+                        key={hit.key}
+                        className="book-row book-result"
+                        data-testid={
+                          hit.blockId
+                            ? `outline-item-${hit.blockId}`
+                            : `outline-page-${hit.pageId}`
+                        }
+                        onClick={() => {
+                          if (hit.blockId && onNavigateToBlock)
+                            onNavigateToBlock(hit.pageId, hit.blockId);
+                          else if (hit.blockId && hit.pageId === activePageId) {
+                            const found = blocks.find(
+                              (b) => b.id === hit.blockId,
+                            );
+                            if (found) onFocusBlock(found);
+                          } else onSelectPage(hit.pageId);
+                          setSelected(hit.blockId || "");
+                        }}
+                      >
+                        <span>{stripInlineMarkdown(hit.label)}</span>
+                        <small>
+                          {hit.pageName}
+                          {hit.badge && ` · ${hit.badge}`}
+                        </small>
+                        {problem &&
+                          problem.kind === "problem" &&
+                          problem.tags.length > 0 && (
+                            <small>{problem.tags.join(" · ")}</small>
+                          )}
+                      </button>
+                      {problem && problem.kind === "problem" && (
+                        <div>
+                          <select
+                            className="nb-progress"
+                            aria-label={"Status for " + problem.title}
+                            value={problem.status ?? "learning"}
+                            onChange={(e) =>
+                              onProblemStatus?.(
+                                hit.pageId,
+                                problem.id,
+                                e.target.value as typeof problem.status,
+                              )
+                            }
+                          >
+                            <option value="learning">Learning</option>
+                            <option value="needs_revision">
+                              Needs revision
+                            </option>
+                            <option value="mastered">Mastered</option>
+                          </select>
+                          <small>
+                            {mistakes} mistake{mistakes === 1 ? "" : "s"} on
+                            page
+                          </small>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </section>
             ) : (
               <>

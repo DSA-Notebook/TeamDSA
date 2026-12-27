@@ -1,3 +1,4 @@
+import { rebasePage } from "../../notebook/notebookTransfer";
 /**
  * SMART ZERO Educational Platform — Whiteboard Pages Manager
  * Feature: Named Whiteboard Pages & Expandable Bottom Section Drawer
@@ -20,6 +21,10 @@ type PageLearningSession =
 type PageNotebookBlock = import("../../notebook/notebookTypes").NotebookBlock;
 
 export interface WhiteboardPage {
+  problemGroupId?: string;
+  approachLabel?: string;
+  sharedProblemId?: string;
+  initialInput?:PageState;
   dsaState?: PageState;
   learningSession?: PageLearningSession | null;
   notebookBlocks?: PageNotebookBlock[];
@@ -36,6 +41,10 @@ export interface WhiteboardPage {
 }
 
 export interface AddPageOptions {
+  problemGroupId?: string;
+  approachLabel?: string;
+  sharedProblemId?: string;
+
   name?: string;
   dsaState?: PageState;
   learningSession?: PageLearningSession | null;
@@ -170,7 +179,7 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
 
   // Sync to localStorage & parent notebookStore whenever pages change
   useEffect(() => {
-    try {
+    if (!initialPages) try {
       localStorage.setItem(storageKey, JSON.stringify(pages));
     } catch {}
     onPagesChange?.(pages, activePageId);
@@ -260,6 +269,7 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
     const newPage: WhiteboardPage = {
       id: `page_${now}_${Math.random().toString(36).slice(2, 7)}`,
       lessonId,
+      problemGroupId:opts?.problemGroupId,approachLabel:opts?.approachLabel,sharedProblemId:opts?.sharedProblemId,
       name: opts?.name?.trim() || `Page ${newIndex + 1}`,
       orderIndex: newIndex,
       elements: [],
@@ -270,11 +280,13 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
 
     if (state) newPage.dsaState = { ...state, pageId: newPage.id };
     if (opts?.learningSession !== undefined) {
-      newPage.learningSession = opts.learningSession;
+      newPage.learningSession = JSON.parse(JSON.stringify(opts.learningSession));
     }
     if (opts?.notebookBlocks) {
       newPage.notebookBlocks = JSON.parse(JSON.stringify(opts.notebookBlocks));
     }
+    if(opts?.problemGroupId && state)newPage.initialInput={...state};
+    rebasePage(newPage,lessonId,newPage.id);
     setPages((prev) => [...prev, newPage]);
     setActivePageId(newPage.id);
 
@@ -292,6 +304,19 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
   React.useImperativeHandle(addPageRef, () => handleAddPage);
   React.useImperativeHandle(switchPageRef, () => handleSwitchPage);
 
+  // Approach tabs and the page drawer share the same display name.
+  useEffect(()=>{
+    if(!initialPages)return;
+    setPages(prev=>{
+      const next=prev.map(page=>{
+        const latest=initialPages.find(p=>p.id===page.id);
+        return latest?.approachLabel && latest.approachLabel!==page.approachLabel && (latest.updatedAt>=page.updatedAt || !page.approachLabel)
+          ? {...page,name:latest.approachLabel,approachLabel:latest.approachLabel,problemGroupId:latest.problemGroupId,sharedProblemId:latest.sharedProblemId} :page;
+      });
+      return next.some((p,i)=>p!==prev[i])?next:prev;
+    });
+  },[initialPages]);
+
   // Duplicate page
   const handleDuplicatePage = (pageToDup: WhiteboardPage, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -302,6 +327,7 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
       ...pageToDup,
       id: `page_${now}_${Math.random().toString(36).slice(2, 7)}`,
       name: `${pageToDup.name} (Copy)`,
+      approachLabel:pageToDup.approachLabel?`${pageToDup.approachLabel} (Copy)`:undefined,
       orderIndex: pages.length,
       createdAt: now,
       updatedAt: now,
@@ -319,7 +345,7 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
           notebookBlocks: source.notebookBlocks,
         }),
       ) as WhiteboardPage;
-      if (copy.dsaState) copy.dsaState.pageId = copy.id;
+      rebasePage(copy, lessonId, copy.id);
       return [...prev, copy];
     });
   };
@@ -387,7 +413,7 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
     }
     setPages((prev) =>
       prev.map((p) =>
-        p.id === pageId ? { ...p, name: renameText.trim(), updatedAt: Date.now() } : p,
+        p.id === pageId ? { ...p, name: renameText.trim(),approachLabel:p.approachLabel?renameText.trim():undefined, updatedAt: Date.now() } : p,
       ),
     );
     setEditingPageId(null);

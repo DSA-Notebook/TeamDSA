@@ -1,3 +1,19 @@
+import {
+  pruneGuide,
+  lostNodes,
+  treeInfo,
+  comparePrimitiveValues,
+  configureGuide,
+  recordCall,
+  syncCalls,
+  trackListRoots,
+  rangeColors,
+  type RangeKind,
+  type GraphGuide,
+  type DpGuide,
+  type CallRecord,
+} from "./structureGuides";
+
 /**
  * DSA Notebook — Canonical Stateful DSA Model & Engine
  *
@@ -71,6 +87,7 @@ export interface LinkedListNode {
 }
 
 export interface LinkedListStructure {
+  relink?:{index:number;before:number|null;after:number|null};
   kind: "linked_list";
   id: string;
   label?: string;
@@ -83,12 +100,14 @@ export interface LinkedListStructure {
 }
 
 export interface StackItemNode {
+  arrayIndex?:number;
   elementId: string;
   index: number;
   value: DsaPrimitiveValue;
 }
 
 export interface StackStructure {
+  lastAction?:string;
   kind: "stack";
   id: string;
   label?: string;
@@ -99,12 +118,14 @@ export interface StackStructure {
 }
 
 export interface QueueItemNode {
+  arrayIndex?:number;
   elementId: string;
   index: number;
   value: DsaPrimitiveValue;
 }
 
 export interface QueueStructure {
+  lastAction?:string;
   kind: "queue";
   id: string;
   label?: string;
@@ -123,6 +144,7 @@ export interface TreeNodeData {
 }
 
 export interface TreeStructure {
+  showMetrics?:boolean; subtreeRoot?:string|null;
   kind: "tree";
   id: string;
   label?: string;
@@ -149,6 +171,7 @@ export interface GraphEdgeData {
 }
 
 export interface GraphStructure {
+  guide?:GraphGuide;
   kind: "graph";
   id: string;
   label?: string;
@@ -186,6 +209,7 @@ export interface DpCellData {
 }
 
 export interface DpTableStructure {
+  guide?:DpGuide;
   kind: "dp_table";
   id: string;
   label?: string;
@@ -215,6 +239,7 @@ export type DsaNodeKind =
   | "null_node";
 
 export interface DsaNode {
+  wasReferenced?:boolean; unreachable?:boolean;
   nodeId: string;
   kind: DsaNodeKind;
   value: DsaPrimitiveValue;
@@ -246,6 +271,7 @@ export interface HashMapEntry {
 }
 
 export interface HashMapStructure {
+  feedback?:{kind:"hit"|"miss"|"update";key:string;before?:DsaPrimitiveValue;after?:DsaPrimitiveValue};
   kind: "hashmap";
   id: string;
   label?: string;
@@ -264,6 +290,7 @@ export interface CallStackFrame {
 }
 
 export interface CallStackStructure {
+  calls?:CallRecord[];showTree?:boolean;
   kind: "call_stack";
   id: string;
   label?: string;
@@ -273,6 +300,7 @@ export interface CallStackStructure {
 }
 
 export interface DsaWindow {
+  rangeKind?:RangeKind;
   id: string;
   label?: string;
   structureId: string;
@@ -458,7 +486,11 @@ export interface CanvasSelectionSummary {
   dsaTargets: CanvasSelectionTarget[];
 }
 
+export const zeroOps = { comparisons:0, swaps:0, pointerMoves:0, writes:0, lookups:0, extraVariables:0 };
+export type OperationCounts = typeof zeroOps;
 export interface DsaNotebookState {
+  bundleOrigins?: Record<string, {originX: number; originY: number}>;
+  ops?: OperationCounts;
   notebookId: string;
   pageId: string;
   version: number;
@@ -573,36 +605,6 @@ function parseEditedPrimitive(
   return rawText;
 }
 
-function comparePrimitiveValues(
-  a: DsaPrimitiveValue,
-  b: DsaPrimitiveValue,
-): "<" | ">" | "==" {
-  const aNum =
-    typeof a === "number"
-      ? a
-      : typeof a === "string" && a.trim() !== "" && !Number.isNaN(Number(a))
-        ? Number(a)
-        : null;
-  const bNum =
-    typeof b === "number"
-      ? b
-      : typeof b === "string" && b.trim() !== "" && !Number.isNaN(Number(b))
-        ? Number(b)
-        : null;
-
-  if (aNum !== null && bNum !== null) {
-    if (aNum < bNum) return "<";
-    if (aNum > bNum) return ">";
-    return "==";
-  }
-
-  const aStr = String(a);
-  const bStr = String(b);
-  if (aStr < bStr) return "<";
-  if (aStr > bStr) return ">";
-  return "==";
-}
-
 function evaluateOperator(
   relation: "<" | ">" | "==",
   operator: ComparisonOperator,
@@ -686,12 +688,32 @@ export class DsaStateEngine {
     if (!cloned.windows) cloned.windows = {};
     this.state = cloned;
     syncAllPointers(this.state);
+    trackListRoots(this.state);
     syncAllWindows(this.state);
     recalculateAllVariables(this.state);
   }
 
-  private bumpVersion(): void {
+  private count(operation:keyof OperationCounts, amount=1) {
+    const ops = this.state.ops ??= {...zeroOps};
+    ops[operation] += amount;
+  }
+
+  public configureGuide(tool: string, args: Record<string, unknown>) {
+    const result = configureGuide(this.state, tool, args);
+    this.bumpVersion(tool === "linked_list_relink" ? "writes" : undefined);
+    return cloneValue(result);
+  }
+
+  public resetOperations() {
+    this.state.ops = {...zeroOps};
+    this.bumpVersion();
+    return {ops: {...zeroOps}};
+  }
+
+  private bumpVersion(operation?:keyof OperationCounts): void {
+    if (operation) this.count(operation);
     syncAllPointers(this.state);
+    trackListRoots(this.state);
     syncAllWindows(this.state);
     recalculateAllVariables(this.state);
     this.state.version += 1;
@@ -716,7 +738,13 @@ export class DsaStateEngine {
   }
 
   private nextElementId(arrayId: string): string {
-    this.elementSeq += 1;
+    const stack = this.state.structures[arrayId];
+    do {
+      this.elementSeq += 1;
+    } while (
+      stack?.kind === "call_stack" &&
+      stack.calls?.some((f) => f.frameId === arrayId + "_el_" + this.elementSeq)
+    );
     return `${arrayId}_el_${this.elementSeq}`;
   }
 
@@ -1068,6 +1096,7 @@ export class DsaStateEngine {
   }
 
   private relinkLinkedList(list: LinkedListStructure): void {
+    delete list.relink;
     const n = list.nodes.length;
     if (n === 0) {
       list.headId = null;
@@ -1346,7 +1375,7 @@ export class DsaStateEngine {
     const target = array.elements[input.index];
     target.value = input.value;
     array.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
 
     return {
       array: cloneValue(array),
@@ -1403,7 +1432,7 @@ export class DsaStateEngine {
       }
     }
     array.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { array: cloneValue(array) };
   }
 
@@ -1498,7 +1527,7 @@ export class DsaStateEngine {
     }
 
     array.updatedAt = now;
-    this.bumpVersion();
+    this.bumpVersion("writes");
 
     return {
       array: cloneValue(array),
@@ -1560,7 +1589,7 @@ export class DsaStateEngine {
     }
 
     array.updatedAt = now;
-    this.bumpVersion();
+    this.bumpVersion("writes");
 
     return {
       array: cloneValue(array),
@@ -1587,7 +1616,7 @@ export class DsaStateEngine {
       array.elements[input.indexA].value = bVal;
       array.elements[input.indexB].value = aVal;
       array.updatedAt = Date.now();
-      this.bumpVersion();
+      this.bumpVersion("swaps");
     }
 
     return {
@@ -1623,6 +1652,41 @@ export class DsaStateEngine {
     delete this.state.structures[structure.id];
     this.bumpVersion();
     return { removedStructureId: structure.id, kind: structure.kind };
+  }
+
+  public duplicateBundle(copies: Array<{
+    structureId: string;
+    newId: string;
+    originX: number;
+    originY: number;
+  }>) {
+    const before = this.getSnapshot();
+    try {
+      for (const {structureId, newId, originX, originY} of copies) {
+        if (!Number.isFinite(originX) || !Number.isFinite(originY)) {
+          throw new Error("Missing section coordinates");
+        }
+        const {structure} = this.duplicateStructure({structureId, newId});
+        (this.state.bundleOrigins ??= {})[structure.id] = {originX, originY};
+        for (const pointer of Object.values(before.pointers)) {
+          if (pointer.targetStructureId === structureId && pointer.targetIndex != null) {
+            this.createPointer({
+              id: structure.id + "_" + pointer.id,
+              name: pointer.name + "_copy",
+              structureId: structure.id,
+              index: pointer.targetIndex,
+              bindingMode: pointer.bindingMode,
+              color: pointer.color,
+              placement: pointer.placement,
+            });
+          }
+        }
+      }
+      return {ids: copies.map(copy => copy.newId)};
+    } catch (error) {
+      this.loadSnapshot(before);
+      throw error;
+    }
   }
 
   public duplicateStructure(input: {
@@ -1833,9 +1897,18 @@ export class DsaStateEngine {
     const map = this.requireStructure(input.mapId, "hashmap");
     const k = String(input.key).trim();
     if (!k) {
-      throw new DsaStateError("INVALID_INPUT", "HashMap key must be non-empty.");
+      throw new DsaStateError(
+        "INVALID_INPUT",
+        "HashMap key must be non-empty.",
+      );
     }
     let entry = map.entries.find((e) => e.key === k);
+    const before = entry?.value;
+    if (map.feedback?.kind === "hit") {
+      const prior = map.entries.find((e) => e.key === map.feedback?.key);
+      if (prior) delete this.state.highlights[prior.entryId];
+    }
+    delete map.feedback;
     if (entry) {
       if (map.variant === "set") {
         entry.value = true;
@@ -1849,16 +1922,14 @@ export class DsaStateEngine {
         entryId: this.nextElementId(map.id),
         key: k,
         value:
-          map.variant === "set"
-            ? true
-            : input.increment
-              ? 1
-              : (input.value ?? 0),
+          map.variant === "set" ? true : input.increment ? 1 : input.value ?? 0,
       };
       map.entries.push(entry);
     }
+    if (before !== undefined && map.variant === "map")
+      map.feedback = { kind: "update", key: k, before, after: entry.value };
     map.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { hashmap: cloneValue(map), entry: cloneValue(entry) };
   }
 
@@ -1874,8 +1945,9 @@ export class DsaStateEngine {
     }
     const [removed] = map.entries.splice(idx, 1);
     delete this.state.highlights[removed.entryId];
+    delete map.feedback;
     map.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { hashmap: cloneValue(map), removed: true };
   }
 
@@ -1886,6 +1958,7 @@ export class DsaStateEngine {
     const map = this.requireStructure(input.mapId, "hashmap");
     const k = String(input.key).trim();
     const hit = map.entries.find((e) => e.key === k);
+    map.feedback={kind:hit?"hit":"miss",key:k,after:hit?.value};
     for (const [hlId, hl] of Object.entries(this.state.highlights)) {
       if (hl.structureId === map.id) delete this.state.highlights[hlId];
     }
@@ -1897,14 +1970,14 @@ export class DsaStateEngine {
         index: map.entries.indexOf(hit),
         style: "found",
       };
-      this.bumpVersion();
+      this.bumpVersion("lookups");
       return {
         found: true,
         value: map.variant === "set" ? true : hit.value,
         entry: cloneValue(hit),
       };
     }
-    this.bumpVersion();
+    this.bumpVersion("lookups");
     return { found: false, value: null };
   }
 
@@ -1949,12 +2022,14 @@ export class DsaStateEngine {
       createdAt: now,
       updatedAt: now,
     };
+    callStack.calls=frames.map((f,depth)=>({...f,depth}));
     this.state.structures[id] = callStack;
     this.bumpVersion();
     return { callStack: cloneValue(callStack) };
   }
 
   public callStackPush(input: {
+    memoized?: boolean;
     stackId: string;
     fnName: string;
     argsSummary?: string;
@@ -1969,9 +2044,12 @@ export class DsaStateEngine {
       argsSummary: input.argsSummary ?? "",
       status: "active",
     };
+    cs.calls ??= cs.frames.map((f, depth) => ({ ...f, depth }));
     cs.frames.push(frame);
+    recordCall(cs, frame, input.memoized);
+    syncCalls(cs);
     cs.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { callStack: cloneValue(cs), frame: cloneValue(frame) };
   }
 
@@ -1981,17 +2059,28 @@ export class DsaStateEngine {
   }): { callStack: CallStackStructure; popped: CallStackFrame | null } {
     const cs = this.requireStructure(input.stackId, "call_stack");
     if (!cs.frames.length) return { callStack: cloneValue(cs), popped: null };
+    cs.calls ??= cs.frames.map((f, depth) => ({ ...f, depth }));
     const popped = cs.frames.pop() ?? null;
-    if (popped && input.returnValue !== undefined) {
-      popped.returnValue = input.returnValue;
+    if (popped) {
+      if (input.returnValue !== undefined)
+        popped.returnValue = input.returnValue;
       popped.status = "returned";
     }
     if (cs.frames.length > 0) {
       cs.frames[cs.frames.length - 1].status = "active";
     }
     cs.updatedAt = Date.now();
-    this.bumpVersion();
-    return { callStack: cloneValue(cs), popped: popped ? cloneValue(popped) : null };
+    this.bumpVersion("writes");
+    const record = cs.calls.find((f) => f.frameId === popped?.frameId);
+    if (record) {
+      record.status = "returned";
+      record.returnValue = input.returnValue;
+    }
+    syncCalls(cs);
+    return {
+      callStack: cloneValue(cs),
+      popped: popped ? cloneValue(popped) : null,
+    };
   }
 
   // --------------------------------------------------------------------------
@@ -1999,6 +2088,7 @@ export class DsaStateEngine {
   // --------------------------------------------------------------------------
 
   public createWindow(input: {
+    rangeKind?: RangeKind;
     id?: string;
     label?: string;
     structureId?: string;
@@ -2011,21 +2101,43 @@ export class DsaStateEngine {
   }): { window: DsaWindow } {
     const targetId = input.structureId ?? input.arrayId;
     if (!targetId) {
-      throw new DsaStateError("INVALID_INPUT", "create_window requires structureId or arrayId.");
+      throw new DsaStateError(
+        "INVALID_INPUT",
+        "create_window requires structureId or arrayId.",
+      );
     }
     const arr = this.requireArray(targetId);
     if (!this.state.windows) this.state.windows = {};
-    const id = input.id?.trim() || `win_${arr.id}_${Object.keys(this.state.windows).length + 1}`;
+    let number = Object.keys(this.state.windows).length + 1;
+    while (this.state.windows["win_" + arr.id + "_" + number]) number++;
+    const id = input.id?.trim() || "win_" + arr.id + "_" + number;
+    if (!arr.elements.length)
+      throw new DsaStateError(
+        "EMPTY_ARRAY",
+        "A range needs at least one array element.",
+      );
+    for (const pointerId of [input.startPointerId, input.endPointerId]) {
+      if (!pointerId) continue;
+      const ptr =
+        this.state.pointers[pointerId] ??
+        Object.values(this.state.pointers).find((p) => p.name === pointerId);
+      if (!ptr || ptr.targetStructureId !== arr.id || ptr.targetIndex == null)
+        throw new DsaStateError(
+          "INVALID_POINTER",
+          "Use a pointer bound to this array.",
+        );
+    }
     const maxIdx = Math.max(0, arr.elements.length - 1);
     const win: DsaWindow = {
       id,
-      label: input.label?.trim() || "window",
+      rangeKind: input.rangeKind,
+      label: input.label?.trim() || input.rangeKind || "window",
       structureId: arr.id,
       startPointerId: input.startPointerId,
       endPointerId: input.endPointerId,
       startIndex: Math.max(0, Math.min(input.startIndex ?? 0, maxIdx)),
       endIndex: Math.max(0, Math.min(input.endIndex ?? maxIdx, maxIdx)),
-      color: input.color || "#2563eb",
+      color: input.color || rangeColors[input.rangeKind ?? "window"],
     };
     this.state.windows[id] = win;
     this.bumpVersion();
@@ -2266,6 +2378,7 @@ export class DsaStateEngine {
   }
 
   public getLinkedList(listId: string): {
+    unreachable:string[];
     linkedList: LinkedListStructure;
     pointers: DsaPointer[];
     highlights: DsaHighlight[];
@@ -2279,6 +2392,7 @@ export class DsaStateEngine {
     );
     return {
       linkedList: cloneValue(linkedList),
+      unreachable:lostNodes(this.state,linkedList),
       pointers: cloneValue(pointers),
       highlights: cloneValue(highlights),
     };
@@ -2333,7 +2447,7 @@ export class DsaStateEngine {
       list.nodes.map((n) => n.nodeId),
     );
     list.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
 
     return {
       linkedList: cloneValue(list),
@@ -2401,7 +2515,7 @@ export class DsaStateEngine {
       `Node at index ${removeIdx} (${String(removedNode.value)}) was removed.`,
     );
     list.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
 
     return {
       linkedList: cloneValue(list),
@@ -2446,7 +2560,7 @@ export class DsaStateEngine {
     }
     target.value = input.value;
     list.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { linkedList: cloneValue(list), updatedNode: cloneValue(target) };
   }
 
@@ -2461,7 +2575,7 @@ export class DsaStateEngine {
       list.nodes.map((n) => n.nodeId),
     );
     list.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { linkedList: cloneValue(list) };
   }
 
@@ -2533,7 +2647,7 @@ export class DsaStateEngine {
     };
   }
 
-  public stackPush(input: { stackId: string; value: DsaPrimitiveValue }): {
+  public stackPush(input: { arrayIndex?:number; stackId: string; value: DsaPrimitiveValue }): {
     stack: StackStructure;
     pushedItem: StackItemNode;
   } {
@@ -2550,9 +2664,11 @@ export class DsaStateEngine {
       index: stack.items.length,
       value: input.value,
     };
+    if(input.arrayIndex!==undefined)pushedItem.arrayIndex=input.arrayIndex;
+    stack.lastAction="Push · "+String(input.value);
     stack.items.push(pushedItem);
     stack.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { stack: cloneValue(stack), pushedItem: cloneValue(pushedItem) };
   }
 
@@ -2570,6 +2686,7 @@ export class DsaStateEngine {
       );
     }
     const poppedItem = stack.items.pop()!;
+    stack.lastAction="Pop · "+String(poppedItem.value);
     const updatedPointers = this.resyncSequenceDependents(
       stack.id,
       stack.items.map((it) => it.elementId),
@@ -2577,7 +2694,7 @@ export class DsaStateEngine {
       `Top item (${String(poppedItem.value)}) was popped from stack.`,
     );
     stack.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return {
       stack: cloneValue(stack),
       poppedItem: cloneValue(poppedItem),
@@ -2614,8 +2731,9 @@ export class DsaStateEngine {
       style: input.highlightStyle ?? "current",
       label: "top",
     };
+    stack.lastAction="Peek · "+String(top.value);
     stack.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("lookups");
     return { stack: cloneValue(stack), top: cloneValue(top) };
   }
 
@@ -2690,7 +2808,7 @@ export class DsaStateEngine {
     };
   }
 
-  public queueEnqueue(input: { queueId: string; value: DsaPrimitiveValue }): {
+  public queueEnqueue(input: { arrayIndex?:number; queueId: string; value: DsaPrimitiveValue }): {
     queue: QueueStructure;
     enqueuedItem: QueueItemNode;
   } {
@@ -2707,9 +2825,11 @@ export class DsaStateEngine {
       index: queue.items.length,
       value: input.value,
     };
+    if(input.arrayIndex!==undefined)enqueuedItem.arrayIndex=input.arrayIndex;
+    queue.lastAction="Enqueue · "+String(input.value);
     queue.items.push(enqueuedItem);
     queue.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { queue: cloneValue(queue), enqueuedItem: cloneValue(enqueuedItem) };
   }
 
@@ -2727,6 +2847,7 @@ export class DsaStateEngine {
       );
     }
     const dequeuedItem = queue.items.shift()!;
+    queue.lastAction="Dequeue · "+String(dequeuedItem.value);
     queue.items.forEach((it, idx) => {
       it.index = idx;
     });
@@ -2737,7 +2858,7 @@ export class DsaStateEngine {
       `Front item (${String(dequeuedItem.value)}) was dequeued.`,
     );
     queue.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return {
       queue: cloneValue(queue),
       dequeuedItem: cloneValue(dequeuedItem),
@@ -2776,8 +2897,9 @@ export class DsaStateEngine {
       style: input.highlightStyle ?? "current",
       label: "front",
     };
+    queue.lastAction="Peek · "+String(front.value);
     queue.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("lookups");
     return {
       queue: cloneValue(queue),
       front: cloneValue(front),
@@ -3033,6 +3155,7 @@ export class DsaStateEngine {
   }
 
   public getTree(treeId: string): {
+    invalidNodes:string[];
     tree: TreeStructure;
     traversals: {
       inorder: DsaPrimitiveValue[];
@@ -3068,6 +3191,7 @@ export class DsaStateEngine {
     );
     return {
       tree: cloneValue(tree),
+      invalidNodes:[...treeInfo(tree).invalid],
       traversals: { inorder, preorder, postorder, levelOrder },
       pointers: cloneValue(pointers),
       highlights: cloneValue(highlights),
@@ -3091,7 +3215,7 @@ export class DsaStateEngine {
       nodeId: input.nodeId,
     });
     tree.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { tree: cloneValue(tree), insertedNode: cloneValue(insertedNode) };
   }
 
@@ -3171,13 +3295,14 @@ export class DsaStateEngine {
       }
     }
 
+    if(tree.subtreeRoot&&!tree.nodes[tree.subtreeRoot])delete tree.subtreeRoot;
     const updatedPointers = this.detachPointersForRemovedNodes(
       tree.id,
       new Set(removedNodeIds),
       `Node was removed from tree '${tree.id}'.`,
     );
     tree.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
 
     return {
       tree: cloneValue(tree),
@@ -3205,7 +3330,7 @@ export class DsaStateEngine {
     }
     node.value = input.value;
     tree.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { tree: cloneValue(tree), updatedNode: cloneValue(node) };
   }
 
@@ -3220,6 +3345,7 @@ export class DsaStateEngine {
     pathNodeIds: string[];
   } {
     const tree = this.requireStructure(input.treeId, "tree");
+    this.count("lookups");
     const pathNodeIds: string[] = [];
     let foundNodeId: string | null = null;
 
@@ -3441,7 +3567,7 @@ export class DsaStateEngine {
     };
     graph.nodes[nodeId] = addedNode;
     graph.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { graph: cloneValue(graph), addedNode: cloneValue(addedNode) };
   }
 
@@ -3468,13 +3594,14 @@ export class DsaStateEngine {
       }
       return true;
     });
+    pruneGuide(graph);
     const updatedPointers = this.detachPointersForRemovedNodes(
       graph.id,
       new Set([input.nodeId]),
       `Node '${input.nodeId}' was removed from graph '${graph.id}'.`,
     );
     graph.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return {
       graph: cloneValue(graph),
       removedNodeId: input.nodeId,
@@ -3512,7 +3639,7 @@ export class DsaStateEngine {
       node.value = input.value;
     }
     graph.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { graph: cloneValue(graph), updatedNode: cloneValue(node) };
   }
 
@@ -3575,7 +3702,7 @@ export class DsaStateEngine {
       edge.weight = input.weight;
       edge.label = input.label;
       graph.updatedAt = Date.now();
-      this.bumpVersion();
+      this.bumpVersion("writes");
       return { graph: cloneValue(graph), edge: cloneValue(edge) };
     }
 
@@ -3588,7 +3715,7 @@ export class DsaStateEngine {
     };
     graph.edges.push(edge);
     graph.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { graph: cloneValue(graph), edge: cloneValue(edge) };
   }
 
@@ -3611,8 +3738,9 @@ export class DsaStateEngine {
       );
     }
     const [removedEdge] = graph.edges.splice(idx, 1);
+    pruneGuide(graph);
     graph.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { graph: cloneValue(graph), removedEdge: cloneValue(removedEdge) };
   }
 
@@ -3733,7 +3861,7 @@ export class DsaStateEngine {
     const trie = this.requireStructure(input.trieId, "trie");
     const pathNodeIds = this.insertWordIntoTrie(trie, input.word);
     trie.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { trie: cloneValue(trie), pathNodeIds };
   }
 
@@ -3749,6 +3877,7 @@ export class DsaStateEngine {
   } {
     const trie = this.requireStructure(input.trieId, "trie");
     const word = input.word.trim().toLowerCase();
+    this.count("lookups");
     const pathNodeIds: string[] = [trie.rootId];
     let cur: TrieNodeData | undefined = trie.nodes[trie.rootId];
     let matched = true;
@@ -3865,7 +3994,7 @@ export class DsaStateEngine {
       };
     }
     dp.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { dpTable: cloneValue(dp), cell: cloneValue(cell) };
   }
 
@@ -3899,8 +4028,9 @@ export class DsaStateEngine {
     dp.rows = input.rows;
     dp.cols = input.cols;
     dp.cells = nextCells;
+    pruneGuide(dp);
     dp.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { dpTable: cloneValue(dp) };
   }
 
@@ -3929,7 +4059,7 @@ export class DsaStateEngine {
     meta?: Record<string, unknown>;
   }): { node: DsaNode } {
     const res = updateFreeformNode(this.state, input);
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return { node: cloneValue(res.node) };
   }
 
@@ -3969,7 +4099,7 @@ export class DsaStateEngine {
     edge?: DsaEdge;
   } {
     const res = connectFreeformNodes(this.state, this.getIdSequences(), input);
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return cloneValue(res);
   }
 
@@ -3983,7 +4113,7 @@ export class DsaStateEngine {
     clearedFields: Array<{ nodeId: string; field: string }>;
   } {
     const res = disconnectFreeformNodes(this.state, input);
-    this.bumpVersion();
+    this.bumpVersion("writes");
     return res;
   }
 
@@ -4226,7 +4356,7 @@ export class DsaStateEngine {
     }
     pointer.detachedReason = undefined;
     pointer.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("pointerMoves");
 
     return { pointer: cloneValue(this.state.pointers[pointer.id]) };
   }
@@ -4242,7 +4372,7 @@ export class DsaStateEngine {
       input.direction,
       { allowNull: input.allowNull },
     );
-    this.bumpVersion();
+    this.bumpVersion("pointerMoves");
     return { pointer: cloneValue(this.state.pointers[ptr.id]) };
   }
 
@@ -4406,8 +4536,9 @@ export class DsaStateEngine {
       updatedAt: Date.now(),
     };
 
+    const replacing = !!this.state.variables[name];
     this.state.variables[name] = variable;
-    this.bumpVersion();
+    this.bumpVersion(replacing ? "writes" : "extraVariables");
 
     return { variable: cloneValue(this.state.variables[name]) };
   }
@@ -4468,7 +4599,7 @@ export class DsaStateEngine {
       existing.highlight = input.highlight;
     }
     existing.updatedAt = Date.now();
-    this.bumpVersion();
+    this.bumpVersion("writes");
 
     return { variable: cloneValue(this.state.variables[name]), created: false };
   }
@@ -4666,7 +4797,7 @@ export class DsaStateEngine {
       }
     }
 
-    this.bumpVersion();
+    this.bumpVersion("comparisons");
     return { comparison: cloneValue(comparison) };
   }
 
@@ -4999,6 +5130,7 @@ export class DsaStateEngine {
   // --------------------------------------------------------------------------
 
   private removeStructureDependents(structureId: string): void {
+    if (this.state.bundleOrigins) delete this.state.bundleOrigins[structureId];
     for (const [ptrId, ptr] of Object.entries(this.state.pointers)) {
       if (ptr.targetStructureId === structureId) {
         delete this.state.pointers[ptrId];
@@ -5071,6 +5203,7 @@ export class DsaStateEngine {
             if (nextVal !== target.value) {
               target.value = nextVal;
               struct.updatedAt = Date.now();
+              this.count("writes");
               semanticChanged = true;
             }
             break;
@@ -5084,6 +5217,7 @@ export class DsaStateEngine {
             if (nextVal !== target.value) {
               target.value = nextVal;
               struct.updatedAt = Date.now();
+              this.count("writes");
               semanticChanged = true;
             }
             break;
@@ -5098,6 +5232,7 @@ export class DsaStateEngine {
             if (nextVal !== target.value) {
               target.value = nextVal;
               struct.updatedAt = Date.now();
+              this.count("writes");
               semanticChanged = true;
             }
             break;
@@ -5109,6 +5244,7 @@ export class DsaStateEngine {
             if (nextVal !== target.value) {
               target.value = nextVal;
               struct.updatedAt = Date.now();
+              this.count("writes");
               semanticChanged = true;
             }
             break;
@@ -5120,6 +5256,7 @@ export class DsaStateEngine {
             if (nextLabel && nextLabel !== target.label) {
               target.label = nextLabel;
               struct.updatedAt = Date.now();
+              this.count("writes");
               semanticChanged = true;
             }
             break;
@@ -5131,6 +5268,7 @@ export class DsaStateEngine {
             if (nextChar !== target.char) {
               target.char = nextChar;
               struct.updatedAt = Date.now();
+              this.count("writes");
               semanticChanged = true;
             }
             break;
@@ -5146,6 +5284,7 @@ export class DsaStateEngine {
             if (nextVal !== target.value) {
               target.value = nextVal;
               struct.updatedAt = Date.now();
+              this.count("writes");
               semanticChanged = true;
             }
             break;
@@ -5157,6 +5296,7 @@ export class DsaStateEngine {
             if (nextVal !== target.value) {
               target.value = nextVal;
               struct.updatedAt = Date.now();
+              this.count("writes");
               semanticChanged = true;
             }
             break;
@@ -5211,6 +5351,7 @@ export class DsaStateEngine {
             node.label = String(nextVal ?? "");
           }
           node.updatedAt = Date.now();
+          this.count("writes");
           semanticChanged = true;
         }
       }
@@ -5228,6 +5369,7 @@ export class DsaStateEngine {
           ptr.resolvedValue = null;
           ptr.detachedReason = undefined;
           ptr.updatedAt = Date.now();
+          this.count("pointerMoves");
           semanticChanged = true;
         } else if (mv.targetKind === "node" && mv.elementId && this.state.nodes?.[mv.elementId]) {
           const targetNode = this.state.nodes[mv.elementId];
@@ -5238,6 +5380,7 @@ export class DsaStateEngine {
           ptr.resolvedValue = targetNode.value;
           ptr.detachedReason = undefined;
           ptr.updatedAt = Date.now();
+          this.count("pointerMoves");
           semanticChanged = true;
         } else if (mv.targetKind === "structure" && mv.structureId && this.state.structures[mv.structureId]) {
           const s = this.state.structures[mv.structureId];
@@ -5253,6 +5396,7 @@ export class DsaStateEngine {
             ptr.resolvedValue = resolved.value;
             ptr.detachedReason = undefined;
             ptr.updatedAt = Date.now();
+            this.count("pointerMoves");
             semanticChanged = true;
           } catch {
             // Ignore out-of-bounds drag target
@@ -5269,6 +5413,7 @@ export class DsaStateEngine {
         if (nextVal !== variable.value) {
           variable.value = nextVal;
           variable.updatedAt = Date.now();
+          this.count("writes");
           semanticChanged = true;
         }
       }
@@ -5761,6 +5906,15 @@ export function executeDsaMutation(
   args: Record<string, unknown>,
 ): Record<string, unknown> | null {
   switch (toolName) {
+    case "linked_list_relink":
+    case "tree_view":
+    case "graph_traversal":
+    case "dp_explain":
+    case "recursion_view":
+      return engine.configureGuide(toolName,args);
+    case "duplicate_bundle":
+      return engine.duplicateBundle(args.copies as Parameters<DsaStateEngine["duplicateBundle"]>[0]);
+    case "reset_operations": return engine.resetOperations();
     // Array
     case "create_array":
       return engine.createArray({
@@ -5876,6 +6030,7 @@ export function executeDsaMutation(
       });
     case "stack_push":
       return engine.stackPush({
+        arrayIndex:args.arrayIndex as number|undefined,
         stackId: args.stackId as string,
         value: args.value as DsaPrimitiveValue,
       });
@@ -5900,6 +6055,7 @@ export function executeDsaMutation(
       });
     case "queue_enqueue":
       return engine.queueEnqueue({
+        arrayIndex:args.arrayIndex as number|undefined,
         queueId: args.queueId as string,
         value: args.value as DsaPrimitiveValue,
       });
@@ -6266,6 +6422,7 @@ export function executeDsaMutation(
       });
     case "call_stack_push":
       return engine.callStackPush({
+        memoized:args.memoized as boolean|undefined,
         stackId: args.stackId as string,
         fnName: args.fnName as string,
         argsSummary: args.argsSummary as string | undefined,
@@ -6278,6 +6435,7 @@ export function executeDsaMutation(
     // Sliding Windows & Patterns
     case "create_window":
       return engine.createWindow({
+        rangeKind:args.rangeKind as RangeKind|undefined,
         id: args.id as string | undefined,
         label: args.label as string | undefined,
         structureId: args.structureId as string | undefined,

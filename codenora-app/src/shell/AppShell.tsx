@@ -1,3 +1,8 @@
+import type { AppState } from "@excalidraw/excalidraw/types";
+import type { NotebookPageRecord } from "../platform/storage/notebookStore";
+import {useWorkspaceTools} from "../notebook/useWorkspaceTools";
+import {captureInput,syncProblem} from "../notebook/approaches";
+import {defaultPreferences, type StudentPreferences} from "../../../server/dsa/studentPreferences";
 /**
  * SMART ZERO Platform — Master App Shell & Dual-Experience Router
  * Feature F-20: Unified App Shell & Routing
@@ -23,6 +28,9 @@ import { SZ_LAYERS } from "../platform/constants/layers";
 import { SZ_GLASS } from "../platform/constants/liquidGlass";
 import {
   type NotebookRecord,
+  NOTEBOOKS_STORAGE_KEY,
+  loadAllNotebooks,
+  saveAllNotebooks,
   listNotebooksForOwner,
   listGuestNotebooks,
   getActiveNotebookId,
@@ -73,6 +81,7 @@ import { PROBLEM_DIFFICULTY_META } from "../notebook/notebookTypes";
 import {
   createNotebookBlock,
   isBlockInsideSection,
+  maskApproaches,
 } from "../notebook/notebookUtils";
 import {
   buildNotebookTemplate,
@@ -82,7 +91,28 @@ import {
 import { RichTextRenderer } from "../notebook/RichTextRenderer";
 import type { AddPageOptions } from "../components/whiteboard/WhiteboardPagesBar";
 
-export const AppShell: React.FC<AppShellProps> = ({
+import { openLibrary } from "../platform/storage/notebookDatabase";
+
+export const AppShell: React.FC<AppShellProps> = (props) => {
+  const { win } = resolveDomOwnership(null, props.ownerDocument, props.ownerWindow);
+  const [ready, setReady] = useState<"loading" | "ready" | "error">(() => {
+    return win ? "loading" : "ready";
+  });
+  useEffect(() => {
+    if (!win || ready !== "loading") return;
+    let live = true;
+    openLibrary(win, NOTEBOOKS_STORAGE_KEY).then(
+      () => { if (live) setReady("ready"); },
+      () => { if (live) setReady("error"); },
+    );
+    return () => { live = false; };
+  }, [win, ready]);
+  if (ready === "error") return <div role="alert">Could not open your notebooks. Check browser storage and reload. Existing data has been preserved.</div>;
+  if (ready === "loading") return <div role="status">Opening notebooks…</div>;
+  return <NotebookShell {...props} />;
+};
+
+const NotebookShell: React.FC<AppShellProps> = ({
   initialMode,
   initialRoomCode,
   currentUser,
@@ -409,7 +439,15 @@ export const AppShell: React.FC<AppShellProps> = ({
   const currentPage = activeNotebook?.pages.find((p) => p.id === activeNotebook.activePageId)
     ?? activeNotebook?.pages[0];
   const activePageId = currentPage?.id ?? "page-1";
-  const notebookBlocks: NotebookBlock[] = currentPage?.notebookBlocks ?? [];
+  const preferences = activeNotebook?.preferences ?? defaultPreferences;
+  const visitedPage = useRef("");
+  const visitKey = mode==="whiteboard" && activeNotebook ? activeNotebook.id+"/"+activePageId : "";
+  // Mask on the first render too. A learner should never glimpse the answer
+  // while a restored page is being synchronized with the bridge.
+  const originalBlocks = currentPage?.notebookBlocks ?? [];
+  const notebookBlocks = visitKey && visitedPage.current !== visitKey && preferences.hideSolutionsOnRevisit
+    ? maskApproaches(originalBlocks)
+    : originalBlocks;
 
   const persistNotebookBlocks = React.useCallback(
     (nextBlocks: NotebookBlock[]) => {
@@ -417,11 +455,9 @@ export const AppShell: React.FC<AppShellProps> = ({
       if (!current) return;
       const targetPageId = current.activePageId || current.pages[0]?.id;
       const now = Date.now();
-      const updatedPages = current.pages.map((p) =>
-        p.id === targetPageId
-          ? { ...p, notebookBlocks: nextBlocks, updatedAt: now }
-          : p,
-      );
+      const updatedPages = syncProblem(current.pages.map((p) =>
+        p.id === targetPageId ? { ...p, notebookBlocks: nextBlocks, updatedAt: now } : p,
+      ),targetPageId);
       const updatedNb: NotebookRecord = {
         ...current,
         pages: updatedPages,
@@ -430,17 +466,20 @@ export const AppShell: React.FC<AppShellProps> = ({
       activeNotebookRef.current = updatedNb;
       setActiveNotebook(updatedNb);
       syncNotebookPages(current.id, updatedPages, targetPageId, win);
-      try {
-        win?.localStorage?.setItem(
-          `smart_zero_whiteboard_pages_${current.id}`,
-          JSON.stringify(updatedPages),
-        );
-      } catch {}
     },
     [win],
   );
 
+  const savePreferences = (preferences:StudentPreferences) => {
+    const current = activeNotebookRef.current;
+    if (!current) return;
+    const updated={...current, preferences, updatedAt:Date.now()};
+    saveAllNotebooks(loadAllNotebooks(win).map(n=>n.id===current.id?updated:n),win);
+    activeNotebookRef.current=updated;
+    setActiveNotebook(updated);
+  };
   const dsaMcpStatus = useDsaMcpBridge({
+    preferences,
     excalidrawAPI: standaloneApi,
     notebookId: activeNotebook?.id || "default",
     notebookTitle: activeNotebook?.title || "DSA Notebook",
@@ -449,11 +488,75 @@ export const AppShell: React.FC<AppShellProps> = ({
     initialLearningSession: currentPage?.learningSession,
     initialNotebookBlocks: currentPage?.notebookBlocks,
     onRemoteNotebookBlocks: persistNotebookBlocks,
+    ownerDocument: doc,
+    lessonLayout: currentPage?.lessonLayout,
     pageElements: currentPage?.elements,
     pageView: currentPage?.appState,
     ownerWindow: win,
     enabled: mode === "whiteboard",
   });
+
+  const notice = dsaMcpStatus.batchNotice;
+  const undoView = useRef<{
+    id: string;
+    view: Pick<AppState, "scrollX" | "scrollY" | "zoom">;
+    input?: NotebookPageRecord["initialInput"];
+    layout?: LessonLayout;
+  } | null>(null);
+  useEffect(() => {
+    if (!notice || !standaloneApi || !win) return;
+    if (notice.error || notice.tool === "undo_ai_batch") {
+      const previous = undoView.current;
+      if (!notice.error && previous?.id === notice.id) {
+        standaloneApi.setViewport(null);
+        standaloneApi.updateScene({ appState: previous.view });
+        const current = activeNotebookRef.current;
+        if (current) {
+          const pages = current.pages.map((page) =>
+            page.id === activePageId
+              ? {
+                  ...page,
+                  initialInput: previous.input,
+                  lessonLayout: previous.layout,
+                }
+              : page,
+          );
+          activeNotebookRef.current = { ...current, pages };
+          setActiveNotebook(activeNotebookRef.current);
+          syncNotebookPages(current.id, pages, activePageId, win);
+        }
+      }
+      const timer = win.setTimeout(
+        dsaMcpStatus.dismissBatch,
+        notice.error ? 5000 : 2200,
+      );
+      return () => win.clearTimeout(timer);
+    }
+    const { scrollX, scrollY, zoom } = standaloneApi.getAppState();
+    undoView.current = {
+      id: notice.id,
+      view: { scrollX, scrollY, zoom },
+      input: currentPage?.initialInput,
+      layout: currentPage?.lessonLayout,
+    };
+    if (
+      notebookBlocks.length &&
+      (notice.tool === "organize_workspace" || !dsaMcpStatus.learningSession)
+    ) {
+      const start =
+        notice.tool === "organize_workspace"
+          ? 0
+          : notebookBlocks.map((b) => b.kind).lastIndexOf("heading");
+      revealNotebookArea(
+        standaloneApi,
+        pageBounds(
+          notebookBlocks.slice(Math.max(0, start)),
+          standaloneApi.getAppState().width,
+        ),
+        { force: true },
+      );
+    }
+  }, [notice, standaloneApi, win]);
 
   const insertComponent: typeof dsaMcpStatus.executeDsaAction = (tool, args, point) => {
     if (tool === "load_pattern" && activeNotebook && addPageRef.current &&
@@ -476,7 +579,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     if (!state || !current || state.notebookId !== current.id ||
         state.pageId !== current.activePageId) return;
     const pages = current.pages.map((page) => page.id === state.pageId
-      ? { ...page, dsaState: state } : page);
+      ? { ...page, dsaState: state,initialInput:page.problemGroupId&&page.initialInput?page.initialInput:captureInput(page.initialInput,state) } : page);
     activeNotebookRef.current = { ...current, pages };
     syncNotebookPages(current.id, pages, current.activePageId, win);
   }, [dsaMcpStatus.dsaState, win]);
@@ -487,6 +590,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     if (!current) return;
     const targetPageId = current.activePageId || current.pages[0]?.id;
     const sess = dsaMcpStatus.learningSession;
+    if (dsaMcpStatus.dsaState?.pageId !== targetPageId || dsaMcpStatus.dsaState.notebookId !== current.id) return;
     const existing = current.pages.find((p) => p.id === targetPageId);
     if (!existing) return;
     if (existing.learningSession === sess) return;
@@ -498,12 +602,6 @@ export const AppShell: React.FC<AppShellProps> = ({
     );
     activeNotebookRef.current = { ...current, pages };
     syncNotebookPages(current.id, pages, targetPageId, win);
-    try {
-      win?.localStorage?.setItem(
-        `smart_zero_whiteboard_pages_${current.id}`,
-        JSON.stringify(pages),
-      );
-    } catch {}
   }, [dsaMcpStatus.learningSession, activePageId, win]);
 
   const layout = currentPage?.lessonLayout;
@@ -547,7 +645,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         if (!page || current?.activePageId !== activePageId || standaloneApi.isDestroyed) return;
         const area = lessonArea(standaloneApi, page.notebookBlocks ?? [], page.lessonLayout);
         if (page.lessonLayout !== area.layout) saveLessonLayout(area.layout);
-        revealNotebookArea(standaloneApi, area.target);
+        revealNotebookArea(standaloneApi, area.target, {approaches:page.notebookBlocks?.some(b=>b.kind==="problem")});
       });
     };
     frameLesson();
@@ -658,6 +756,12 @@ export const AppShell: React.FC<AppShellProps> = ({
     [persistNotebookBlocks, dsaMcpStatus.syncNotebookBlocks],
   );
 
+  useEffect(() => {
+    if (visitedPage.current === visitKey) return;
+    visitedPage.current = visitKey;
+    if (notebookBlocks !== originalBlocks) handleChangeNotebookBlocks(notebookBlocks);
+  }, [visitKey,notebookBlocks,originalBlocks,handleChangeNotebookBlocks]);
+
   const [writingId, setWritingId] = useState<string>();
   useEffect(() => setWritingId(undefined), [activePageId, activeNotebook?.id]);
 
@@ -673,6 +777,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       const existingBlocks = page?.notebookBlocks ?? [];
 
       const created = createNotebookBlock(kind, {
+        language: current?.preferences?.preferredLanguage,
         x: 160,
         y: 140,
         preset: opts?.preset,
@@ -845,6 +950,31 @@ export const AppShell: React.FC<AppShellProps> = ({
     [standaloneApi, dsaMcpStatus],
   );
 
+  const workspace=useWorkspaceTools({
+    page:currentPage && {...currentPage,initialInput:activeNotebookRef.current?.pages.find(p=>p.id===activePageId)?.initialInput??currentPage.initialInput,
+     dsaState:dsaMcpStatus.dsaState?.pageId===activePageId?dsaMcpStatus.dsaState:currentPage.dsaState,learningSession:dsaMcpStatus.learningSession},
+    pages:activeNotebook?.pages??[],blocks:notebookBlocks,api:standaloneApi,doc,
+    reducedMotion:preferences.reducedMotion,restore:dsaMcpStatus.restoreDsaSnapshot,
+    closePanels:()=>{setIsOutlineOpen(false);setIsPaletteOpen(false);setIsVarPanelOpen(false)},
+    change:handleChangeNotebookBlocks,add:opts=>addPageRef.current?.(opts),
+    go:id=>{
+      if(id!==activePageId)switchPageRef.current?.(id);
+      else {
+        const destination=notebookBlocks.find(b=>b.kind==="section"&&b.groupRole==="approach")??
+          notebookBlocks.find(b=>b.kind==="section")??notebookBlocks.find(b=>b.kind==="problem");
+        if(destination)handleFocusNotebookBlock(destination);
+      }
+    },
+    update:meta=>{
+      const book=activeNotebookRef.current;
+      if(!book)return;
+      const pages=book.pages.map(p=>p.id===activePageId?{...p,...meta,updatedAt:Date.now()}:p);
+      activeNotebookRef.current={...book,pages};
+      setActiveNotebook(activeNotebookRef.current);
+      syncNotebookPages(book.id,pages,activePageId,win);
+    }
+  });
+
   const pinnedProblem = useMemo(
     () =>
       notebookBlocks.find(
@@ -862,12 +992,16 @@ export const AppShell: React.FC<AppShellProps> = ({
     openedPage.current = { api: standaloneApi, id: activePageId };
     if (pendingFocusBlockIdRef.current || currentPage.appState?.zoom ||
         currentPage.elements?.some(e => !e.isDeleted) || !notebookBlocks.length) return;
-    queueMicrotask(() => {
-      if (openedPage.current?.id !== activePageId || openedPage.current.api !== standaloneApi) return;
+    // Wait until Excalidraw has measured the mounted canvas after import.
+    const framePage = () => {
+      if (openedPage.current?.id !== activePageId || openedPage.current.api !== standaloneApi ||
+          standaloneApi.isDestroyed || pendingFocusBlockIdRef.current) return;
       revealNotebookArea(standaloneApi,
         pageBounds(notebookBlocks, standaloneApi.getAppState().width), { force: true });
-    });
-  }, [activePageId, currentPage, notebookBlocks, standaloneApi]);
+    };
+    if (win?.requestAnimationFrame) win.requestAnimationFrame(framePage);
+    else queueMicrotask(framePage);
+  }, [activePageId, currentPage, notebookBlocks, standaloneApi,win]);
 
   // After switching pages from a cross-page search/outline jump, focus the target block
   useEffect(() => {
@@ -969,7 +1103,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       if (!current || pages[0]?.lessonId !== current.id) return;
       pages = pages.map((page) => {
         const saved = current.pages.find((p) => p.id === page.id);
-        return saved ? { ...page, lessonLayout: saved.lessonLayout, dsaState: saved.dsaState ?? page.dsaState,
+        return saved ? { ...page, problemGroupId:saved.problemGroupId,sharedProblemId:saved.sharedProblemId,approachLabel:page.approachLabel??saved.approachLabel,initialInput:saved.initialInput, files: saved.files, lessonLayout: saved.lessonLayout, dsaState: saved.dsaState ?? page.dsaState,
           learningSession:
             saved.learningSession !== undefined
               ? saved.learningSession
@@ -985,14 +1119,26 @@ export const AppShell: React.FC<AppShellProps> = ({
     [win],
   );
 
+  useEffect(() => {
+    if (!standaloneApi || standaloneApi.isDestroyed || !activeNotebook) return;
+    const files = activeNotebook.pages.flatMap(p => Object.values(p.files ?? {}));
+    if (files.length) standaloneApi.addFiles(files);
+  }, [standaloneApi, activeNotebook?.id]);
+
+  const lastScene = useRef("");
   const handleWhiteboardSceneChange = React.useCallback(
     (elements: readonly any[]) => {
       const current = activeNotebookRef.current;
       if (!current) return;
       const targetPageId = current.activePageId || current.pages[0]?.id;
+      const files = standaloneApi?.getFiles?.();
+      const signature = [current.id,targetPageId,Object.keys(files ?? {}).join(","),
+        ...elements.map(e => e.id + ":" + e.version + ":" + e.versionNonce + ":" + e.isDeleted)].join("|");
+      if (signature === lastScene.current) return;
+      lastScene.current = signature;
       const updatedPages = current.pages.map((p) =>
         p.id === targetPageId
-          ? { ...p, elements, updatedAt: Date.now() }
+          ? { ...p, elements, files: files ?? p.files, updatedAt: Date.now() }
           : p,
       );
       activeNotebookRef.current = {
@@ -1001,14 +1147,8 @@ export const AppShell: React.FC<AppShellProps> = ({
         updatedAt: Date.now(),
       };
       syncNotebookPages(current.id, updatedPages, targetPageId, win);
-      try {
-        win?.localStorage?.setItem(
-          `smart_zero_whiteboard_pages_${current.id}`,
-          JSON.stringify(updatedPages),
-        );
-      } catch {}
     },
-    [win],
+    [win, standaloneApi],
   );
 
   const handleQuickJoinSubmit = (e: React.FormEvent) => {
@@ -1026,7 +1166,12 @@ export const AppShell: React.FC<AppShellProps> = ({
     }
   };
 
-  const lessonCard = layout && dsaMcpStatus.learningSession && !isLessonDismissed && (
+  const hidingSolution = notebookBlocks.some(section =>
+    section.kind === "section" && section.solutionHidden &&
+    notebookBlocks.some(child => (child.kind === "checkpoint" ||
+      (child.kind === "code" && dsaMcpStatus.learningSession?.steps.some(step => step.codeBlockId === child.id)))
+      && isBlockInsideSection(child,section)));
+  const lessonCard = !workspace.related && !hidingSolution && layout && dsaMcpStatus.learningSession && !isLessonDismissed && (
     <LearningSessionCard
       key={activePageId}
       layout={layout}
@@ -1097,6 +1242,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   return (
     <div
       ref={containerRef}
+      data-reduced-motion={preferences.reducedMotion}
       className={`smart-zero-app-shell ${className}`}
       data-testid="smart-zero-app-shell"
       style={{
@@ -1203,6 +1349,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               </span>
               <NotebookWorkspaceBar
                 variant="topbar"
+                onPreferences={savePreferences}
                 managerRef={managerRef}
                 onOpenClassroom={() => handleSwitchMode("home")}
                 excalidrawAPI={standaloneApi}
@@ -1794,6 +1941,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     onExcalidrawAPI={(api) => setStandaloneApi(api)}
                     canvasOverlay={
                       <NotebookCanvasLayer
+                        preferredLanguage={preferences.preferredLanguage}
                         key={activePageId}
                         lessonCard={attached ? lessonCard : null}
                         writingId={writingId}
@@ -1801,7 +1949,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                         blocks={notebookBlocks}
                         dsaState={dsaMcpStatus.dsaState}
                         learningSession={dsaMcpStatus.learningSession}
-                        pages={activeNotebook.pages}
+                        workspace={workspace}
+                        pages={activeNotebook.pages.map(p=>p.id===activePageId?{...p,dsaState:dsaMcpStatus.dsaState??p.dsaState,learningSession:dsaMcpStatus.learningSession}:p)}
                         onChangeBlocks={handleChangeNotebookBlocks}
                         onExecuteDsaAction={dsaMcpStatus.executeDsaAction}
                         onNavigatePageLink={handleNavigatePageLink}
@@ -1834,7 +1983,15 @@ export const AppShell: React.FC<AppShellProps> = ({
                     }
                   />
 
-                  {pinnedProblem && (
+                  {workspace.controls}
+                  {notice && !workspace.related && <div className="nb-batch-notice" role="status">
+                    {notice.error ?? (notice.tool==="undo_ai_batch" ? "Change undone" :
+                      <button type="button" disabled={!dsaMcpStatus.bridgeConnected} onClick={dsaMcpStatus.undoBatch}>
+                        <span aria-hidden="true">↶</span> {notice.tool==="organize_workspace"?"Undo AI layout":"Undo AI lesson"}
+                      </button>)}
+                    <button type="button" aria-label="Dismiss AI notice" onClick={dsaMcpStatus.dismissBatch}>×</button>
+                  </div>}
+                  {!workspace.related && pinnedProblem && (
                     <div
                       data-testid="nb-pinned-problem-bar"
                       className="nb-pinned-problem-bar"
@@ -1929,6 +2086,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     <NotebookIcon name="write"/> Write
                   </button>
                   <NotebookOutlineSidebar
+                    onOrganize={!workspace.related?workspace.organize:undefined}
                     isOpen={isOutlineOpen}
                     onToggleOpen={(open) => {
                       setIsOutlineOpen(open);
@@ -1951,6 +2109,18 @@ export const AppShell: React.FC<AppShellProps> = ({
                     }}
                     onFocusBlock={handleFocusNotebookBlock}
                     onNavigateToBlock={handleNavigateToBlock}
+                    onProblemStatus={(pageId,id,status)=>{
+                      const current=activeNotebookRef.current;
+                      if(!current) return;
+                      const items=current.pages.find(p=>p.id===pageId)?.notebookBlocks;
+                      if(!items) return;
+                      const changed=items.map(b=>b.kind==="problem" && b.id===id ? {...b,status,updatedAt:Date.now()} : b);
+                      if(pageId===current.activePageId) return handleChangeNotebookBlocks(changed);
+                      const pages=syncProblem(current.pages.map(p=>p.id===pageId ? {...p,notebookBlocks:changed,updatedAt:Date.now()} : p),pageId);
+                      activeNotebookRef.current={...current,pages};
+                      setActiveNotebook(activeNotebookRef.current);
+                      syncNotebookPages(current.id,pages,current.activePageId,win);
+                    }}
                     onReorderSection={handleReorderSection}
                     ownerDocument={doc}
                   />
@@ -2039,7 +2209,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
                   {!attached && lessonCard}
 
-                  {dsaMcpStatus.learningSession && (isLessonDismissed || (attached && lessonOffscreen)) && (
+                  {!workspace.related && !hidingSolution && dsaMcpStatus.learningSession && (isLessonDismissed || (attached && lessonOffscreen)) && (
                     <div className="notebook-lesson-restore"
                       style={{
                         position: "absolute",

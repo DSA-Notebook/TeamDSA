@@ -1,0 +1,60 @@
+.dsa-guide {
+  display: grid;
+  gap: 7px;
+  padding: 7px;
+  background: #f8fafc;
+  border-radius: 8px;
+  color: #475569;
+  font: 500 12px system-ui;
+  label,
+  div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  input,
+  select,
+  button {
+    font: inherit;
+    background: white;
+    border: 1px solid #dbe2ea;
+    border-radius: 6px;
+    padding: 5px;
+    color: #334155;
+  }
+  input {
+    width: 46px;
+  }
+  select {
+    max-width: 140px;
+  }
+  button {
+    cursor: pointer;
+    color: #1d4ed8;
+    background: #eff6ff;
+    border-color: #dbeafe;
+  }
+  button:hover {
+    background: #dbeafe;
+  }
+  button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+@media (max-width: 760px) {
+  [data-testid="dsa-contextual-toolbar"] {
+    box-sizing: border-box;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    > * {
+      flex-shrink: 0;
+    }
+    [data-testid="ctx-more-btn"] {
+      position: sticky;
+      right: 0;
+      background: white !important;
+    }
+  }
+}

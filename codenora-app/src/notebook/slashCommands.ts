@@ -309,6 +309,7 @@ export function evaluateWritingShortcut(
   selectionEnd: number,
   key: " " | "Enter",
   allowBlockConvert: boolean,
+  preferredLanguage: CodeLanguage = "python",
 ): WritingShortcutResult | null {
   if (selectionStart !== selectionEnd) return null;
   const before = content.slice(0, selectionStart);
@@ -340,7 +341,7 @@ export function evaluateWritingShortcut(
       if (lineBefore === "```") {
         return {
           type: "convert_to_code",
-          language: "python",
+          language: preferredLanguage,
           mode: "replace",
         };
       }
@@ -364,7 +365,7 @@ export function evaluateWritingShortcut(
   const fullLine = `${lineBefore}${lineAfter}`;
   const fenceMatch = lineBefore.match(/^```([a-zA-Z0-9+#]*)$/);
   if (fenceMatch && lineAfter.trim() === "") {
-    const language = normalizeCodeLanguage(fenceMatch[1]);
+    const language = fenceMatch[1] ? normalizeCodeLanguage(fenceMatch[1]) : preferredLanguage;
     if (allowBlockConvert && isSingleLine) {
       return { type: "convert_to_code", language, mode: "replace" };
     }

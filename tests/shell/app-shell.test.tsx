@@ -38,7 +38,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
     window.history.replaceState({}, "", "/");
   });
 
-  it("launches directly into the DSA Notebook whiteboard on '/' with MCP status and keeps legacy library at '/classroom'", () => {
+  it("launches directly into the DSA Notebook whiteboard on '/' with MCP status and keeps legacy library at '/classroom'", async () => {
     window.localStorage.clear();
     window.history.replaceState({}, "", "/");
 
@@ -48,7 +48,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
       </Router>,
     );
 
-    expect(screen.getByText("DSA Notebook")).toBeInTheDocument();
+    expect(await screen.findByText("DSA Notebook")).toBeInTheDocument();
     expect(screen.getByTestId("mock-standalone-canvas")).toBeInTheDocument();
     expect(screen.getByTestId("notebook-workspace-bar")).toBeInTheDocument();
     expect(screen.getByTestId("mcp-status-btn")).toBeInTheDocument();
@@ -68,7 +68,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
     expect(screen.getByText("Notebook 1")).toBeInTheDocument();
   });
 
-  it("renders global navbar with brand, role-scoped mode switcher, and user badge for teachers", () => {
+  it("renders global navbar with brand, role-scoped mode switcher, and user badge for teachers", async () => {
     render(
       <AppShell
         initialMode="teacher"
@@ -80,7 +80,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
       />,
     );
 
-    expect(screen.getByTestId("app-shell-navbar")).toBeInTheDocument();
+    expect(await screen.findByTestId("app-shell-navbar")).toBeInTheDocument();
     expect(screen.getByText("DSA Notebook")).toBeInTheDocument();
     expect(screen.getByTestId("switch-mode-teacher-btn")).toBeInTheDocument();
     expect(screen.getByTestId("switch-mode-whiteboard-btn")).toBeInTheDocument();
@@ -90,7 +90,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
     expect(screen.getByTestId("mock-teacher-studio")).toBeInTheDocument();
   });
 
-  it("allows teacher to switch between Teacher Studio, Whiteboard, and Notebooks", () => {
+  it("allows teacher to switch between Teacher Studio, Whiteboard, and Notebooks", async () => {
     render(
       <AppShell
         initialMode="teacher"
@@ -103,7 +103,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
     );
 
     // Switch to Whiteboard
-    const whiteboardBtn = screen.getByTestId("switch-mode-whiteboard-btn");
+    const whiteboardBtn = await screen.findByTestId("switch-mode-whiteboard-btn");
     fireEvent.click(whiteboardBtn);
     expect(screen.getByTestId("mock-standalone-canvas")).toBeInTheDocument();
 
@@ -113,7 +113,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
     expect(screen.getByTestId("mock-teacher-studio")).toBeInTheDocument();
   });
 
-  it("enforces role guards for personal users and students", () => {
+  it("enforces role guards for personal users and students", async () => {
     window.history.replaceState({}, "", "/teacher");
     const { unmount } = render(
       <Router ownerWindow={window} ownerDocument={document}>
@@ -128,7 +128,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
       </Router>,
     );
 
-    expect(screen.getByTestId("teacher-role-restricted")).toBeInTheDocument();
+    expect(await screen.findByTestId("teacher-role-restricted")).toBeInTheDocument();
     expect(screen.queryByTestId("mock-teacher-studio")).not.toBeInTheDocument();
     unmount();
 
@@ -147,14 +147,14 @@ describe("SMART ZERO AppShell Experience Router", () => {
     );
 
     expect(screen.queryByTestId("switch-mode-teacher-btn")).not.toBeInTheDocument();
-    expect(screen.getByTestId("mock-student-space")).toBeInTheDocument();
+    expect(await screen.findByTestId("mock-student-space")).toBeInTheDocument();
   });
 
-  it("opens quick join modal and transitions into Student Space with pre-filled room code", () => {
+  it("opens quick join modal and transitions into Student Space with pre-filled room code", async () => {
     render(<AppShell initialMode="teacher" />);
 
     // Click "Join Class" button in header
-    const quickJoinBtn = screen.getByTestId("quick-join-class-btn");
+    const quickJoinBtn = await screen.findByTestId("quick-join-class-btn");
     fireEvent.click(quickJoinBtn);
 
     expect(screen.getByTestId("quick-join-modal-overlay")).toBeInTheDocument();
@@ -170,7 +170,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
     expect(screen.getByTestId("mock-student-space")).toHaveTextContent("Room: 456-789");
   });
 
-  it("defaults to student space when current user has student role", () => {
+  it("defaults to student space when current user has student role", async () => {
     render(
       <AppShell
         currentUser={{
@@ -182,7 +182,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
       />,
     );
 
-    expect(screen.getByTestId("mock-student-space")).toBeInTheDocument();
+    expect(await screen.findByTestId("mock-student-space")).toBeInTheDocument();
   });
 
   it("supports typed authApi client methods for login, registration, and profile", async () => {

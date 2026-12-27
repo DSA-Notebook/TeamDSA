@@ -30,6 +30,7 @@ import {
 } from "./dsaCanvasRenderer";
 
 export interface UseDsaMcpBridgeOptions {
+  preferences?: import("../../../server/dsa/studentPreferences").StudentPreferences;
   excalidrawAPI: ExcalidrawImperativeAPI | null;
   notebookId?: string;
   notebookTitle?: string;
@@ -41,6 +42,8 @@ export interface UseDsaMcpBridgeOptions {
   pageElements?: readonly ExcalidrawElement[];
   pageView?: Partial<AppState>;
   ownerWindow?: Window | null;
+  ownerDocument?: Document | null;
+  lessonLayout?: import("../notebook/lessonLayout").LessonLayout;
   enabled?: boolean;
 }
 
@@ -80,7 +83,11 @@ export interface UpdateCheckpointStepInput {
   codeBlockId?: string | null;
 }
 
+type BatchNotice = { id:string; tool:string; error?:string };
 export interface DsaMcpBridgeStatus {
+  batchNotice?:BatchNotice;
+  undoBatch:()=>void;
+  dismissBatch:()=>void;
   bridgeConnected: boolean;
   activeMcpClients: number;
   sessionId: string;
@@ -156,6 +163,7 @@ export function useDsaMcpBridge(
     initialLearningSession,
     initialNotebookBlocks,
     onRemoteNotebookBlocks,
+    ownerDocument,lessonLayout,
     ownerWindow,
     enabled = true,
   } = options;
@@ -166,6 +174,7 @@ export function useDsaMcpBridge(
   const [dsaState, setDsaState] = useState<DsaNotebookState | null>(null);
   const [learningSession, setLearningSession] =
     useState<LearningSessionState | null>(null);
+  const [batchNotice,setBatchNotice]=useState<BatchNotice>();
   const [aiWritesPaused, setAiWritesPausedState] = useState(false);
 
   const [replayFlashVersion, setReplayFlashVersion] = useState(0);
@@ -355,6 +364,17 @@ export function useDsaMcpBridge(
               }
               applyRemoteState(msg.state, msg.learningSession ?? null);
             } else if (msg.type === "dsa_state_update") {
+              if(msg.batch){
+                const {id,blocks,error}=msg.batch;
+                setBatchNotice({id,tool:msg.toolName,error});
+                if(error)return;
+                onRemoteNotebookBlocksRef.current?.(blocks);
+                if(msg.toolName!=="organize_workspace"){
+                  undoStackRef.current=[];
+                  redoStackRef.current=[];
+                  syncHistoryFlags();
+                }
+              }
               recordToolActivity({ tool: msg.toolName, timestamp: msg.timestamp });
               applyRemoteState(msg.state, msg.learningSession ?? null, {
                 isReplay: Boolean(msg.replay),
@@ -401,6 +421,7 @@ export function useDsaMcpBridge(
     const prevScopeKey = activeScopeKeyRef.current;
 
     if (nextScopeKey !== prevScopeKey) {
+      setBatchNotice(undefined);
       setAiWritesPausedState(false);
       // Save outgoing page state (including unified checkpoint timeline)
       if (prevScopeKey) {
@@ -491,6 +512,38 @@ export function useDsaMcpBridge(
       );
     }
   }, [notebookId, notebookTitle, pageId, excalidrawAPI, syncHistoryFlags]);
+
+  useEffect(()=>{
+    const ws=wsRef.current;
+    if (bridgeConnected && ws?.readyState===1 && options.preferences)
+      ws.send(JSON.stringify({type:"student_preferences",notebookId,preferences:options.preferences}));
+  },[notebookId,bridgeConnected,options.preferences]);
+
+  // Send only geometry for layout. Freehand content stays in the notebook.
+  useEffect(()=>{
+    if(!ownerWindow||!excalidrawAPI||!bridgeConnected||!enabled)return;
+    let timer=0;
+    let last="";
+    const send=()=>{
+      const ws=wsRef.current;
+      if(ws?.readyState!==1||excalidrawAPI.isDestroyed)return;
+      const obstacles=excalidrawAPI.getSceneElements().map(({x,y,width,height})=>({x,y,width,height}));
+      if(lessonLayout?.placement==="attached")obstacles.push(lessonLayout);
+      const measured:Record<string,number>={};
+      ownerDocument?.querySelectorAll<HTMLElement>("[data-notebook-block]").forEach(el=>{
+        measured[el.dataset.notebookBlock!]=el.offsetHeight;
+      });
+      const message=JSON.stringify({type:"workspace_bounds",obstacles,measured});
+      if(last!==message){ws.send(message);last=message;}
+    };
+    const schedule=()=>{
+      ownerWindow.clearTimeout(timer);
+      timer=ownerWindow.setTimeout(send,120);
+    };
+    schedule();
+    const off=excalidrawAPI.onChange(schedule);
+    return ()=>{off();ownerWindow.clearTimeout(timer);};
+  },[ownerDocument,lessonLayout,ownerWindow,excalidrawAPI,bridgeConnected,enabled,pageId,notebookId,initialNotebookBlocks]);
 
   // Listen to manual user changes on the Excalidraw canvas
   useEffect(() => {
@@ -718,6 +771,13 @@ export function useDsaMcpBridge(
       try {
         if (toolName === "load_pattern") {
           layoutOverridesRef.current = {};
+        }
+        if (toolName === "duplicate_bundle") {
+          const origins = computeStructureOrigins(preSnapshot, layoutOverridesRef.current);
+          normalizedArgs.copies = (args.copies as Array<{structureId: string; newId: string}>).map(copy => {
+            const origin = origins.get(copy.structureId)!;
+            return {...copy, originX: origin.originX + Number(args.dx), originY: origin.originY};
+          });
         }
         runLocalDsaTool(localDsaEngineRef.current, toolName, normalizedArgs);
       } catch (err) {
@@ -1086,6 +1146,12 @@ export function useDsaMcpBridge(
     recentToolEvents,
     saveStatus,
     aiWritesPaused,
+    batchNotice,
+    dismissBatch:()=>setBatchNotice(undefined),
+    undoBatch:()=>{
+      const ws=wsRef.current;
+      if(batchNotice&&ws?.readyState===1)ws.send(JSON.stringify({type:"undo_ai_batch",id:batchNotice.id}));
+    },
     canUndo,
     canRedo,
     httpEndpointUrl: `${origin}/mcp`,

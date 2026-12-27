@@ -17,6 +17,7 @@ const paths = {
   sticky: "M4 4h16v11l-5 5H4zM14 20v-6h6",
   richtext: "M4 6h16M4 11h16M4 16h10",
   checklist: "M3 6l2 2 3-4m3 2h10M3 15l2 2 3-4m3 2h10",
+  comparison: "M3 4h18v16H3zM12 4v16M3 10h18",
   checkpoint: "M5 21V4h14l-3 5 3 5H5",
   code: "M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16",
   up: "M6 15l6-6 6 6",

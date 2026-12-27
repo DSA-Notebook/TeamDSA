@@ -1,7 +1,8 @@
+import { library, stageLibrary } from "./notebookDatabase";
 /**
  * SMART ZERO Platform — Multi-Notebook Local Persistence & Account Association
  *
- * Manages guest and personal notebooks in localStorage with automatic persistence,
+ * Manages guest and personal notebooks in IndexedDB with automatic persistence,
  * multi-page support, JSON/PNG export helpers, and seamless association of guest
  * notebooks when a user signs in or registers.
  */
@@ -10,6 +11,11 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { AppState } from "@excalidraw/excalidraw/types";
 
 export interface NotebookPageRecord {
+  problemGroupId?: string;
+  approachLabel?: string;
+  sharedProblemId?: string;
+  initialInput?: NotebookPageRecord["dsaState"];
+  files?: import("@excalidraw/excalidraw/types").BinaryFiles;
   lessonLayout?: import("../../notebook/lessonLayout").LessonLayout;
   dsaState?: import("../../../../server/dsa/dsaStateModel").DsaNotebookState;
   learningSession?:
@@ -29,6 +35,7 @@ export interface NotebookPageRecord {
 }
 
 export interface NotebookRecord {
+  preferences?: import("../../../../server/dsa/studentPreferences").StudentPreferences;
   id: string;
   title: string;
   createdAt: number;
@@ -71,6 +78,8 @@ export function createDefaultPage(notebookId: string, name = "Page 1", orderInde
 }
 
 export function loadAllNotebooks(win?: Window | null): NotebookRecord[] {
+  const db = library(win);
+  if (db) return [...db.books].sort((a,b) => b.updatedAt - a.updatedAt);
   const storage = getStorage(win);
   if (!storage) return [];
   try {
@@ -85,13 +94,12 @@ export function loadAllNotebooks(win?: Window | null): NotebookRecord[] {
 }
 
 export function saveAllNotebooks(notebooks: NotebookRecord[], win?: Window | null): void {
+  const db = library(win);
+  if (db) return stageLibrary(db, notebooks);
+  // Legacy callers without a browser database (including the test harness).
   const storage = getStorage(win);
-  if (!storage) return;
-  try {
-    storage.setItem(NOTEBOOKS_STORAGE_KEY, JSON.stringify(notebooks));
-  } catch {
-    // ignore quota errors
-  }
+  if (!storage) throw new Error("Notebook storage unavailable");
+  storage.setItem(NOTEBOOKS_STORAGE_KEY, JSON.stringify(notebooks));
 }
 
 export function listNotebooksForOwner(
@@ -177,14 +185,6 @@ export function createNotebook(
 
   saveAllNotebooks([notebook, ...all], win);
   setActiveNotebookId(notebook.id, win);
-
-  // Also seed WhiteboardPagesBar storage key so both stay in sync
-  const storage = getStorage(win);
-  if (storage) {
-    try {
-      storage.setItem(`smart_zero_whiteboard_pages_${id}`, JSON.stringify(notebook.pages));
-    } catch {}
-  }
 
   return notebook;
 }

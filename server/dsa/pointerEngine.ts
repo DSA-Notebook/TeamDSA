@@ -354,7 +354,7 @@ export function syncAllWindows(state: DsaNotebookState): void {
       const p =
         state.pointers[win.startPointerId] ??
         Object.values(state.pointers).find((pt) => pt.name === win.startPointerId);
-      if (p && p.targetIndex !== null) {
+      if (p && p.targetStructureId===win.structureId && p.targetIndex !== null) {
         win.startIndex = p.targetIndex;
       }
     }
@@ -362,7 +362,7 @@ export function syncAllWindows(state: DsaNotebookState): void {
       const p =
         state.pointers[win.endPointerId] ??
         Object.values(state.pointers).find((pt) => pt.name === win.endPointerId);
-      if (p && p.targetIndex !== null) {
+      if (p && p.targetStructureId===win.structureId && p.targetIndex !== null) {
         win.endIndex = p.targetIndex;
       }
     }
@@ -532,12 +532,13 @@ export function stepPointerTarget(
     ptr.resolvedValue = struct.elements[nextIdx].value;
   } else if (struct.kind === "linked_list") {
     const cur = ptr.targetIndex ?? 0;
+    const current = struct.nodes[cur];
     const nextIdx =
       direction === "next" || direction === "right"
-        ? cur + 1
+        ? struct.nodes.findIndex((n) => n.nodeId === current?.nextId)
         : direction === "prev" || direction === "left"
-          ? cur - 1
-          : cur;
+        ? struct.nodes.findIndex((n) => n.nextId === current?.nodeId)
+        : cur;
     if (nextIdx < 0 || nextIdx >= struct.nodes.length) {
       throw new DsaStateError(
         "INDEX_OUT_OF_BOUNDS",

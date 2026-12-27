@@ -1,3 +1,5 @@
+import {renderGuide,rangeLabel} from "./structureGuides";
+import {treeInfo,lostNodes,routeEdges} from "../../../server/dsa/structureGuides";
 /**
  * DSA Notebook — Deterministic Excalidraw DSA Renderer & Two-Way Sync
  *
@@ -243,7 +245,8 @@ function renderArrayStructure(
     const ww = (hi - lo + 1) * (CELL_WIDTH + CELL_GAP) - CELL_GAP + 12;
     const wh = CELL_HEIGHT + 12;
     const accent = win.color || PALETTE.blue600;
-    const len = hi - lo + 1;
+    const tint=win.rangeKind==="sorted"?"#ecfdf5":win.rangeKind==="unsorted"?"#fffbeb":win.rangeKind==="partition"?"#f5f3ff":PALETTE.blue50;
+
 
     const shadeRect = newElement({
       type: "rectangle",
@@ -252,7 +255,7 @@ function renderArrayStructure(
       width: ww,
       height: wh,
       strokeColor: accent,
-      backgroundColor: PALETTE.blue50,
+      backgroundColor: tint,
       fillStyle: "solid",
       strokeWidth: 1.5,
       strokeStyle: "dashed",
@@ -260,10 +263,10 @@ function renderArrayStructure(
       roundness: { type: 3 },
       opacity: 75,
     });
-    const pillText = `${win.label || "window"} [${lo}..${hi}] (${len})`;
+    const pillText = rangeLabel(array,win,lo,hi);
     const pillW = Math.max(118, Math.ceil(pillText.length * 7.2) + 18);
     const pillH = 22;
-    const pillX = Math.round(wx + ww / 2 - pillW / 2);
+    const pillX = Math.max(originX-8,Math.round(wx + ww / 2 - pillW / 2));
     const pillY = originY + CELL_HEIGHT + (lowerLaneOccupied ? 94 : 30) + wIdx * 28;
     const pillRect = newElement({
       type: "rectangle",
@@ -376,7 +379,7 @@ function renderArrayStructure(
       } else if (subRole === "index" && subEl.type === "text") {
         adjustedEl = createCenteredText(
           {
-            text: String(idx),
+            text: "["+idx+"]",
             fontSize: 12,
             fontFamily: FONT_FAMILY.MONO,
             strokeColor: PALETTE.slate500,
@@ -612,11 +615,12 @@ function renderLinkedListStructure(
     }),
   );
 
+  const lost=new Set(lostNodes(state,list));
   list.nodes.forEach((node, idx) => {
     const nx = startNodeX + idx * (nodeW + nodeGap);
     const ny = originY;
     const hl = state.highlights[node.nodeId];
-    const mapped = mapHighlightToPrimitiveAndColors(hl?.style);
+    const mapped = mapHighlightToPrimitiveAndColors(lost.has(node.nodeId)?"warning":hl?.style);
     const stroke = mapped.strokeColor ?? PALETTE.slate700;
     const fill = mapped.backgroundColor ?? PALETTE.white;
     const textColor = mapped.textColor ?? PALETTE.slate800;
@@ -634,7 +638,7 @@ function renderLinkedListStructure(
       strokeWidth: hl ? 2.5 : 1.5,
       roughness: 0,
       roundness: { type: 3 },
-      groupIds: [nodeGroup, groupId],
+      groupIds: [nodeGroup],
     });
 
     const valStr = node.value === null ? "null" : String(node.value);
@@ -645,7 +649,7 @@ function renderLinkedListStructure(
         fontSize: valStr.length >= 5 ? 12 : valStr.length >= 4 ? 14 : 16,
         fontFamily: FONT_FAMILY.MONO,
         strokeColor: textColor,
-        groupIds: [nodeGroup, groupId],
+        groupIds: [nodeGroup],
       },
       valCenterX,
       ny + nodeH / 2,
@@ -659,13 +663,9 @@ function renderLinkedListStructure(
       dsaIndex: idx,
       dsaSubRole: "rect",
       dsaValue: node.value,
-      ...(idx === 0
-        ? {
-            dsaIsAnchor: true,
-            dsaAnchorOffsetX: nx - originX,
-            dsaAnchorOffsetY: ny - originY,
-          }
-        : {}),
+      dsaIsAnchor: true,
+      dsaAnchorOffsetX: nx - originX,
+      dsaAnchorOffsetY: ny - originY,
     });
     elements.push(stampedRect);
     rectByKey.set(`el:${node.nodeId}`, stampedRect);
@@ -688,7 +688,7 @@ function renderLinkedListStructure(
           fillStyle: "solid",
           strokeWidth: 0,
           roughness: 0,
-          groupIds: [nodeGroup, groupId],
+          groupIds: [nodeGroup],
         });
         elements.push(
           stampDsaElement(div, {
@@ -707,7 +707,7 @@ function renderLinkedListStructure(
           fontSize: 13,
           fontFamily: FONT_FAMILY.MONO,
           strokeColor: PALETTE.slate500,
-          groupIds: [nodeGroup, groupId],
+          groupIds: [nodeGroup],
         },
         nx + nodeW * 0.11,
         ny + nodeH / 2,
@@ -718,7 +718,7 @@ function renderLinkedListStructure(
           fontSize: 13,
           fontFamily: FONT_FAMILY.MONO,
           strokeColor: PALETTE.slate500,
-          groupIds: [nodeGroup, groupId],
+          groupIds: [nodeGroup],
         },
         nx + nodeW * 0.89,
         ny + nodeH / 2,
@@ -754,7 +754,7 @@ function renderLinkedListStructure(
         fillStyle: "solid",
         strokeWidth: 0,
         roughness: 0,
-        groupIds: [nodeGroup, groupId],
+        groupIds: [nodeGroup],
       });
       const nextDot = createCenteredText(
         {
@@ -762,7 +762,7 @@ function renderLinkedListStructure(
           fontSize: 13,
           fontFamily: FONT_FAMILY.MONO,
           strokeColor: PALETTE.slate500,
-          groupIds: [nodeGroup, groupId],
+          groupIds: [nodeGroup],
         },
         nx + nodeW * 0.86,
         ny + nodeH / 2,
@@ -805,7 +805,7 @@ function renderLinkedListStructure(
         fontSize: 11,
         fontFamily: FONT_FAMILY.MONO,
         strokeColor: PALETTE.slate500,
-        groupIds: [nodeGroup, groupId],
+        groupIds: [nodeGroup],
       },
       nx + nodeW / 2,
       ny + nodeH + 14,
@@ -823,7 +823,10 @@ function renderLinkedListStructure(
 
     // Next arrow
     const nextStartX = nx + nodeW + 2;
-    const nextEndX = nx + nodeW + nodeGap - 4;
+    const target=node.nextId===null?list.nodes.length:list.nodes.findIndex(n=>n.nodeId===node.nextId);
+    const nextEndX = startNodeX+target*(nodeW+nodeGap)-4;
+    const bypass=target!==idx+1;
+    const lane=-108-(idx%3)*5;
     const nextY = list.doubly ? ny + nodeH * 0.34 : ny + nodeH / 2;
     const nextArrow = newArrowElement({
       type: "arrow",
@@ -833,6 +836,8 @@ function renderLinkedListStructure(
       height: 1,
       points: [
         pointFrom<LocalPoint>(0, 0),
+        ...(bypass?[pointFrom<LocalPoint>(14,0),pointFrom<LocalPoint>(14,lane),
+          pointFrom<LocalPoint>(nextEndX-nextStartX-12,lane),pointFrom<LocalPoint>(nextEndX-nextStartX-12,0)]:[]),
         pointFrom<LocalPoint>(nextEndX - nextStartX, 0),
       ],
       startArrowhead: null,
@@ -1067,7 +1072,7 @@ function renderStackStructure(
         strokeColor: mapped.textColor ?? PALETTE.slate800,
         groupIds: [itemGroup, groupId],
       },
-      sx + slotW / 2,
+      sx + (item.arrayIndex===undefined?slotW / 2:38),
       sy + slotH / 2,
     );
     const idxEl = createCenteredText(
@@ -1368,7 +1373,7 @@ function renderQueueStructure(
         groupIds: [itemGroup, groupId],
       },
       qx + CELL_WIDTH / 2,
-      qy + CELL_HEIGHT / 2,
+      qy + (item.arrayIndex===undefined?CELL_HEIGHT / 2:20),
     );
 
     const stampedRect = stampDsaElement(rect, {
@@ -1465,6 +1470,7 @@ function renderTreeStructure(
   const elements: ExcalidrawElement[] = [];
   const groupId = `dsa_tree_group_${tree.id}`;
   const nodeCount = Object.keys(tree.nodes).length;
+  const info=treeInfo(tree);
   const kindLabel = tree.variant === "bst" ? "BST" : "Binary tree";
   const titleText = `${tree.label || tree.id}  (${kindLabel}, ${nodeCount})`;
 
@@ -1616,7 +1622,7 @@ function renderTreeStructure(
     const nx = pos.x + shiftX;
     const ny = pos.y + originY;
     const hl = state.highlights[nodeId];
-    const mapped = mapHighlightToPrimitiveAndColors(hl?.style);
+    const mapped = mapHighlightToPrimitiveAndColors(info.invalid.has(nodeId)?"warning":info.subtree.has(nodeId)?"found":hl?.style);
     const isRoot = nodeId === tree.rootId;
     const nodeGroup = `${tree.id}_${nodeId}-group`;
 
@@ -1631,7 +1637,7 @@ function renderTreeStructure(
       fillStyle: "solid",
       strokeWidth: hl || isRoot ? 2.2 : 1.6,
       roughness: 0,
-      groupIds: [nodeGroup, groupId],
+      groupIds: [nodeGroup],
     });
     const valStr = node.value === null ? "null" : String(node.value);
     const valEl = createCenteredText(
@@ -1640,7 +1646,7 @@ function renderTreeStructure(
         fontSize: valStr.length >= 4 ? 12 : 15,
         fontFamily: FONT_FAMILY.MONO,
         strokeColor: mapped.textColor ?? PALETTE.slate800,
-        groupIds: [nodeGroup, groupId],
+        groupIds: [nodeGroup],
       },
       nx + radius,
       ny + radius,
@@ -1653,13 +1659,9 @@ function renderTreeStructure(
       dsaElementId: nodeId,
       dsaSubRole: "rect",
       dsaValue: node.value,
-      ...(isRoot
-        ? {
-            dsaIsAnchor: true,
-            dsaAnchorOffsetX: nx - originX,
-            dsaAnchorOffsetY: ny - originY,
-          }
-        : {}),
+      dsaIsAnchor: true,
+      dsaAnchorOffsetX: nx - originX,
+      dsaAnchorOffsetY: ny - originY,
     });
     elements.push(
       stampedCircle,
@@ -1795,6 +1797,7 @@ function renderGraphStructure(
   }
 
   // Track bidirectional pairs to offset opposite edges cleanly
+  const route=new Set(routeEdges(graph,graph.guide?.route??[]));
   const edgeDirSet = new Set(graph.edges.map((e) => `${e.from}->${e.to}`));
 
   // Render edges
@@ -1806,8 +1809,8 @@ function renderGraphStructure(
     const edgeStyle = mapSemanticStateToEdgeTokens(
       edge.highlight === "compare" ? "decision" : edge.highlight === "warning" ? "recovery" : edge.highlight,
     );
-    const strokeColor = edgeStyle.stroke ?? PALETTE.slate500;
-    const strokeWidth = edgeStyle.strokeWidth ?? 1.6;
+    const strokeColor = route.has(edge.edgeId)?graph.guide?.routeKind==="cycle"?"#dc2626":"#059669":edgeStyle.stroke ?? PALETTE.slate500;
+    const strokeWidth = route.has(edge.edgeId)?3.5:edgeStyle.strokeWidth ?? 1.6;
 
     if (edge.from === edge.to) {
       // Self-loop above the node
@@ -2000,7 +2003,9 @@ function renderGraphStructure(
     maxBottom = Math.max(maxBottom, ny + diameter);
 
     const hl = state.highlights[node.nodeId];
-    const mapped = mapHighlightToPrimitiveAndColors(hl?.style);
+    const visit=graph.guide?.vertices[node.nodeId]?.state;
+    const mapped=visit==="processed"?{strokeColor:"#047857",backgroundColor:"#d1fae5",textColor:"#065f46"}:
+      visit==="discovered"?{strokeColor:"#2563eb",backgroundColor:"#dbeafe",textColor:"#1e40af"}:mapHighlightToPrimitiveAndColors(hl?.style);
     const hasValue = node.value !== undefined && String(node.value) !== node.label;
     const nodeGroup = `${graph.id}_${node.nodeId}-group`;
 
@@ -2015,7 +2020,7 @@ function renderGraphStructure(
       fillStyle: "solid",
       strokeWidth: hl ? 2.5 : 1.7,
       roughness: 0,
-      groupIds: [nodeGroup, groupId],
+      groupIds: [nodeGroup],
     });
     const labelEl = createCenteredText(
       {
@@ -2023,7 +2028,7 @@ function renderGraphStructure(
         fontSize: node.label.length >= 4 ? 12 : 16,
         fontFamily: FONT_FAMILY.MONO,
         strokeColor: mapped.textColor ?? PALETTE.slate800,
-        groupIds: [nodeGroup, groupId],
+        groupIds: [nodeGroup],
       },
       center.cx,
       hasValue ? center.cy - 8 : center.cy,
@@ -2036,13 +2041,9 @@ function renderGraphStructure(
       dsaElementId: node.nodeId,
       dsaSubRole: "rect",
       dsaValue: node.label,
-      ...(idx === 0
-        ? {
-            dsaIsAnchor: true,
-            dsaAnchorOffsetX: nx - originX,
-            dsaAnchorOffsetY: ny - originY,
-          }
-        : {}),
+      dsaIsAnchor: true,
+      dsaAnchorOffsetX: nx - originX,
+      dsaAnchorOffsetY: ny - originY,
     });
     elements.push(
       stampedCircle,
@@ -2063,7 +2064,7 @@ function renderGraphStructure(
           fontSize: 11,
           fontFamily: FONT_FAMILY.MONO,
           strokeColor: PALETTE.slate500,
-          groupIds: [nodeGroup, groupId],
+          groupIds: [nodeGroup],
         },
         center.cx,
         center.cy + 11,
@@ -2294,6 +2295,7 @@ function renderDpTableStructure(
 ): ExcalidrawElement[] {
   const elements: ExcalidrawElement[] = [];
   const groupId = `dsa_dp_group_${dp.id}`;
+  const bases=new Set(dp.guide?.baseCases?.map(c=>c.row+","+c.col));
   const cellW = 58;
   const cellH = 44;
 
@@ -2373,7 +2375,8 @@ function renderDpTableStructure(
       const cx = originX + c * cellW;
       const cy = originY + r * cellH;
       const hl = state.highlights[cell.elementId];
-      const mapped = mapHighlightToPrimitiveAndColors(hl?.style);
+      const active=dp.guide?.active;
+      const mapped = mapHighlightToPrimitiveAndColors(active?.row===cell.row&&active.col===cell.col?"compare":hl?.style??(bases.has(cell.row+","+cell.col)?"found":undefined));
       const cellGroup = `${dp.id}_${cell.elementId}-group`;
       const rect = stampDsaElement(
         newElement({
@@ -2387,7 +2390,7 @@ function renderDpTableStructure(
           fillStyle: "solid",
           strokeWidth: hl ? 2.2 : 1.2,
           roughness: 0,
-          groupIds: [cellGroup, groupId],
+          groupIds: [cellGroup],
         }),
         {
           dsaKey: `dp_cell:${dp.id}:${cell.elementId}:rect`,
@@ -2398,9 +2401,9 @@ function renderDpTableStructure(
           dsaCol: c,
           dsaSubRole: "rect",
           dsaValue: cell.value,
-          ...(r === 0 && c === 0
-            ? { dsaIsAnchor: true, dsaAnchorOffsetX: 0, dsaAnchorOffsetY: 0 }
-            : {}),
+          dsaIsAnchor: true,
+          dsaAnchorOffsetX: cx-originX,
+          dsaAnchorOffsetY: cy-originY,
         },
       );
       const valText = stampDsaElement(
@@ -2410,7 +2413,7 @@ function renderDpTableStructure(
             fontSize: 13.5,
             fontFamily: FONT_FAMILY.MONO,
             strokeColor: mapped.textColor ?? PALETTE.slate800,
-            groupIds: [cellGroup, groupId],
+            groupIds: [cellGroup],
           },
           cx + cellW / 2,
           cy + cellH / 2,
@@ -2807,7 +2810,8 @@ function renderFreeformNodesAndEdges(
   for (const node of nodes) {
     const g = geomMap.get(node.nodeId)!;
     const hl = state.highlights[node.nodeId];
-    const mapped = mapHighlightToPrimitiveAndColors(hl?.style);
+    const mapped = mapHighlightToPrimitiveAndColors(node.unreachable?"warning":hl?.style);
+    if(node.unreachable)elements.push(stampDsaElement(createCenteredText({text:"Unreachable",fontSize:12,fontFamily:FONT_FAMILY.SANS,strokeColor:"#b91c1c"},g.cx,g.y+g.height+19),{dsaKey:"lost:"+node.nodeId,dsaKind:"study_guide",dsaNodeId:node.nodeId}));
     const isEndTrie = node.kind === "trie_node" && Boolean(node.meta?.isEnd);
     const isNull = node.kind === "null_node";
     const groupId = `cnode_group_${node.nodeId}`;
@@ -3381,13 +3385,13 @@ function estimateStructureSize(struct: DsaStructure): { width: number; height: n
     case "linked_list":
       return {
         width: Math.max(220, 84 + Math.max(1, struct.nodes.length) * (struct.doubly ? 154 : 132) + 60),
-        height: 120,
+        height: struct.relink?170:120,
       };
     case "stack": {
       const slots = Math.max(struct.items.length, struct.capacity ?? 0, 3);
       return {
         width: 260,
-        height: slots * 50 + 50,
+        height: slots * 50 + 68,
       };
     }
     case "queue":
@@ -3397,7 +3401,7 @@ function estimateStructureSize(struct: DsaStructure): { width: number; height: n
       };
     case "tree": {
       const count = Object.keys(struct.nodes).length;
-      const depth = Math.max(1, Math.ceil(Math.log2(count + 1)));
+      const depth = Math.max(1,treeInfo(struct).height+1);
       return {
         width: Math.max(240, count * 84),
         height: depth * 96 + 70,
@@ -3407,8 +3411,8 @@ function estimateStructureSize(struct: DsaStructure): { width: number; height: n
       const n = Object.keys(struct.nodes).length;
       const r = n <= 2 ? 60 : Math.max(105, Math.min(220, n * 34));
       return {
-        width: r * 2 + 110,
-        height: r * 2 + 110,
+        width: Math.max(320,r*2+110)+(struct.guide?.showTable?294:0),
+        height: Math.max(r*2+110,struct.guide?.showTable?n*29+48:0),
       };
     }
     case "trie": {
@@ -3430,8 +3434,8 @@ function estimateStructureSize(struct: DsaStructure): { width: number; height: n
       };
     case "call_stack":
       return {
-        width: 244,
-        height: Math.max(76, Math.max(1, struct.frames.length) * 46 + 44),
+        width: struct.showTree===false?244:640+20*Math.max(0,...(struct.calls??[]).map(c=>c.depth)),
+        height: Math.max(76,struct.showTree===false?0:(struct.calls?.length??0)*34+20, Math.max(1, struct.frames.length) * 46 + 44),
       };
   }
 }
@@ -3451,7 +3455,7 @@ export function computeStructureOrigins(
     return { x: node.x, y: node.y, width, height: height + (list ? 80 : 0) };
   });
   for (const structure of structures) {
-    const override = layoutOverrides[structure.id];
+    const override = layoutOverrides[structure.id] ?? state.bundleOrigins?.[structure.id];
     if (override) {
       origins.set(structure.id, override);
       occupied.push({
@@ -3473,7 +3477,7 @@ export function computeStructureOrigins(
     const x = side ? ARRAY_START_X + primaryWidth + 64 : ARRAY_START_X;
     const { width, height } = estimateStructureSize(struct);
     let y = side ? sideCursorY : cursorY;
-    const clearance = struct.kind === "array" ? 90 : 76;
+    const clearance = struct.kind==="dp_table"&&struct.guide?130:102;
     for (const box of occupied) {
       if (x >= box.x + box.width + 20 || x + width + 20 <= box.x) continue;
       if (y - clearance < box.y + box.height && y + height + 24 > box.y) {
@@ -3482,8 +3486,11 @@ export function computeStructureOrigins(
     }
     origins.set(struct.id, { originX: x, originY: y });
     occupied.push({ x, y, width, height });
-    if (side) sideCursorY = y + height + 76;
-    else cursorY = y + (struct.kind === "array" ? ARRAY_VERTICAL_SPACING : height + 110);
+    const bands=Object.values(state.windows??{}).filter(w=>w.structureId===struct.id).length;
+    const below=Object.values(state.pointers).some(p=>p.targetStructureId===struct.id&&p.placement==="below");
+    const nextGap=height+110+(struct.kind==="array"?28*bands:0)+(below?64:0);
+    if (side) sideCursorY = y + nextGap;
+    else cursorY = y + nextGap;
   });
 
   return origins;
@@ -3519,12 +3526,13 @@ function renderPointersForStructure(
         : undefined;
       if (!geom) return;
 
+      const temp=/^temp(?:orary)?\d*$/i.test(ptr.name);
       const labelTextEl = createCenteredText(
         {
           text: ptr.name,
           fontSize: 13,
           fontFamily: FONT_FAMILY.MONO,
-          strokeColor: ptr.color || PALETTE.purple600,
+          strokeColor:temp?"#92400e":ptr.color || PALETTE.purple600,
         },
         0,
         0,
@@ -3533,7 +3541,7 @@ function renderPointersForStructure(
       const pillH = 24;
       const spread = (slotIdx - (group.length - 1) / 2) * (pillW + 8);
       const anchorX = geom.x + geom.width / 2 + spread;
-      const stroke = ptr.color || PALETTE.purple600;
+      const stroke = temp?"#b45309":ptr.color || PALETTE.purple600;
       const groupId = `ptr_${ptr.id}-group`;
 
       if (ptr.placement === "above") {
@@ -3559,7 +3567,7 @@ function renderPointersForStructure(
           width: pillW,
           height: pillH,
           strokeColor: stroke,
-          backgroundColor: PALETTE.purple50,
+          backgroundColor:temp?"#fef3c7":PALETTE.purple50,
           fillStyle: "solid",
           strokeWidth: 1.5,
           roughness: 0,
@@ -3649,7 +3657,7 @@ function renderPointersForStructure(
           width: pillW,
           height: pillH,
           strokeColor: stroke,
-          backgroundColor: PALETTE.purple50,
+          backgroundColor:temp?"#fef3c7":PALETTE.purple50,
           fillStyle: "solid",
           strokeWidth: 1.5,
           roughness: 0,
@@ -3976,6 +3984,9 @@ export function renderDsaStateToElements(
         break;
     }
     elements.push(...structEls);
+    const guide=renderGuide(structure,state,originX,originY,cellGeomByElementId,{x:originX,y:originY,...estimateStructureSize(structure)});
+    elements.push(...guide);
+    occupiedBoxes.push(...guide);
 
     const attachedPointers = Object.values(state.pointers).filter(
       (p) => p.targetStructureId === structure.id,
@@ -3993,7 +4004,7 @@ export function renderDsaStateToElements(
     const windowCount = Object.values(state.windows ?? {}).filter(
       w => w.structureId === structure.id,
     ).length;
-    const arrayFooter = (hasBelowPointers ? 104 : windowCount ? 68 : 48)
+    const arrayFooter = (hasBelowPointers ? (windowCount?132:104) : windowCount ? 68 : 48)
       + Math.max(0, windowCount - 1) * 28;
     const est = estimateStructureSize(structure);
     // Only main-column structures push down the primary variable row when side-column aux structures sit to the right

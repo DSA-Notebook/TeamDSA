@@ -1,3 +1,4 @@
+import {CODE_FILENAMES} from "./notebookTypes";
 /**
  * DSA Notebook — Pure Notebook Block Helpers, Outline Builder & Syntax Tokenizer
  */
@@ -22,7 +23,7 @@ export function generateNotebookBlockId(prefix: string): string {
 
 export function createNotebookBlock(
   kind: NotebookBlockKind,
-  opts: { x?: number; y?: number; preset?: string; orderIndex?: number } = {},
+  opts: { language?: CodeLanguage; x?: number; y?: number; preset?: string; orderIndex?: number } = {},
 ): NotebookBlock {
   const now = Date.now();
   const x = Math.round(opts.x ?? 120);
@@ -104,9 +105,9 @@ export function createNotebookBlock(
       return {
         id: generateNotebookBlockId("code"),
         kind: "code",
-        language: "python",
-        title: "solution.py",
-        code: [
+        language: opts.language ?? "python",
+        title: CODE_FILENAMES[opts.language ?? "python"],
+        code: opts.language && opts.language!=="python" ? "" : [
           "def solve(nums):",
           "    # Write your approach here",
           "    for i, x in enumerate(nums):",
@@ -187,6 +188,8 @@ export function createNotebookBlock(
         createdAt: now,
         updatedAt: now,
       };
+    case "comparison":
+      return {id:generateNotebookBlockId("comparison"),kind:"comparison",pageIds:[],title:"Approach comparison",x,y,width:740,height:462,createdAt:now,updatedAt:now};
     case "checkpoint":
       return {
         id: generateNotebookBlockId("chkpt"),
@@ -230,6 +233,7 @@ export function getEstimatedBlockHeight(block: NotebookBlock): number {
         block.examples.length * 104 +
         (block.constraintsCollapsed ? 32 : block.constraints.length * 24 + 36)
       );
+    case "comparison":return 462;
     case "checkpoint":
       return 320;
   }
@@ -340,7 +344,7 @@ export function buildPageOutline(blocks: readonly NotebookBlock[]): PageOutline 
   return { loose, problems, sections, standaloneHeadings, notableBlocks };
 }
 
-export type OutlineFilter = "all" | "mistakes" | "insights" | "questions" | "code";
+export type OutlineFilter = "all" | "mistakes" | "insights" | "questions" | "code" | "bookmarks" | "problems";
 
 export interface NotebookSearchHit {
   key: string;
@@ -389,6 +393,14 @@ export function searchNotebookAcrossPages(
     }
 
     for (const block of blocks) {
+      if (filter === "bookmarks") {
+        if (!block.bookmarked) continue;
+        const label = (block.kind==="divider" ? block.label : block.kind==="heading" ? block.text :
+          block.kind==="richtext" ? block.content : block.title || (block.kind==="sticky"?block.content:block.kind)) || block.kind;
+        if(!q || label.toLowerCase().includes(q)) hits.push({key:`b:${page.id}:${block.id}`,pageId:page.id,pageName:page.name,blockId:block.id,kind:"note",label,badge:"★"});
+        continue;
+      }
+      if(filter==="problems" && block.kind!=="problem") continue;
       if (filter === "mistakes") {
         if (block.kind !== "sticky" || block.category !== "mistake") continue;
       } else if (filter === "insights") {
@@ -487,7 +499,7 @@ export function searchNotebookAcrossPages(
             label: block.content.split("\n")[0].slice(0, 64),
           });
         }
-      } else if (block.kind === "checkpoint") {
+      } else if (block.kind === "checkpoint" || block.kind === "comparison") {
         const label = block.title || "Step-by-Step Checkpoints";
         if (filter === "all" && (!q || label.toLowerCase().includes(q))) {
           hits.push({
@@ -497,7 +509,7 @@ export function searchNotebookAcrossPages(
             blockId: block.id,
             kind: "note",
             label,
-            badge: "steps",
+            badge: block.kind==="comparison"?"comparison":"steps",
           });
         }
       }
@@ -633,4 +645,16 @@ export function tokenizeCodeLine(
   }
 
   return tokens;
+}
+
+
+export function maskApproaches(blocks: NotebookBlock[]): NotebookBlock[] {
+  const masked = blocks.map((section) => {
+    if (section.kind !== "section" || section.solutionHidden) return section;
+    const approach = section.groupRole ? section.groupRole==="approach" : section.status || section.timeComplexity || section.spaceComplexity ||
+      /approach|solution/i.test(section.title) || blocks.some((child) =>
+        (child.kind === "code" || child.kind === "checkpoint") && isBlockInsideSection(child, section));
+    return approach ? { ...section, solutionHidden: true, collapsed: false } : section;
+  });
+  return masked.some((b,i) => b !== blocks[i]) ? masked : blocks;
 }

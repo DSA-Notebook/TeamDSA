@@ -83,6 +83,167 @@ describe("DSA Notebook MCP End-to-End (Streamable HTTP + STDIO + Live Browser WS
     return { port, ws, received };
   }
 
+  it("publishes one validated lesson, retries safely and undoes the whole batch", async () => {
+    const { port, ws, received } = await bootServerAndBrowser();
+    const client = new Client({ name: "lesson-test", version: "1" });
+    await client.connect(
+      new StreamableHTTPClientTransport(
+        new URL(`http://127.0.0.1:${port}/mcp?profile=core`),
+      ),
+    );
+    cleanups.push(() => client.close());
+    const call = (name: string, args = {}) =>
+      client.callTool({ name, arguments: args });
+    const plan = {
+      batchId: "walk",
+      title: "Maximum",
+      statement: "Find the largest value.",
+      initialStructures: [
+        { tool: "create_array", args: { id: "a", values: [2, 5] } },
+      ],
+      approaches: [
+        { title: "Scan", code: "best = nums[0]\nbest = max(best, nums[1])" },
+      ],
+      checkpoints: [
+        { title: "Start", explanation: "Start at two.", codeLine: 1 },
+        {
+          title: "Update",
+          explanation: "Five is larger.",
+          codeLine: 2,
+          operations: [
+            { tool: "create_variable", args: { name: "best", value: 5 } },
+          ],
+        },
+      ],
+      insights: ["Check every element once."],
+      mistakes: ["Do not assume positive values."],
+    };
+    expect(
+      (
+        await call("create_problem_lesson", {
+          ...plan,
+          checkpoints: [{ ...plan.checkpoints[1], codeLine: 99 }],
+        })
+      ).isError,
+    ).toBe(true);
+    expect(parseToolJson(await call("get_notebook_content")).blocks).toEqual(
+      [],
+    );
+    expect(
+      parseToolJson(await call("get_canvas_state")).state.structures,
+    ).toEqual({});
+    expect(
+      parseToolJson(await call("create_problem_lesson", plan)),
+    ).toMatchObject({
+      batchId: "walk",
+      steps: 2,
+      validation: { ok: true, warnings: [] },
+    });
+    expect(
+      parseToolJson(await call("create_problem_lesson", plan)).replayed,
+    ).toBe(true);
+    await waitForWsMessage(
+      received,
+      (m) => m.type === "dsa_state_update" && m.batch?.id === "walk",
+    );
+    expect(
+      received.filter(
+        (m) =>
+          m.type === "dsa_state_update" || m.type === "notebook_blocks_update",
+      ),
+    ).toHaveLength(1);
+    const content = parseToolJson(await call("get_notebook_content"));
+    expect(content.summary).toMatchObject({
+      sections: 1,
+      headings: 1,
+      problems: 1,
+      codeBlocks: 1,
+      checkpoints: 1,
+    });
+    expect(content.learningSession.currentStepIndex).toBe(0);
+    expect(
+      content.learningSession.steps[1].currentSnapshot.variables.best.value,
+    ).toBe(5);
+    expect(parseToolJson(await call("validate_lesson"))).toMatchObject({
+      ok: true,
+      errors: [],
+      warnings: [],
+    });
+    ws.send(JSON.stringify({ type: "undo_ai_batch", id: "walk" }));
+    await waitForWsMessage(
+      received,
+      (m) => m.type === "dsa_state_update" && m.toolName === "undo_ai_batch",
+    );
+    expect(parseToolJson(await call("get_notebook_content"))).toMatchObject({
+      blocks: [],
+      learningSession: null,
+    });
+    expect(
+      parseToolJson(await call("get_canvas_state")).state.structures,
+    ).toEqual({});
+    expect(
+      parseToolJson(
+        await call("run_operation", {
+          operation: "organize_workspace",
+          args: { preset: "teaching" },
+        }),
+      ).batchId,
+    ).toBeTruthy();
+  });
+
+  it("keeps the last valid DP guide when a core MCP operation is rejected", async () => {
+    const { port } = await bootServerAndBrowser();
+    const client = new Client({ name: "guide-test", version: "1" });
+    await client.connect(
+      new StreamableHTTPClientTransport(
+        new URL(`http://127.0.0.1:${port}/mcp?profile=core`),
+      ),
+    );
+    cleanups.push(() => client.close());
+    const run = (operation: string, args: Record<string, unknown>) =>
+      client.callTool({ name: "run_operation", arguments: { operation, args } });
+    const state = async () =>
+      parseToolJson(await client.callTool({ name: "get_canvas_state", arguments: {} })).state;
+    expect(
+      (await client.callTool({
+        name: "create_dp_table",
+        arguments: { id: "paths", rows: 2, cols: 2 },
+      })).isError,
+    ).toBeFalsy();
+    const guide = {
+      active: { row: 1, col: 1 },
+      dependencies: [{ row: 0, col: 1 }, { row: 1, col: 0 }],
+    };
+    expect(
+      (await run("dp_explain", { structureId: "paths", ...guide })).isError,
+    ).toBeFalsy();
+    const before = await state();
+    expect(before.structures.paths.guide).toMatchObject(guide);
+    const invalid = await run("dp_explain", {
+      structureId: "paths",
+      active: { row: 2, col: 1 },
+    });
+    expect(invalid.isError).toBe(true);
+    expect(await state()).toEqual(before);
+  });
+
+  it("shares notebook preferences through core reads and defaults new code to the chosen language",async()=>{
+    const { port, ws,received } = await bootServerAndBrowser();
+    const client = new Client({ name: "preference-test", version: "1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp?profile=core`)));
+    cleanups.push(() => client.close());
+    const preferences={preferredLanguage:"java",explanationDepth:"concise",hideSolutionsOnRevisit:true,reducedMotion:true};
+    ws.send(JSON.stringify({type:"student_preferences",notebookId:"nb-e2e",preferences}));
+    const call = (name: string, args = {}) => client.callTool({ name, arguments: args });
+    const result=await call("run_operation",{operation:"get_student_preferences",args:{}});
+    expect(parseToolJson(result).preferences).toEqual(preferences);
+    await call("create_notebook_block",{kind:"code",code:"return 4;"});
+    await waitForWsMessage(received,m=>m.type==="notebook_blocks_update");
+    expect(parseToolJson(await call("get_notebook_content"))).toMatchObject({
+      preferences,blocks:[{language:"java",title:"Solution.java"}],
+    });
+  });
+
   it("guards paused pages across external calls but keeps local edits and reads live", async () => {
     const { port, ws, received } = await bootServerAndBrowser();
     const client = new Client({ name: "core-test", version: "1" });

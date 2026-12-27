@@ -17,6 +17,7 @@ export type NotebookBlockKind =
   | "section"
   | "divider"
   | "problem"
+  | "comparison"
   | "checkpoint";
 
 export type NotebookBlockAuthor = "user" | "ai";
@@ -82,6 +83,7 @@ export interface ChecklistItem {
 }
 
 export interface NotebookBlockBase {
+  bookmarked?: boolean;
   id: string;
   kind: NotebookBlockKind;
   x: number;
@@ -131,7 +133,16 @@ export interface ChecklistBlock extends NotebookBlockBase {
   items: ChecklistItem[];
 }
 
+export interface ComparisonBlock extends NotebookBlockBase {
+  kind:"comparison";
+  title:string;
+  pageIds:string[];
+  ideas?:Record<string,string>;
+}
+
 export interface SectionBlock extends NotebookBlockBase {
+  groupRole?: "problem" | "approach" | "general";
+  solutionHidden?: boolean;
   kind: "section";
   title: string;
   tint: SectionTint;
@@ -148,6 +159,7 @@ export interface DividerBlock extends NotebookBlockBase {
 }
 
 export interface ProblemBlock extends NotebookBlockBase {
+  status?: "learning" | "needs_revision" | "mastered";
   kind: "problem";
   title: string;
   difficulty: ProblemDifficulty;
@@ -176,6 +188,7 @@ export type NotebookBlock =
   | SectionBlock
   | DividerBlock
   | ProblemBlock
+  | ComparisonBlock
   | CheckpointBlock;
 
 export interface StickyCategoryMeta {
@@ -325,6 +338,11 @@ export const SECTION_TINTS: SectionTint[] = [
   "rose",
 ];
 
+export const CODE_FILENAMES: Record<CodeLanguage,string> = {
+  python:"solution.py",javascript:"solution.js",typescript:"solution.ts",
+  cpp:"solution.cpp",java:"Solution.java",pseudocode:"pseudocode",
+};
+
 export const CODE_LANGUAGE_LABELS: Record<CodeLanguage, string> = {
   python: "Python",
   javascript: "JavaScript",
@@ -454,6 +472,7 @@ export function estimateNotebookBlockHeight(block: NotebookBlock): number {
         block.examples.length * 104 +
         (block.constraintsCollapsed ? 32 : block.constraints.length * 24 + 36)
       );
+    case "comparison": return 420;
     case "checkpoint":
       return 320;
   }
@@ -532,6 +551,7 @@ export function findOpenNotebookPosition(
 }
 
 export interface CreateMcpNotebookBlockInput {
+  groupRole?:SectionBlock["groupRole"];
   id?: string;
   kind: NotebookBlockKind;
   x?: number;
@@ -670,7 +690,7 @@ export function createMcpNotebookBlock(
         id,
         kind: "code",
         language: input.language ?? "python",
-        title: input.title ?? "solution.py",
+        title: input.title ?? CODE_FILENAMES[input.language ?? "python"],
         code: input.code ?? input.content ?? "",
         highlightedLines: input.highlightedLines ?? [],
         x: rx,
@@ -703,6 +723,7 @@ export function createMcpNotebookBlock(
         id,
         kind: "section",
         title: input.title ?? "Section",
+        groupRole:input.groupRole,
         tint: input.tint ?? "blue",
         status: input.status,
         timeComplexity: input.timeComplexity,
@@ -752,6 +773,8 @@ export function createMcpNotebookBlock(
         createdAt: now,
         updatedAt: now,
       };
+    case "comparison":
+      return {id,kind:"comparison",pageIds:[],title:"Approach comparison", x:rx,y:ry,width:740,height:420,createdAt:now,updatedAt:now};
     case "checkpoint":
       return {
         id,

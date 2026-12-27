@@ -1,3 +1,7 @@
+import {defaultPreferences,type StudentPreferences} from "../../../../server/dsa/studentPreferences";
+import {NotebookSettings} from "../../notebook/NotebookSettings";
+import { backup, studyMarkdown, printStudy, importCopy } from "../../notebook/notebookTransfer";
+import { flushLibrary, library, lastGoodCopy } from "../../platform/storage/notebookDatabase";
 /**
  * SMART ZERO Platform — Multi-Notebook Workspace Bar & Manager
  *
@@ -25,6 +29,7 @@ import {
 } from "../icons/PlatformIcons";
 import {
   type NotebookRecord,
+  getNotebookById,
   listNotebooksForOwner,
   listGuestNotebooks,
   createNotebook,
@@ -38,6 +43,7 @@ import {
 export interface NotebookWorkspaceBarProps {
   excalidrawAPI: ExcalidrawImperativeAPI | null;
   activeNotebook: NotebookRecord;
+  onPreferences?: (preferences:StudentPreferences)=>void;
   onSelectNotebook: (notebook: NotebookRecord) => void;
   userId?: string | null;
   userToken?: string | null;
@@ -55,6 +61,7 @@ export interface NotebookWorkspaceBarProps {
 export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
   excalidrawAPI,
   activeNotebook,
+  onPreferences,
   onSelectNotebook,
   userId,
   userToken,
@@ -71,10 +78,21 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
   const win = ownerWindow || (typeof window !== "undefined" ? window : undefined);
   const doc = ownerDocument || (typeof document !== "undefined" ? document : undefined);
 
+  const database = library(win);
+  const [status, setStatus] = useState(database?.status ?? saveStatus);
+  useEffect(() => {
+    if (!database) { setStatus(saveStatus); return; }
+    const update = () => setStatus(database.status);
+    database.listeners.add(update);
+    update();
+    return () => { database.listeners.delete(update); };
+  }, [database, saveStatus]);
   const [notebooks, setNotebooks] = useState<NotebookRecord[]>(() =>
     listNotebooksForOwner(userId, win),
   );
   const [isManagerOpen, setIsManagerOpen] = useState(false);
+  const [settings,setSettings]=useState(false);
+  const preferences=activeNotebook.preferences??defaultPreferences;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement>(null);
   const [isRenamingTitle, setIsRenamingTitle] = useState(false);
@@ -170,6 +188,26 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
     }
   };
 
+  const importInput = useRef<HTMLInputElement>(null);
+  const [transferError,setTransferError] = useState("");
+  const transfer = async (format:"backup"|"markdown"|"print"|"previous") => {
+    if (!doc || !win) return;
+    try {
+      const book=format==="previous"?await lastGoodCopy(win,activeNotebook.id):getNotebookById(activeNotebook.id,win) ?? activeNotebook;
+      if(!book) throw new Error("No earlier save available yet.");
+      setTransferError("");
+      if(format==="print") return await printStudy(book,win);
+      const md=format==="markdown";
+      const data=md?studyMarkdown(book):backup(book);
+      const link=doc.createElement("a");
+      const realm=win as Window & typeof globalThis;
+      const url=realm.URL.createObjectURL(new realm.Blob([data],{type:md?"text/markdown":"application/json"}));
+      link.href=url;
+      link.download=book.title.replace(/[^a-z0-9-_]+/gi,"_")+(md?".md":".dsanb.json");
+      link.click();
+      win.setTimeout(()=>realm.URL.revokeObjectURL(url),1000);
+    } catch(error) {setSettings(false);setTransferError(String(error));setIsMenuOpen(true);}
+  };
   const handleDownloadJson = (nb: NotebookRecord) => {
     if (!doc) return;
     const json = exportNotebookJsonPayload(nb);
@@ -313,7 +351,7 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
           )}
 
           <span
-            data-testid="workspace-save-status"
+            data-testid="workspace-save-status" data-state={status} aria-live="polite"
             style={{
               fontSize: "11px",
               color: "#71717a",
@@ -321,20 +359,27 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
               whiteSpace: "nowrap",
             }}
           >
-            {shareFeedback
+            {status === "error" && database ? (
+              <span className="nb-failure" role="alert">Save failed <button type="button"
+                title="Export a backup before reloading. Check storage space or changes in another tab."
+                onClick={() => flushLibrary(database)}>Retry</button><button type="button" onClick={()=>transfer("backup")}>Export backup</button></span>
+            ) : shareFeedback
               ? shareFeedback
-              : saveStatus === "syncing"
+              : status === "syncing"
                 ? "Saving..."
                 : "Saved"}
           </span>
 
+          {onPreferences && <button type="button" aria-label="Notebook settings" title="Notebook settings"
+            className="nb-settings-trigger" aria-expanded={isMenuOpen && settings}
+            onClick={()=>{setSettings(true);setIsMenuOpen(!settings||!isMenuOpen)}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg></button>}
           <button
             type="button"
             data-testid="workspace-actions-menu-btn"
             aria-label="Workspace actions"
             aria-haspopup="menu"
-            aria-expanded={isMenuOpen}
-            onClick={() => setIsMenuOpen((prev) => !prev)}
+            aria-expanded={isMenuOpen && !settings}
+            onClick={() => {setSettings(false);setIsMenuOpen(settings || !isMenuOpen)}}
             style={{
               display: "inline-flex",
               alignItems: "center",
@@ -344,7 +389,7 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
               padding: "0 6px",
               borderRadius: "6px",
               border: "1px solid transparent",
-              background: isMenuOpen ? "#f4f4f5" : "transparent",
+              background: isMenuOpen && !settings ? "#f4f4f5" : "transparent",
               color: "#52525b",
               fontSize: "14px",
               fontWeight: 600,
@@ -354,7 +399,22 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
             ⋯
           </button>
 
-          {isMenuOpen && (
+          <input ref={importInput} type="file" hidden accept=".dsanb.json,.json" aria-label="Import notebook backup"
+            onChange={async e=>{
+              const file=e.currentTarget.files?.[0];
+              e.currentTarget.value="";
+              if(!file || !win)return;
+              try {
+                const restored=importCopy(await file.text(),win,userId);
+                setNotebooks(listNotebooksForOwner(userId,win));
+                onSelectNotebook(restored);
+                setIsMenuOpen(false);
+                setTransferError("");
+              } catch { setTransferError("Import failed. Choose a valid .dsanb.json backup."); setIsMenuOpen(true); }
+            }}/>
+          {isMenuOpen && settings && onPreferences && (
+            <NotebookSettings preferences={preferences} onPreferences={onPreferences}/>)}
+          {isMenuOpen && !settings && (
             <div
               role="menu"
               data-testid="workspace-actions-menu"
@@ -363,7 +423,7 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
                 position: "absolute",
                 top: "calc(100% + 6px)",
                 left: 0,
-                minWidth: "210px",
+                minWidth: "238px", maxHeight:"75vh", overflowY:"auto",
                 padding: "5px",
                 borderRadius: "10px",
                 border: "1px solid #e4e4e7",
@@ -375,6 +435,7 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
                 gap: "2px",
               }}
             >
+              {transferError && <p role="alert">{transferError}</p>}
               <button
                 type="button"
                 role="menuitem"
@@ -426,6 +487,16 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
                   margin: "3px 0",
                 }}
               />
+              <small className="nb-menu-label">Notebook files</small>
+              {(["backup","import","previous","markdown","print"] as const).map((format,i)=>
+                format==="previous" && !database?.db ? null : <button key={format} type="button" role="menuitem" className="nb-transfer-item"
+                  onClick={()=>{
+                    if(format==="import") {importInput.current?.click();return;}
+                    setIsMenuOpen(false);
+                    void transfer(format);
+                  }}>{["Back up notebook (.dsanb.json)","Import backup as copy","Download previous save","Export Markdown","Export printable PDF"][i]}</button>
+              )}
+              <small className="nb-menu-label">Canvas and sharing</small>
               <button
                 type="button"
                 role="menuitem"

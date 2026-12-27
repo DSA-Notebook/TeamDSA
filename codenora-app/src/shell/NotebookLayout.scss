@@ -33,13 +33,23 @@
     [data-testid="app-shell-brand-btn"] span,
     [data-testid="app-shell-signin-btn"] span,
     [data-testid="app-shell-user-badge"] span,
-    [data-testid="workspace-save-status"],
+    [data-testid="workspace-save-status"]:not([data-state="error"]),
     [data-testid="switch-mode-whiteboard-btn"],
     [data-testid="switch-mode-teacher-btn"],
     [data-testid="switch-mode-student-btn"] {
       display: none;
     }
 
+    [data-testid="workspace-save-status"][data-state="error"] {
+      position: fixed;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px;
+      background: white;
+      border: 1px solid #fecaca;
+      border-radius: 8px;
+    }
     [data-testid="active-notebook-title-btn"] {
       max-width: 18vw !important;
     }
@@ -129,5 +139,100 @@
     [data-testid="dsa-empty-state"] {
       display: none;
     }
+  }
+}
+
+[data-reduced-motion=true] *, [data-reduced-motion=true] *::before, [data-reduced-motion=true] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+.nb-settings-trigger {
+  background: transparent;
+  border: 0;
+  color: #475569;
+  border-radius: 6px;
+  height: 28px;
+  width: 28px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  &:hover, &[aria-expanded=true] {background: #eff6ff; color:#1d4ed8}
+}
+.nb-settings {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(298px, calc(100vw - 24px));
+  box-sizing:border-box;
+  background:white;
+  border:1px solid #e2e8f0;
+  border-radius:12px;
+  padding:16px;
+  display:grid;
+  gap:12px;
+  z-index:100;
+  box-shadow:0 10px 28px #0f172a1a;
+  font: 13px/1.45 system-ui;
+  color:#334155;
+  strong { color:#0f172a; font-size:14px }
+  label { display:flex; align-items:center; justify-content:space-between; gap:8px; cursor:pointer }
+  select { border:1px solid #cbd5e1; background:white; padding:5px; border-radius:6px; color:inherit; width:120px; font:inherit }
+  input { width:16px; height:16px; accent-color:#2563eb; cursor:pointer }
+  small { color:#64748b; border-top:1px solid #e2e8f0; padding-top:10px; font-size:12px }
+}
+.nb-failure {
+  display:flex;align-items:center;gap:6px;color:#b91c1c;font-size:12px;
+  button { background:#fef2f2; color:inherit; border:0; border-radius:6px; padding:5px; cursor:pointer }
+}
+@media(max-width:780px){
+  .nb-settings, [data-testid=workspace-actions-menu] {position:fixed!important;left:12px!important;top:50px!important}
+}
+
+.nb-batch-notice {
+  position: absolute;
+  right: 62px;
+  bottom: 18px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border: 1px solid #cbdcf5;
+  border-radius: 12px;
+  background: #fff;
+  color: #334155;
+  font: 500 12px/1.4 system-ui;
+  box-shadow: 0 3px 12px #0f172a0d;
+  pointer-events: auto;
+  button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    background: transparent;
+    border-radius: 7px;
+    color: #1d4ed8;
+    font: 600 12px system-ui;
+    cursor: pointer;
+    padding: 6px;
+    span { font-size: 16px; line-height: 16px; }
+    &:hover, &:focus-visible { background: #eff6ff; }
+    &:last-child { color:#64748b; font-size:16px; padding:4px 8px; }
+  }
+  @media (max-width: 980px) {
+    top: 9px;
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 120px);
+  }
+}
+@media(max-width:980px){
+  [data-testid="dsa-canvas-dropzone"]:has(.nb-batch-notice) .nb-approaches ~ .notebook-lesson-restore {
+    top: auto;
+    bottom: 156px !important;
   }
 }

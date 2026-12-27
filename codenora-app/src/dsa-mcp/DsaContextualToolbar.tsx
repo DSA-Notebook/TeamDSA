@@ -1,3 +1,4 @@
+import {RangeControls,LinkControls,DpControls} from "./GuideControls";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
@@ -139,6 +140,8 @@ const menuCardStyle: React.CSSProperties = {
   ...popoverCardStyle,
   padding: "4px",
   minWidth: "168px",
+  maxHeight: "min(420px, 55vh)",
+  overflowY: "auto",
   display: "flex",
   flexDirection: "column",
   gap: "1px",
@@ -2125,6 +2128,9 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
         >
           {selectedArray && (
             <>
+              <RangeControls key={selectedArray.id+selectedIndex} array={selectedArray} index={selectedIndex} apply={runAndClose}/>
+              {Object.values(dsaState?.windows??{}).filter(w=>w.structureId===selectedArray.id).map(w=>
+                <MenuItem key={w.id} label={"Remove "+w.label+" band"} onClick={()=>runAndClose("remove_window",{windowId:w.id})}/>)}
               <MenuItem
                 label="Rename"
                 testId="ctx-rename-btn"
@@ -2164,6 +2170,8 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
 
           {selectedLinkedList && (
             <>
+              {!selectedLinkedList.doubly&&primaryTarget?.index!=null&&<LinkControls key={selectedLinkedList.id+primaryTarget.index} list={selectedLinkedList} index={primaryTarget.index} apply={runAndClose}/>}
+              {primaryTarget?.index!=null&&<MenuItem label="Save temp here" onClick={()=>runAndClose("create_pointer",{name:"temp",structureId:selectedLinkedList.id,index:primaryTarget.index,overwrite:true})}/>}
               <MenuItem
                 label="Reverse"
                 testId="ctx-ll-reverse-btn"
@@ -2308,6 +2316,10 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
 
           {selectedTree && (
             <>
+              <MenuItem label={selectedTree.showMetrics?"Hide depth & height":"Show depth & height"}
+                onClick={()=>runAndClose("tree_view",{structureId:selectedTree.id,showMetrics:!selectedTree.showMetrics})}/>
+              {primaryTarget?.elementId && <MenuItem label={selectedTree.subtreeRoot===primaryTarget.elementId?"Clear subtree":"Highlight subtree"}
+                onClick={()=>runAndClose("tree_view",{structureId:selectedTree.id,subtreeRoot:selectedTree.subtreeRoot===primaryTarget.elementId?null:primaryTarget.elementId})}/>}
               {primaryTarget?.elementId && (
                 <>
                   <MenuItem
@@ -2353,6 +2365,10 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
 
           {selectedGraph && (
             <>
+              <MenuItem label={selectedGraph.guide?.showTable?"Hide distances":"Show distances"}
+                onClick={()=>runAndClose("graph_traversal",{structureId:selectedGraph.id,showTable:!selectedGraph.guide?.showTable})}/>
+              {primaryTarget?.kind==="graph_node"&&primaryTarget.elementId&&(["discovered","processed","unvisited"] as const).map(state=>
+                <MenuItem key={state} label={"Mark "+state} onClick={()=>runAndClose("graph_traversal",{structureId:selectedGraph.id,vertices:[{nodeId:primaryTarget.elementId,state}]})}/>)}
               {primaryTarget?.kind === "graph_node" &&
                 primaryTarget.elementId && (
                   <>
@@ -2426,6 +2442,7 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
 
           {selectedDpTable && (
             <>
+              {primaryTarget?.row!=null&&primaryTarget.col!=null&&<DpControls dp={selectedDpTable} row={primaryTarget.row} col={primaryTarget.col} apply={runAndClose}/>}
               <MenuItem
                 label="Add row"
                 testId="ctx-dp-add-row-btn"
@@ -2523,6 +2540,8 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
 
           {selectedCallStack && (
             <>
+              <MenuItem label={selectedCallStack.showTree===false?"Show recursion tree":"Hide recursion tree"}
+                onClick={()=>runAndClose("recursion_view",{structureId:selectedCallStack.id,showTree:selectedCallStack.showTree===false})}/>
               <MenuItem
                 label="Rename"
                 testId="ctx-rename-btn"
