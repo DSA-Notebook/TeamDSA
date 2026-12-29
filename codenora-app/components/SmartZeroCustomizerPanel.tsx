@@ -6,30 +6,27 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { newElementWith } from "@excalidraw/element";
+
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import {
   IconClose,
   IconPalette,
-  IconTheme,
-  IconGrid,
   IconTrash,
   IconLayers,
   IconDuplicate,
-  IconAlignLeft,
-  IconAlignCenter,
-  IconAlignRight,
-  IconDiamond,
-  IconLine,
-  IconEraser,
-  IconFrame,
-  IconLaser,
 } from "./SmartZeroIcons";
-import type { DrawingToolType } from "./SmartZeroDrawingToolbar";
 import { SmartZeroPortal } from "../src/platform/ui/SmartZeroPortal";
 import { SZ_LAYERS } from "../src/platform/constants/layers";
 import { resolveDomOwnership } from "../src/platform/utils/domOwnership";
+import { StyleTab } from "./customizer-panel/StyleTab";
+import { ShapesTab } from "./customizer-panel/ShapesTab";
+import { TextTab } from "./customizer-panel/TextTab";
+import { CanvasTab } from "./customizer-panel/CanvasTab";
+
+import type { DrawingToolType } from "./SmartZeroDrawingToolbar";
+import type { CustomizerTab } from "./customizer-panel/constants";
 
 import "./SmartZeroCustomizerPanel.scss";
 
@@ -41,37 +38,6 @@ export interface SmartZeroCustomizerPanelProps {
 }
 
 export type CognoraCustomizerPanelProps = SmartZeroCustomizerPanelProps;
-
-// Curated High-Aesthetic Color Sets
-const STROKE_COLORS = [
-  { label: "Ink Black", color: "#1e1e1e" },
-  { label: "Crimson Red", color: "#e03131" },
-  { label: "Emerald Green", color: "#2f9e44" },
-  { label: "Cobalt Blue", color: "#1971c2" },
-  { label: "Amber Orange", color: "#f59f00" },
-  { label: "Grape Violet", color: "#7950f2" },
-  { label: "Pure White", color: "#ffffff" },
-];
-
-const FILL_COLORS = [
-  { label: "Transparent", color: "transparent" },
-  { label: "Pure White", color: "#ffffff" },
-  { label: "Soft Red", color: "#ffc9c9" },
-  { label: "Soft Green", color: "#b2f2bb" },
-  { label: "Soft Blue", color: "#a5d8ff" },
-  { label: "Soft Amber", color: "#ffec99" },
-  { label: "Soft Violet", color: "#d0bfff" },
-];
-
-const CANVAS_COLORS = [
-  { label: "Default Paper", color: "#f8fafc" },
-  { label: "Pure White", color: "#ffffff" },
-  { label: "Warm Parchment", color: "#fefae0" },
-  { label: "Dark Slate", color: "#1e293b" },
-  { label: "Midnight Navy", color: "#0f172a" },
-];
-
-type CustomizerTab = "style" | "shapes" | "text" | "canvas";
 
 export const SmartZeroCustomizerPanel: React.FC<SmartZeroCustomizerPanelProps> = ({
   excalidrawAPI,
@@ -525,638 +491,67 @@ export const SmartZeroCustomizerPanel: React.FC<SmartZeroCustomizerPanelProps> =
         {/* TAB 1: STYLE */}
         {/* ============================================================== */}
         {activeTab === "style" && (
-          <>
-            {/* Stroke / Pen Color */}
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Stroke Color</span>
-                <span className="cognora-customizer-panel__section-val">{strokeColor}</span>
-              </div>
-              <div className="cognora-customizer-panel__swatches-row">
-                {STROKE_COLORS.map(({ label, color }) => (
-                  <button
-                    key={color}
-                    type="button"
-                    className={`cognora-customizer-panel__swatch ${
-                      strokeColor.toLowerCase() === color.toLowerCase() ? "active" : ""
-                    }`}
-                    style={{ backgroundColor: color }}
-                    onClick={() => handleStrokeColorChange(color)}
-                    title={label}
-                  />
-                ))}
-                {/* Custom Color Pipette */}
-                <label
-                  className="cognora-customizer-panel__custom-picker-btn"
-                  title="Pick custom stroke color"
-                >
-                  <IconPalette size={13} color="#64748b" />
-                  <input
-                    type="color"
-                    value={strokeColor.startsWith("#") ? strokeColor : "#1e1e1e"}
-                    onChange={(e) => handleStrokeColorChange(e.target.value)}
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* Fill Color */}
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Fill Color</span>
-                <span className="cognora-customizer-panel__section-val">
-                  {fillColor === "transparent" ? "None" : fillColor}
-                </span>
-              </div>
-              <div className="cognora-customizer-panel__swatches-row">
-                {FILL_COLORS.map(({ label, color }) => (
-                  <button
-                    key={color}
-                    type="button"
-                    className={`cognora-customizer-panel__swatch ${
-                      color === "transparent" ? "transparent" : ""
-                    } ${
-                      fillColor.toLowerCase() === color.toLowerCase() ? "active" : ""
-                    }`}
-                    style={{
-                      backgroundColor: color === "transparent" ? undefined : color,
-                    }}
-                    onClick={() => handleFillColorChange(color)}
-                    title={label}
-                  />
-                ))}
-                {/* Custom Fill Pipette */}
-                <label
-                  className="cognora-customizer-panel__custom-picker-btn"
-                  title="Pick custom fill color"
-                >
-                  <IconPalette size={13} color="#64748b" />
-                  <input
-                    type="color"
-                    value={fillColor.startsWith("#") ? fillColor : "#ffffff"}
-                    onChange={(e) => handleFillColorChange(e.target.value)}
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* Fill Style */}
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Fill Style</span>
-              </div>
-              <div className="cognora-customizer-panel__segmented">
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    fillStyle === "solid" ? "active" : ""
-                  }`}
-                  onClick={() => handleFillStyleChange("solid")}
-                >
-                  Solid
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    fillStyle === "hachure" ? "active" : ""
-                  }`}
-                  onClick={() => handleFillStyleChange("hachure")}
-                >
-                  Hachure
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    fillStyle === "cross-hatch" ? "active" : ""
-                  }`}
-                  onClick={() => handleFillStyleChange("cross-hatch")}
-                >
-                  Cross-hatch
-                </button>
-              </div>
-            </div>
-
-            {/* Stroke Width */}
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Stroke Width</span>
-              </div>
-              <div className="cognora-customizer-panel__segmented">
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    strokeWidth === 1 ? "active" : ""
-                  }`}
-                  onClick={() => handleStrokeWidthChange(1)}
-                  title="Thin (1px)"
-                >
-                  <span className="cognora-customizer-panel__line-preview">
-                    <svg width="28" height="4"><line x1="0" y1="2" x2="28" y2="2" stroke="currentColor" strokeWidth="1" /></svg>
-                  </span>
-                  <span>1px</span>
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    strokeWidth === 2 ? "active" : ""
-                  }`}
-                  onClick={() => handleStrokeWidthChange(2)}
-                  title="Normal (2px)"
-                >
-                  <span className="cognora-customizer-panel__line-preview">
-                    <svg width="28" height="4"><line x1="0" y1="2" x2="28" y2="2" stroke="currentColor" strokeWidth="2" /></svg>
-                  </span>
-                  <span>2px</span>
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    strokeWidth === 4 ? "active" : ""
-                  }`}
-                  onClick={() => handleStrokeWidthChange(4)}
-                  title="Bold (4px)"
-                >
-                  <span className="cognora-customizer-panel__line-preview">
-                    <svg width="28" height="4"><line x1="0" y1="2" x2="28" y2="2" stroke="currentColor" strokeWidth="3.5" /></svg>
-                  </span>
-                  <span>4px</span>
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    strokeWidth === 8 ? "active" : ""
-                  }`}
-                  onClick={() => handleStrokeWidthChange(8)}
-                  title="Extra Bold (8px)"
-                >
-                  <span className="cognora-customizer-panel__line-preview">
-                    <svg width="28" height="4"><line x1="0" y1="2" x2="28" y2="2" stroke="currentColor" strokeWidth="5.5" /></svg>
-                  </span>
-                  <span>8px</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Stroke Style */}
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Stroke Style</span>
-              </div>
-              <div className="cognora-customizer-panel__segmented">
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    strokeStyle === "solid" ? "active" : ""
-                  }`}
-                  onClick={() => handleStrokeStyleChange("solid")}
-                >
-                  <svg width="32" height="4"><line x1="0" y1="2" x2="32" y2="2" stroke="currentColor" strokeWidth="2" /></svg>
-                  <span>Solid</span>
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    strokeStyle === "dashed" ? "active" : ""
-                  }`}
-                  onClick={() => handleStrokeStyleChange("dashed")}
-                >
-                  <svg width="32" height="4"><line x1="0" y1="2" x2="32" y2="2" stroke="currentColor" strokeWidth="2" strokeDasharray="5 3" /></svg>
-                  <span>Dashed</span>
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    strokeStyle === "dotted" ? "active" : ""
-                  }`}
-                  onClick={() => handleStrokeStyleChange("dotted")}
-                >
-                  <svg width="32" height="4"><line x1="0" y1="2" x2="32" y2="2" stroke="currentColor" strokeWidth="2.5" strokeDasharray="2 3" strokeLinecap="round" /></svg>
-                  <span>Dotted</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Sloppiness / Roughness */}
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Roughness</span>
-              </div>
-              <div className="cognora-customizer-panel__segmented">
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    roughness === 0 ? "active" : ""
-                  }`}
-                  onClick={() => handleRoughnessChange(0)}
-                >
-                  Architect
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    roughness === 1 ? "active" : ""
-                  }`}
-                  onClick={() => handleRoughnessChange(1)}
-                >
-                  Artist
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    roughness === 2 ? "active" : ""
-                  }`}
-                  onClick={() => handleRoughnessChange(2)}
-                >
-                  Cartoonist
-                </button>
-              </div>
-            </div>
-
-            {/* Corners / Edges */}
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Corners</span>
-              </div>
-              <div className="cognora-customizer-panel__segmented">
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    roundness === "sharp" ? "active" : ""
-                  }`}
-                  onClick={() => handleRoundnessChange("sharp")}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M4 20V4H20" stroke="currentColor" strokeWidth="2.5" strokeLinecap="square" /></svg>
-                  <span>Sharp</span>
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    roundness === "round" ? "active" : ""
-                  }`}
-                  onClick={() => handleRoundnessChange("round")}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M4 20V12C4 7.58 7.58 4 12 4H20" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" /></svg>
-                  <span>Round</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Opacity */}
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Opacity</span>
-              </div>
-              <div className="cognora-customizer-panel__slider-wrap">
-                <input
-                  type="range"
-                  min="10"
-                  max="100"
-                  step="5"
-                  value={opacity}
-                  onChange={(e) => handleOpacityChange(Number(e.target.value))}
-                />
-                <span className="cognora-customizer-panel__opacity-pill">{opacity}%</span>
-              </div>
-            </div>
-          </>
+          <StyleTab
+            strokeColor={strokeColor}
+            fillColor={fillColor}
+            fillStyle={fillStyle}
+            strokeWidth={strokeWidth}
+            strokeStyle={strokeStyle}
+            roughness={roughness}
+            roundness={roundness}
+            opacity={opacity}
+            onStrokeColorChange={handleStrokeColorChange}
+            onFillColorChange={handleFillColorChange}
+            onFillStyleChange={handleFillStyleChange}
+            onStrokeWidthChange={handleStrokeWidthChange}
+            onStrokeStyleChange={handleStrokeStyleChange}
+            onRoughnessChange={handleRoughnessChange}
+            onRoundnessChange={handleRoundnessChange}
+            onOpacityChange={handleOpacityChange}
+          />
         )}
 
         {/* ============================================================== */}
         {/* TAB 2: SHAPES & TOOLS */}
         {/* ============================================================== */}
         {activeTab === "shapes" && (
-          <>
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Additional Tools</span>
-              </div>
-              <div className="cognora-customizer-panel__tools-grid">
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__tool-card ${
-                    activeTool === "diamond" ? "active" : ""
-                  }`}
-                  onClick={() => {
-                    onSelectTool("diamond");
-                    onClose();
-                  }}
-                >
-                  <IconDiamond size={16} />
-                  <span>Diamond</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__tool-card ${
-                    activeTool === "line" ? "active" : ""
-                  }`}
-                  onClick={() => {
-                    onSelectTool("line");
-                    onClose();
-                  }}
-                >
-                  <IconLine size={16} />
-                  <span>Straight Line</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__tool-card ${
-                    activeTool === "eraser" ? "active" : ""
-                  }`}
-                  onClick={() => {
-                    onSelectTool("eraser");
-                    onClose();
-                  }}
-                >
-                  <IconEraser size={16} />
-                  <span>Eraser</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__tool-card ${
-                    activeTool === "frame" ? "active" : ""
-                  }`}
-                  onClick={() => {
-                    onSelectTool("frame");
-                    onClose();
-                  }}
-                >
-                  <IconFrame size={16} />
-                  <span>Frame</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__tool-card ${
-                    activeTool === "laser" ? "active" : ""
-                  }`}
-                  onClick={() => {
-                    onSelectTool("laser");
-                    onClose();
-                  }}
-                  style={{ gridColumn: "span 2" }}
-                >
-                  <IconLaser size={16} />
-                  <span>Laser Pointer</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Arrow Routing */}
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Arrow Routing</span>
-              </div>
-              <div className="cognora-customizer-panel__segmented">
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    arrowType === "sharp" ? "active" : ""
-                  }`}
-                  onClick={() => handleArrowTypeChange("sharp")}
-                >
-                  Straight
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    arrowType === "round" ? "active" : ""
-                  }`}
-                  onClick={() => handleArrowTypeChange("round")}
-                >
-                  Curved
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    arrowType === "elbow" ? "active" : ""
-                  }`}
-                  onClick={() => handleArrowTypeChange("elbow")}
-                >
-                  Elbow (90°)
-                </button>
-              </div>
-            </div>
-          </>
+          <ShapesTab
+            activeTool={activeTool}
+            arrowType={arrowType}
+            onSelectTool={onSelectTool}
+            onClose={onClose}
+            onArrowTypeChange={handleArrowTypeChange}
+          />
         )}
 
         {/* ============================================================== */}
         {/* TAB 3: TYPOGRAPHY */}
         {/* ============================================================== */}
         {activeTab === "text" && (
-          <>
-            {/* Font Family */}
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Font Family</span>
-              </div>
-              <div className="cognora-customizer-panel__segmented">
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    fontFamily === 1 ? "active" : ""
-                  }`}
-                  onClick={() => handleFontFamilyChange(1)}
-                  style={{ fontFamily: "Virgil, cursive" }}
-                >
-                  Handwritten
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    fontFamily === 2 ? "active" : ""
-                  }`}
-                  onClick={() => handleFontFamilyChange(2)}
-                  style={{ fontFamily: "sans-serif" }}
-                >
-                  Normal
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    fontFamily === 3 ? "active" : ""
-                  }`}
-                  onClick={() => handleFontFamilyChange(3)}
-                >
-                  Heading
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    fontFamily === 4 ? "active" : ""
-                  }`}
-                  onClick={() => handleFontFamilyChange(4)}
-                  style={{ fontFamily: "monospace" }}
-                >
-                  Code
-                </button>
-              </div>
-            </div>
-
-            {/* Font Size */}
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Font Size</span>
-              </div>
-              <div className="cognora-customizer-panel__segmented">
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    fontSize === 16 ? "active" : ""
-                  }`}
-                  onClick={() => handleFontSizeChange(16)}
-                >
-                  Small
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    fontSize === 20 ? "active" : ""
-                  }`}
-                  onClick={() => handleFontSizeChange(20)}
-                >
-                  Medium
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    fontSize === 28 ? "active" : ""
-                  }`}
-                  onClick={() => handleFontSizeChange(28)}
-                >
-                  Large
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    fontSize === 36 ? "active" : ""
-                  }`}
-                  onClick={() => handleFontSizeChange(36)}
-                >
-                  X-Large
-                </button>
-              </div>
-            </div>
-
-            {/* Text Alignment */}
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Alignment</span>
-              </div>
-              <div className="cognora-customizer-panel__segmented">
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    textAlign === "left" ? "active" : ""
-                  }`}
-                  onClick={() => handleTextAlignChange("left")}
-                >
-                  <IconAlignLeft size={14} />
-                  <span>Left</span>
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    textAlign === "center" ? "active" : ""
-                  }`}
-                  onClick={() => handleTextAlignChange("center")}
-                >
-                  <IconAlignCenter size={14} />
-                  <span>Center</span>
-                </button>
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__seg-btn ${
-                    textAlign === "right" ? "active" : ""
-                  }`}
-                  onClick={() => handleTextAlignChange("right")}
-                >
-                  <IconAlignRight size={14} />
-                  <span>Right</span>
-                </button>
-              </div>
-            </div>
-          </>
+          <TextTab
+            fontFamily={fontFamily}
+            fontSize={fontSize}
+            textAlign={textAlign}
+            onFontFamilyChange={handleFontFamilyChange}
+            onFontSizeChange={handleFontSizeChange}
+            onTextAlignChange={handleTextAlignChange}
+          />
         )}
 
         {/* ============================================================== */}
         {/* TAB 4: CANVAS */}
         {/* ============================================================== */}
         {activeTab === "canvas" && (
-          <>
-            {/* Canvas Surface Color */}
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Canvas Surface</span>
-                <span className="cognora-customizer-panel__section-val">{canvasBg}</span>
-              </div>
-              <div className="cognora-customizer-panel__swatches-row">
-                {CANVAS_COLORS.map(({ label, color }) => (
-                  <button
-                    key={color}
-                    type="button"
-                    className={`cognora-customizer-panel__swatch ${
-                      canvasBg.toLowerCase() === color.toLowerCase() ? "active" : ""
-                    }`}
-                    style={{ backgroundColor: color }}
-                    onClick={() => handleCanvasBgChange(color)}
-                    title={label}
-                  />
-                ))}
-              </div>
-            </div>
-
-            {/* Grid & Theme */}
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Environment</span>
-              </div>
-              <div className="cognora-customizer-panel__tools-grid">
-                <button
-                  type="button"
-                  className={`cognora-customizer-panel__tool-card ${
-                    gridEnabled ? "active" : ""
-                  }`}
-                  onClick={handleToggleGrid}
-                >
-                  <IconGrid size={15} />
-                  <span>{gridEnabled ? "Grid On" : "Grid Off"}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="cognora-customizer-panel__tool-card"
-                  onClick={handleToggleTheme}
-                >
-                  <IconTheme size={15} />
-                  <span>{theme === "dark" ? "Dark Mode" : "Light Mode"}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Clear Board */}
-            <div className="cognora-customizer-panel__section">
-              <div className="cognora-customizer-panel__section-header">
-                <span className="cognora-customizer-panel__section-title">Canvas Board</span>
-              </div>
-              <button
-                type="button"
-                className="cognora-customizer-panel__tool-card"
-                style={{ width: "100%", justifyContent: "center", color: "#dc2626" }}
-                onClick={() => {
-                  if (confirm("Are you sure you want to clear the canvas?")) {
-                    excalidrawAPI?.updateScene({ elements: [] });
-                    onClose();
-                  }
-                }}
-              >
-                <IconTrash size={15} color="#dc2626" />
-                <span>Clear Entire Canvas</span>
-              </button>
-            </div>
-          </>
+          <CanvasTab
+            canvasBg={canvasBg}
+            gridEnabled={gridEnabled}
+            theme={theme}
+            excalidrawAPI={excalidrawAPI}
+            onCanvasBgChange={handleCanvasBgChange}
+            onToggleGrid={handleToggleGrid}
+            onToggleTheme={handleToggleTheme}
+            onClose={onClose}
+          />
         )}
       </div>
     </div>
