@@ -110,7 +110,7 @@ export class DsaStateEngine {
   private nextNodeId(structureId: string) : string { return nextNodeIdImpl.call(this as unknown as DsaStateEngineCtx, structureId); }
   private nextEdgeId(graphId: string) : string { return nextEdgeIdImpl.call(this as unknown as DsaStateEngineCtx, graphId); }
   private resolveStructureId( prefix: string, id?: string, label?: string, overwrite?: boolean, ) : string { return resolveStructureIdImpl.call(this as unknown as DsaStateEngineCtx, prefix, id, label, overwrite); }
-  private requireStructure<K extends DsaStructure["kind"]>( structureId: string, expectedKind?: K, ) : Extract<DsaStructure, { kind: K }> { return requireStructureImpl.call(this as unknown as DsaStateEngineCtx, structureId, expectedKind); }
+  private requireStructure<K extends DsaStructure["kind"]>( structureId: string, expectedKind?: K, ) : Extract<DsaStructure, { kind: K }> { return requireStructureImpl.call(this as unknown as DsaStateEngineCtx, structureId, expectedKind) as Extract<DsaStructure, { kind: K }>; }
   private getIndexedLength(structure: DsaStructure) : number | null { return getIndexedLengthImpl.call(this as unknown as DsaStateEngineCtx, structure); }
   private resolveTargetNodeInStructure( structure: DsaStructure, target: { index?: number; nodeId?: string }, ) : { elementId: string; index: number | null; value: DsaPrimitiveValue; displayLabel: string } { return resolveTargetNodeInStructureImpl.call(this as unknown as DsaStateEngineCtx, structure, target); }
   private collectTreeLevelOrder(tree: TreeStructure) : TreeNodeData[] { return collectTreeLevelOrderImpl.call(this as unknown as DsaStateEngineCtx, tree); }
