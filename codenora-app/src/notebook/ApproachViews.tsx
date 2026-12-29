@@ -185,7 +185,14 @@ export function ComparisonView({
   const position = Math.min(max, index ?? max);
   return (
     <div
-      className="nb-block nb-compare"
+      className={`nb-block nb-compare ${
+        actions.selectedId === block.id ? "nb-block--selected" : ""
+      } ${
+        actions.multiSelectedIds.has(block.id) &&
+        actions.multiSelectedIds.size > 1
+          ? "nb-block--multi-selected"
+          : ""
+      }`}
       data-notebook-block={block.id}
       data-testid="approach-comparison"
       style={{

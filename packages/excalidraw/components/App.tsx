@@ -257,6 +257,7 @@ import {
   isEligibleFrameChildType,
   getBindingStrategyForDraggingBindingElementEndpoints,
   isNonDeletedElement,
+  orderByFractionalIndex,
   DEFAULT_BOUND_TEXT_LABEL_POSITION,
 } from "@excalidraw/element";
 
@@ -359,7 +360,7 @@ import { exportCanvas, loadFromBlob } from "../data";
 import Library, { distributeLibraryItemsOnSquareGrid } from "../data/library";
 import { restoreAppState, restoreElements } from "../data/restore";
 import { getCenter, getDistance } from "../gesture";
-import { History } from "../history";
+import { History, type ExternalHistoryController, type HistoryDelta } from "../history";
 import { defaultLang, getLanguage, languages, setLanguage, t } from "../i18n";
 
 import {
@@ -781,6 +782,12 @@ class App extends React.Component<AppProps, AppState> {
         this.getSceneElementsMapIncludingDeleted,
       history: {
         clear: this.resetHistory,
+        undo: this.undoCanvasHistory,
+        redo: this.redoCanvasHistory,
+        onRecord: (cb: (delta: HistoryDelta) => void) =>
+          this.history.onRecordEmitter.on(cb),
+        setExternalController: (controller: ExternalHistoryController | null) =>
+          this.history.setExternalController(controller),
       },
       setViewport: this.viewport.setViewport,
       getViewportOffsets: this.viewport.getOffsets,
@@ -3456,6 +3463,40 @@ class App extends React.Component<AppProps, AppState> {
 
   private resetHistory = () => {
     this.history.clear();
+  };
+
+  private undoCanvasHistory = (): boolean => {
+    const result = this.history.undo(
+      arrayToMap(this.scene.getElementsIncludingDeleted()) as SceneElementsMap,
+      this.state,
+    );
+    if (!result) {
+      return false;
+    }
+    const [nextElementsMap, nextAppState] = result;
+    this.updateScene({
+      elements: orderByFractionalIndex(Array.from(nextElementsMap.values())),
+      appState: nextAppState,
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+    return true;
+  };
+
+  private redoCanvasHistory = (): boolean => {
+    const result = this.history.redo(
+      arrayToMap(this.scene.getElementsIncludingDeleted()) as SceneElementsMap,
+      this.state,
+    );
+    if (!result) {
+      return false;
+    }
+    const [nextElementsMap, nextAppState] = result;
+    this.updateScene({
+      elements: orderByFractionalIndex(Array.from(nextElementsMap.values())),
+      appState: nextAppState,
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+    return true;
   };
 
   private resetStore = () => {

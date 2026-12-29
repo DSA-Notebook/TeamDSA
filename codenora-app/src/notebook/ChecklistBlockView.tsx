@@ -11,6 +11,8 @@ export function ChecklistBlockView({
 }) {
   const {
     selectedId,
+    editingId,
+    setEditingId,
     multiSelectedIds,
     selectBlock,
     pendingItem,
@@ -22,6 +24,7 @@ export function ChecklistBlockView({
   } = actions;
 
   const isSelected = selectedId === block.id;
+  const isEditingTitle = editingId === `title:${block.id}`;
   const doneCount = block.items.filter((i) => i.checked).length;
 
   const updateItem = (
@@ -89,30 +92,52 @@ export function ChecklistBlockView({
           >
             ⋮⋮
           </span>
-          <input
-            type="text"
-            className="nb-inline-input"
-            style={{ fontWeight: 600, fontSize: 12.5 }}
-            value={block.title}
-            aria-label="Checklist title"
-            onChange={(e) => updateBlock(block.id, { title: e.target.value })}
-          />
+          {isEditingTitle ? (
+            <input
+              type="text"
+              autoFocus
+              className="nb-inline-input"
+              style={{ fontWeight: 600, fontSize: 12.5 }}
+              value={block.title}
+              aria-label="Checklist title"
+              onChange={(e) => updateBlock(block.id, { title: e.target.value })}
+              onBlur={() => setEditingId(null)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === "Escape") {
+                  setEditingId(null);
+                }
+              }}
+            />
+          ) : (
+            <span
+              className="nb-checklist-title"
+              title="Double-click to rename · Drag header to move"
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                setEditingId(`title:${block.id}`);
+              }}
+            >
+              {block.title || "Checklist"}
+            </span>
+          )}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
           <span className="nb-checklist-progress">
             {doneCount}/{block.items.length}
           </span>
-          <button
-            type="button"
-            className="nb-icon-btn nb-icon-btn--danger"
-            title="Delete checklist"
-            onClick={(e) => {
-              e.stopPropagation();
-              deleteBlock(block.id);
-            }}
-          >
-            ×
-          </button>
+          <span className="nb-card-actions" style={{ display: "inline-flex", alignItems: "center" }}>
+            <button
+              type="button"
+              className="nb-icon-btn nb-icon-btn--danger"
+              title="Delete checklist"
+              onClick={(e) => {
+                e.stopPropagation();
+                deleteBlock(block.id);
+              }}
+            >
+              ×
+            </button>
+          </span>
         </div>
       </div>
 

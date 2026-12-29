@@ -23,7 +23,9 @@ import { POINTER_COLORS } from "../../../server/dsa/pointerEngine";
 import {
   isLikelyFormulaExpression,
   parsePrimitiveInput,
+  stripLeadingEquals,
 } from "./DsaComponentPalette";
+import { buildVariableFormulaPresets } from "./variableFormulaPresets";
 import type { DsaActionResult } from "./useDsaMcpBridge";
 
 export interface DsaContextualToolbarProps {
@@ -36,6 +38,7 @@ export interface DsaContextualToolbarProps {
   ) => DsaActionResult;
   onUndo: () => boolean;
   onRedo: () => boolean;
+  rightPanelOpen?: boolean;
   ownerDocument?: Document;
 }
 
@@ -47,6 +50,7 @@ type ActivePopover =
   | "connect"
   | "sim"
   | "highlight"
+  | "fn"
   | "more";
 
 const HIGHLIGHT_SWATCHES: Array<{
@@ -243,6 +247,7 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
   onExecuteAction,
   onUndo,
   onRedo,
+  rightPanelOpen,
   ownerDocument,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -473,6 +478,11 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
     [dsaState],
   );
 
+  const formulaPresets = useMemo(
+    () => buildVariableFormulaPresets(dsaState),
+    [dsaState],
+  );
+
   const selectionIdentityKey = primaryTarget
     ? `${primaryTarget.kind}:${primaryTarget.structureId ?? ""}:${primaryTarget.nodeId ?? ""}:${primaryTarget.edgeId ?? ""}:${primaryTarget.pointerId ?? ""}:${primaryTarget.variableName ?? ""}`
     : "";
@@ -578,9 +588,12 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
       setRenameDraft(selectedPointer.name);
     } else if (selectedVariable) {
       setRenameDraft(selectedVariable.name);
-      setVariableInputDraft(
-        selectedVariable.expression ?? String(selectedVariable.value ?? ""),
-      );
+      const doc = ownerDocument ?? containerRef.current?.ownerDocument;
+      if (doc?.activeElement?.id !== "ctx-var-val-input") {
+        setVariableInputDraft(
+          selectedVariable.expression ?? String(selectedVariable.value ?? ""),
+        );
+      }
     }
   }, [
     primaryTarget?.kind,
@@ -720,7 +733,7 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
     if (isLikelyFormulaExpression(trimmed)) {
       runAction("set_variable", {
         name: selectedVariable.name,
-        expression: trimmed,
+        expression: stripLeadingEquals(trimmed),
       });
     } else {
       runAction("set_variable", {
@@ -857,7 +870,7 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
       style={{
         position: "absolute",
         top: "66px",
-        left: "50%",
+        left: rightPanelOpen ? "max(220px, calc(50% - 170px))" : "50%",
         transform: "translateX(-50%)",
         zIndex: 28,
         display: "flex",
@@ -866,6 +879,7 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
         gap: "6px",
         pointerEvents: "auto",
         maxWidth: "calc(100vw - 32px)",
+        transition: "left 0.16s ease",
       }}
     >
       {/* Slim Primary Action Pill */}
@@ -1812,6 +1826,24 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
                 }}
               />
             </div>
+            <button
+              type="button"
+              data-testid="ctx-variable-fn-btn"
+              aria-label="Insert formula function"
+              aria-expanded={activePopover === "fn"}
+              title="Pick a live formula function"
+              onClick={() =>
+                setActivePopover((p) => (p === "fn" ? "none" : "fn"))
+              }
+              style={{
+                ...toolbarBtnStyle(activePopover === "fn"),
+                fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+                fontWeight: 600,
+                padding: "0 7px",
+              }}
+            >
+              fx ▾
+            </button>
             <button
               type="button"
               data-testid="ctx-variable-apply-btn"
@@ -3139,9 +3171,77 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
         </div>
       )}
 
-      {statusError && (
+      {/* POPOVER: Quick Formula Function Picker for Variables */}
+      {activePopover === "fn" && selectedVariable && (
+        <div
+          data-testid="ctx-variable-fn-menu"
+          role="dialog"
+          aria-label="Insert formula function"
+          style={{
+            ...popoverCardStyle,
+            padding: "8px",
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "6px",
+            maxWidth: "340px",
+          }}
+        >
+          {formulaPresets.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              data-testid={`ctx-variable-fn-${preset.id}`}
+              onClick={() => {
+                setVariableInputDraft(preset.expression);
+                if (preset.isTemplate) {
+                  setActivePopover("none");
+                  const doc =
+                    ownerDocument ?? containerRef.current?.ownerDocument;
+                  const win = doc?.defaultView;
+                  win?.requestAnimationFrame(() => {
+                    const inp = doc?.getElementById(
+                      "ctx-var-val-input",
+                    ) as HTMLInputElement | null;
+                    inp?.focus();
+                    const parenIdx = preset.expression.indexOf("(");
+                    if (inp && parenIdx !== -1) {
+                      inp.setSelectionRange(parenIdx + 1, preset.expression.length - 1);
+                    }
+                  });
+                } else {
+                  runAction("set_variable", {
+                    name: selectedVariable.name,
+                    expression: preset.expression,
+                  });
+                  setActivePopover("none");
+                }
+              }}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                height: "26px",
+                padding: "0 8px",
+                borderRadius: "6px",
+                border: "1px solid #bfdbfe",
+                background: "#eff6ff",
+                color: "#1d4ed8",
+                fontSize: "11.5px",
+                fontWeight: 500,
+                fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {(statusError || selectedVariable?.evaluationError) && (
         <div
           role="status"
+          data-testid="ctx-status-error"
           style={{
             display: "inline-flex",
             alignItems: "center",
@@ -3155,22 +3255,24 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
             boxShadow: "0 2px 8px rgba(9, 9, 11, 0.06)",
           }}
         >
-          <span>{statusError}</span>
-          <button
-            type="button"
-            aria-label="Dismiss error"
-            onClick={() => setStatusError(null)}
-            style={{
-              border: "none",
-              background: "transparent",
-              color: "#dc2626",
-              cursor: "pointer",
-              padding: "0 2px",
-              fontSize: "12px",
-            }}
-          >
-            ×
-          </button>
+          <span>{statusError || selectedVariable?.evaluationError}</span>
+          {statusError && (
+            <button
+              type="button"
+              aria-label="Dismiss error"
+              onClick={() => setStatusError(null)}
+              style={{
+                border: "none",
+                background: "transparent",
+                color: "#dc2626",
+                cursor: "pointer",
+                padding: "0 2px",
+                fontSize: "12px",
+              }}
+            >
+              ×
+            </button>
+          )}
         </div>
       )}
     </div>

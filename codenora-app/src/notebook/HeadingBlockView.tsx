@@ -13,6 +13,7 @@ export function HeadingBlockView({
     setSelectedId,
     editingId,
     setEditingId,
+    multiSelectedIds,
     selectBlock,
     updateBlock,
     deleteBlock,
@@ -32,6 +33,10 @@ export function HeadingBlockView({
       data-testid={`nb-block-heading-${block.id}`}
       className={`nb-block nb-block--heading ${
         isSelected ? "nb-block--selected" : ""
+      } ${
+        multiSelectedIds.has(block.id) && multiSelectedIds.size > 1
+          ? "nb-block--multi-selected"
+          : ""
       }`}
       style={{ left: block.x, top: block.y, width: block.width }}
       onPointerDown={(e) => {

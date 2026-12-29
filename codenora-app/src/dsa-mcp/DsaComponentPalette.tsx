@@ -95,9 +95,20 @@ export function parsePrimitiveInput(raw: string): DsaPrimitiveValue {
   return trimmed;
 }
 
+export function stripLeadingEquals(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("=") && !trimmed.startsWith("==")) {
+    return trimmed.slice(1).trim();
+  }
+  return trimmed;
+}
+
 export function isLikelyFormulaExpression(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return false;
+  if (trimmed.startsWith("=") && !trimmed.startsWith("==")) {
+    return trimmed.slice(1).trim().length > 0;
+  }
   const lower = trimmed.toLowerCase();
   if (lower === "null" || lower === "true" || lower === "false") return false;
   if (/^-?\d+(\.\d+)?$/.test(trimmed)) return false;

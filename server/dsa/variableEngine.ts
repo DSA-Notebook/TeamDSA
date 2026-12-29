@@ -17,6 +17,18 @@ import type {
 } from "./dsaStateModel";
 import { computeFreeformNodeChainIndex } from "./pointerEngine";
 
+/**
+ * Trims whitespace and strips a single leading `=` (so spreadsheet-style
+ * `= sum(nums)` works identically to `sum(nums)`), while preserving `==`.
+ */
+export function normalizeVariableExpression(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("=") && !trimmed.startsWith("==")) {
+    return trimmed.slice(1).trim();
+  }
+  return trimmed;
+}
+
 // ============================================================================
 // Tokenizer
 // ============================================================================
@@ -297,7 +309,29 @@ class ExpressionParser {
         if (prop.type !== "ident") {
           throw new Error(`Expected property name after '.', got '${prop.value}'.`);
         }
-        node = { kind: "member", object: node, property: prop.value };
+        // Support Math.max(...), Math.abs(...), and method-style calls like nums.includes(x)
+        if (this.peek().type === "lparen") {
+          this.consume();
+          const args: ExprNode[] = [];
+          if (this.peek().type !== "rparen") {
+            args.push(this.parseTernary());
+            while (this.peek().type === "comma") {
+              this.consume();
+              args.push(this.parseTernary());
+            }
+          }
+          if (this.peek().type !== "rparen") {
+            throw new Error(`Expected ')' after arguments to '${prop.value}'.`);
+          }
+          this.consume();
+          if (node.kind === "ident" && node.name === "Math") {
+            node = { kind: "call", name: prop.value, args };
+          } else {
+            node = { kind: "call", name: prop.value, args: [node, ...args] };
+          }
+        } else {
+          node = { kind: "member", object: node, property: prop.value };
+        }
       } else if (t.type === "lbracket") {
         this.consume();
         const index = this.parseTernary();
@@ -469,7 +503,12 @@ function findStructureByName(
   name: string,
 ): DsaStructure | undefined {
   if (state.structures[name]) return state.structures[name];
-  return Object.values(state.structures).find((s) => s.label === name);
+  const exact = Object.values(state.structures).find((s) => s.label === name);
+  if (exact) return exact;
+  const lower = name.toLowerCase();
+  return Object.values(state.structures).find(
+    (s) => s.id.toLowerCase() === lower || (s.label && s.label.toLowerCase() === lower),
+  );
 }
 
 function findPointerByName(
@@ -861,6 +900,20 @@ function evalNode(
         : evalNode(node.whenFalse, state, computedValues);
     }
     case "call": {
+      const fnLower = node.name.toLowerCase();
+      const canonicalFn =
+        fnLower === "length" || fnLower === "size" || fnLower === "count"
+          ? "len"
+          : fnLower === "average" || fnLower === "mean"
+            ? "avg"
+            : fnLower === "contains" || fnLower === "includes"
+              ? "has"
+              : fnLower === "sorted" ||
+                  fnLower === "is_sorted" ||
+                  fnLower === "issorted"
+                ? "isSorted"
+                : fnLower;
+
       // Helper to extract numeric slice from a structure (e.g. sum(nums, l, r), min(nums, l, r), max(nums, l, r))
       const resolveNumericSlice = (
         argNodes: ExprNode[],
@@ -906,7 +959,7 @@ function evalNode(
         return nums;
       };
 
-      if (node.name === "has" && node.args.length >= 2) {
+      if (canonicalFn === "has" && node.args.length >= 2) {
         const firstRef = evalNode(node.args[0], state, computedValues);
         const keyVal = String(
           toPrimitive(evalNode(node.args[1], state, computedValues), state) ?? "",
@@ -928,7 +981,7 @@ function evalNode(
         return { refKind: "primitive", value: false };
       }
 
-      if (node.name === "sum") {
+      if (canonicalFn === "sum") {
         const slice = resolveNumericSlice(node.args, "sum");
         if (slice !== null) {
           return {
@@ -937,7 +990,7 @@ function evalNode(
           };
         }
       }
-      if (node.name === "avg") {
+      if (canonicalFn === "avg") {
         const slice = resolveNumericSlice(node.args, "avg");
         if (slice !== null) {
           return {
@@ -951,7 +1004,7 @@ function evalNode(
           };
         }
       }
-      if (node.name === "isSorted") {
+      if (canonicalFn === "isSorted") {
         const slice = resolveNumericSlice(node.args, "isSorted");
         if (slice !== null) {
           let sorted = true;
@@ -964,7 +1017,7 @@ function evalNode(
           return { refKind: "primitive", value: sorted };
         }
       }
-      if (node.name === "min") {
+      if (canonicalFn === "min") {
         const slice = resolveNumericSlice(node.args, "min");
         if (slice !== null) {
           return {
@@ -973,7 +1026,7 @@ function evalNode(
           };
         }
       }
-      if (node.name === "max") {
+      if (canonicalFn === "max") {
         const slice = resolveNumericSlice(node.args, "max");
         if (slice !== null) {
           return {
@@ -986,7 +1039,7 @@ function evalNode(
       const vals = node.args.map((a) =>
         toPrimitive(evalNode(a, state, computedValues), state),
       );
-      switch (node.name) {
+      switch (canonicalFn) {
         case "floor":
           return { refKind: "primitive", value: Math.floor(toNumber(vals[0], "floor()")) };
         case "ceil":
@@ -1006,6 +1059,17 @@ function evalNode(
           return {
             refKind: "primitive",
             value: vals.reduce<number>((acc, v) => acc + toNumber(v, "sum()"), 0),
+          };
+        case "avg":
+          if (vals.length === 0) throw new Error("avg() requires at least 1 argument.");
+          return {
+            refKind: "primitive",
+            value:
+              Math.round(
+                (vals.reduce<number>((acc, v) => acc + toNumber(v, "avg()"), 0) /
+                  vals.length) *
+                  100,
+              ) / 100,
           };
         case "min":
           if (vals.length === 0) throw new Error("min() requires at least 1 argument.");
@@ -1083,7 +1147,7 @@ function evalNode(
 // ============================================================================
 
 export function extractExpressionDependencies(expr: string): string[] {
-  const tokens = tokenize(expr);
+  const tokens = tokenize(normalizeVariableExpression(expr));
   const ast = new ExpressionParser(tokens).parse();
   const deps = new Set<string>();
   collectDependencies(ast, deps);
@@ -1099,7 +1163,7 @@ export function evaluateExpression(
   dependencies: string[];
   error?: string;
 } {
-  const trimmed = expr.trim();
+  const trimmed = normalizeVariableExpression(expr);
   if (!trimmed) {
     return { value: null, dependencies: [], error: "Expression cannot be empty." };
   }

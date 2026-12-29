@@ -42,16 +42,20 @@ export function placeLesson(
 ): LessonLayout {
   const width = narrow ? 340 : 390,
     height = 340,
-    gap = 32;
+    gap = 36;
   const right = { x: anchor.x + anchor.width + gap, y: anchor.y };
   const below = { x: anchor.x, y: anchor.y + anchor.height + gap };
   const above = { x: anchor.x, y: anchor.y - height - gap };
   const left = { x: anchor.x - width - gap, y: anchor.y };
+  const maxRight = occupied.reduce((m, r) => Math.max(m, r.x + r.width), anchor.x + anchor.width);
+  const maxBottom = occupied.reduce((m, r) => Math.max(m, r.y + r.height), anchor.y + anchor.height);
   const choices = [
-    ...(narrow ? [below, above, right, left] : [right, left, below, above]),
+    ...(narrow ? [below, above, right, left] : [right, below, left, above]),
     ...occupied
       .map((r) => ({ x: r.x + r.width + gap, y: anchor.y }))
       .sort((a, b) => a.x - b.x),
+    { x: maxRight + gap, y: anchor.y },
+    { x: anchor.x, y: maxBottom + gap },
   ];
   const point =
     choices.find(({ x, y }) =>
@@ -62,7 +66,7 @@ export function placeLesson(
           x + width + gap <= r.x ||
           y + height + gap <= r.y,
       ),
-    ) ?? right;
+    ) ?? { x: maxRight + gap, y: anchor.y };
   return {
     ...point,
     width,
@@ -87,13 +91,19 @@ export function lessonArea(
     ? blockBounds(blocks.find((b) => b.kind === "code") ?? blocks[0])
     : null;
   const narrow = view.width < 760;
-  const overlapsNote = saved?.automaticFor && blocks.some((block) => {
-    const r = blockBounds(block);
-    return saved.x < r.x + r.width && saved.x + saved.width > r.x &&
-      saved.y < r.y + r.height && saved.y + saved.height > r.y;
-  });
+  const allObstacles: Rect[] = [...structures, ...blocks.map(blockBounds)];
+  const overlapsObstacle =
+    saved?.automaticFor &&
+    allObstacles.some(
+      (r) =>
+        saved.x < r.x + r.width &&
+        saved.x + saved.width > r.x &&
+        saved.y < r.y + r.height &&
+        saved.y + saved.height > r.y,
+    );
   const keepPosition =
-    saved && !overlapsNote &&
+    saved &&
+    !overlapsObstacle &&
     (!saved.automaticFor ||
       saved.automaticFor === (narrow ? "narrow" : "wide"));
   const layout = keepPosition

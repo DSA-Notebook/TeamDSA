@@ -87,13 +87,26 @@ export class HistoryChangedEvent {
   ) {}
 }
 
+export interface ExternalHistoryController {
+  canUndo: () => boolean;
+  canRedo: () => boolean;
+  undo: () => boolean;
+  redo: () => boolean;
+  subscribe: (cb: () => void) => () => void;
+  shouldRecordDelta?: (delta: HistoryDelta) => boolean;
+}
+
 export class History {
   public readonly onHistoryChangedEmitter = new Emitter<
     [HistoryChangedEvent]
   >();
+  public readonly onRecordEmitter = new Emitter<[HistoryDelta]>();
 
   public readonly undoStack: HistoryDelta[] = [];
   public readonly redoStack: HistoryDelta[] = [];
+
+  private externalController: ExternalHistoryController | null = null;
+  private unsubscribeExternal: (() => void) | null = null;
 
   public get isUndoStackEmpty() {
     return this.undoStack.length === 0;
@@ -105,9 +118,40 @@ export class History {
 
   constructor(private readonly store: Store) {}
 
+  public setExternalController(controller: ExternalHistoryController | null) {
+    if (this.unsubscribeExternal) {
+      this.unsubscribeExternal();
+      this.unsubscribeExternal = null;
+    }
+    this.externalController = controller;
+    if (controller) {
+      this.unsubscribeExternal = controller.subscribe(() => {
+        this.emitHistoryChanged();
+      });
+    }
+    this.emitHistoryChanged();
+  }
+
+  public getExternalController(): ExternalHistoryController | null {
+    return this.externalController;
+  }
+
+  private emitHistoryChanged() {
+    const isUndoEmpty = this.externalController
+      ? !this.externalController.canUndo()
+      : this.isUndoStackEmpty;
+    const isRedoEmpty = this.externalController
+      ? !this.externalController.canRedo()
+      : this.isRedoStackEmpty;
+    this.onHistoryChangedEmitter.trigger(
+      new HistoryChangedEvent(isUndoEmpty, isRedoEmpty),
+    );
+  }
+
   public clear() {
     this.undoStack.length = 0;
     this.redoStack.length = 0;
+    this.emitHistoryChanged();
   }
 
   /**
@@ -122,6 +166,21 @@ export class History {
     // construct history entry, so once it's emitted, it's not recorded again
     const historyDelta = HistoryDelta.inverse(delta);
 
+    // When an external unified history controller owns the undo/redo stack,
+    // ignore pure appState (selection) entries so Excalidraw's stack stays 1-to-1
+    // with the controller's element-change entries.
+    if (this.externalController && historyDelta.elements.isEmpty()) {
+      return;
+    }
+
+    if (
+      this.externalController?.shouldRecordDelta &&
+      !historyDelta.elements.isEmpty() &&
+      !this.externalController.shouldRecordDelta(historyDelta)
+    ) {
+      return;
+    }
+
     this.undoStack.push(historyDelta);
 
     if (!historyDelta.elements.isEmpty()) {
@@ -131,9 +190,8 @@ export class History {
       this.redoStack.length = 0;
     }
 
-    this.onHistoryChangedEmitter.trigger(
-      new HistoryChangedEvent(this.isUndoStackEmpty, this.isRedoStackEmpty),
-    );
+    this.onRecordEmitter.trigger(historyDelta);
+    this.emitHistoryChanged();
   }
 
   public undo(elements: SceneElementsMap, appState: AppState) {
@@ -222,9 +280,7 @@ export class History {
     } finally {
       // trigger the history change event before returning completely
       // also trigger it just once, no need doing so on each entry
-      this.onHistoryChangedEmitter.trigger(
-        new HistoryChangedEvent(this.isUndoStackEmpty, this.isRedoStackEmpty),
-      );
+      this.emitHistoryChanged();
     }
   }
 

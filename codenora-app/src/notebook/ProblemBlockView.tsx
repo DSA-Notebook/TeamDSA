@@ -112,6 +112,7 @@ export function ProblemBlockView({
           </button>
         </div>
         <div
+          className="nb-card-actions"
           style={{
             display: "flex",
             alignItems: "center",
@@ -183,23 +184,23 @@ export function ProblemBlockView({
 
       {!block.collapsed && (
         <div className="nb-problem-body">
-          <select
-            className="nb-progress"
-            aria-label="Problem progress"
-            value={block.status ?? "learning"}
-            onPointerDown={(e) => e.stopPropagation()}
-            onChange={(e) =>
-              updateBlock(block.id, {
-                status: e.target.value as ProblemBlock["status"],
-              })
-            }
-          >
-            <option value="learning">Learning</option>
-            <option value="needs_revision">Needs revision</option>
-            <option value="mastered">Mastered</option>
-          </select>
           {isEditing ? (
             <>
+              <select
+                className="nb-progress"
+                aria-label="Problem progress"
+                value={block.status ?? "learning"}
+                onPointerDown={(e) => e.stopPropagation()}
+                onChange={(e) =>
+                  updateBlock(block.id, {
+                    status: e.target.value as ProblemBlock["status"],
+                  })
+                }
+              >
+                <option value="learning">Learning</option>
+                <option value="needs_revision">Needs revision</option>
+                <option value="mastered">Mastered</option>
+              </select>
               <input
                 type="text"
                 className="nb-approach-complexity-input"
@@ -288,15 +289,34 @@ export function ProblemBlockView({
             </>
           ) : (
             <>
-              {block.tags.length > 0 && (
-                <div className="nb-problem-tags">
-                  {block.tags.map((tag) => (
-                    <span key={tag} className="nb-problem-tag">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              )}
+              <div className="nb-problem-meta-row">
+                {block.tags.length > 0 ? (
+                  <div className="nb-problem-tags">
+                    {block.tags.map((tag) => (
+                      <span key={tag} className="nb-problem-tag">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span />
+                )}
+                <select
+                  className="nb-progress"
+                  aria-label="Problem progress"
+                  value={block.status ?? "learning"}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onChange={(e) =>
+                    updateBlock(block.id, {
+                      status: e.target.value as ProblemBlock["status"],
+                    })
+                  }
+                >
+                  <option value="learning">Learning</option>
+                  <option value="needs_revision">Needs revision</option>
+                  <option value="mastered">Mastered</option>
+                </select>
+              </div>
 
               <RichTextRenderer
                 content={block.statement}

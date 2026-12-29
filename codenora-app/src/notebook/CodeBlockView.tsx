@@ -255,6 +255,7 @@ export function CodeBlockView({
         </div>
 
         <div
+          className="nb-card-actions"
           style={{
             display: "flex",
             alignItems: "center",

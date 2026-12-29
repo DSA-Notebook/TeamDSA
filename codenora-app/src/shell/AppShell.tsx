@@ -1,6 +1,7 @@
 import type { AppState } from "@excalidraw/excalidraw/types";
 import type { NotebookPageRecord } from "../platform/storage/notebookStore";
 import {useWorkspaceTools} from "../notebook/useWorkspaceTools";
+import {useUnifiedHistory} from "../notebook/useUnifiedHistory";
 import {captureInput,syncProblem} from "../notebook/approaches";
 import {defaultPreferences, type StudentPreferences} from "../../../server/dsa/studentPreferences";
 /**
@@ -67,6 +68,7 @@ import { DsaContextualToolbar } from "../dsa-mcp/DsaContextualToolbar";
 import { DsaDeveloperInspector } from "../dsa-mcp/DsaDeveloperInspector";
 import { DsaVariablePointerPanel } from "../dsa-mcp/DsaVariablePointerPanel";
 import { DsaNodePortOverlay } from "../dsa-mcp/DsaNodePortOverlay";
+import { DsaInlineTitleRenameOverlay } from "../dsa-mcp/DsaInlineTitleRenameOverlay";
 import { blockBounds, pageBounds, revealNotebookArea } from "../notebook/notebookLayout";
 import { NotebookIcon } from "../notebook/NotebookIcon";
 import { NotebookCanvasLayer } from "../notebook/NotebookCanvasLayer";
@@ -478,6 +480,19 @@ const NotebookShell: React.FC<AppShellProps> = ({
     activeNotebookRef.current=updated;
     setActiveNotebook(updated);
   };
+  const applyHistoryDsaRef = useRef<
+    ((state: DsaNotebookState, layout?: Record<string, { originX: number; originY: number }>) => void) | null
+  >(null);
+  const syncNotebookBlocksRef = useRef<((blocks: NotebookBlock[]) => void) | null>(null);
+  const unifiedHistory = useUnifiedHistory({
+    scopeKey: `${activeNotebook?.id || "default"}::${activePageId}`,
+    excalidrawAPI: standaloneApi,
+    applyDsa: (state, layout) => applyHistoryDsaRef.current?.(state, layout),
+    applyBlocks: (blocks) => {
+      persistNotebookBlocks(blocks);
+      syncNotebookBlocksRef.current?.(blocks);
+    },
+  });
   const dsaMcpStatus = useDsaMcpBridge({
     preferences,
     excalidrawAPI: standaloneApi,
@@ -488,6 +503,8 @@ const NotebookShell: React.FC<AppShellProps> = ({
     initialLearningSession: currentPage?.learningSession,
     initialNotebookBlocks: currentPage?.notebookBlocks,
     onRemoteNotebookBlocks: persistNotebookBlocks,
+    onHistoryRecord: unifiedHistory.recordDsa,
+    onHistoryClear: unifiedHistory.clear,
     ownerDocument: doc,
     lessonLayout: currentPage?.lessonLayout,
     pageElements: currentPage?.elements,
@@ -716,51 +733,71 @@ const NotebookShell: React.FC<AppShellProps> = ({
     ]?.source,
   ]);
 
-  // Global DSA Undo / Redo shortcuts (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y)
+  applyHistoryDsaRef.current = dsaMcpStatus.applyHistorySnapshot;
+  syncNotebookBlocksRef.current = dsaMcpStatus.syncNotebookBlocks;
+
+  // Global unified Undo / Redo shortcuts (capture phase prevents double-undo with Excalidraw)
   useEffect(() => {
-    if (mode !== "whiteboard" || !win) return;
+    if (mode !== "whiteboard" || !doc) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName?.toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if (e.defaultPrevented || e.isComposing || e.altKey) return;
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
-      const key = e.key.toLowerCase();
-      if (key === "z" && !e.shiftKey && dsaMcpStatus.canUndo) {
-        e.preventDefault();
-        dsaMcpStatus.undoDsa();
-      } else if (
-        ((key === "z" && e.shiftKey) || key === "y") &&
-        dsaMcpStatus.canRedo
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest?.(
+          "input, textarea, select, [contenteditable='true'], [role='dialog']",
+        )
       ) {
-        e.preventDefault();
-        dsaMcpStatus.redoDsa();
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === "z" && !e.shiftKey) {
+        if (unifiedHistory.canUndo) {
+          e.preventDefault();
+          e.stopPropagation();
+          unifiedHistory.undo();
+        }
+      } else if ((key === "z" && e.shiftKey) || key === "y") {
+        if (unifiedHistory.canRedo) {
+          e.preventDefault();
+          e.stopPropagation();
+          unifiedHistory.redo();
+        }
       }
     };
-    win.addEventListener("keydown", handleKeyDown);
-    return () => win.removeEventListener("keydown", handleKeyDown);
+    doc.addEventListener("keydown", handleKeyDown, true);
+    return () => doc.removeEventListener("keydown", handleKeyDown, true);
   }, [
     mode,
-    win,
-    dsaMcpStatus.canUndo,
-    dsaMcpStatus.canRedo,
-    dsaMcpStatus.undoDsa,
-    dsaMcpStatus.redoDsa,
+    doc,
+    unifiedHistory.canUndo,
+    unifiedHistory.canRedo,
+    unifiedHistory.undo,
+    unifiedHistory.redo,
   ]);
 
   const handleChangeNotebookBlocks = React.useCallback(
     (nextBlocks: NotebookBlock[]) => {
+      const current = activeNotebookRef.current;
+      const targetPageId = current?.activePageId || current?.pages[0]?.id;
+      const prevBlocks =
+        current?.pages.find((p) => p.id === targetPageId)?.notebookBlocks ?? [];
+      unifiedHistory.recordBlocks(prevBlocks, nextBlocks);
       persistNotebookBlocks(nextBlocks);
       dsaMcpStatus.syncNotebookBlocks(nextBlocks);
     },
-    [persistNotebookBlocks, dsaMcpStatus.syncNotebookBlocks],
+    [persistNotebookBlocks, dsaMcpStatus.syncNotebookBlocks, unifiedHistory.recordBlocks],
   );
 
   useEffect(() => {
     if (visitedPage.current === visitKey) return;
     visitedPage.current = visitKey;
-    if (notebookBlocks !== originalBlocks) handleChangeNotebookBlocks(notebookBlocks);
-  }, [visitKey,notebookBlocks,originalBlocks,handleChangeNotebookBlocks]);
+    if (notebookBlocks !== originalBlocks) {
+      persistNotebookBlocks(notebookBlocks);
+      dsaMcpStatus.syncNotebookBlocks(notebookBlocks);
+    }
+  }, [visitKey, notebookBlocks, originalBlocks, persistNotebookBlocks, dsaMcpStatus.syncNotebookBlocks]);
 
   const [writingId, setWritingId] = useState<string>();
   useEffect(() => setWritingId(undefined), [activePageId, activeNotebook?.id]);
@@ -828,6 +865,8 @@ const NotebookShell: React.FC<AppShellProps> = ({
               : y, -Infinity);
           if (Number.isFinite(bottom)) created.y = bottom + 24;
         }
+        const minVisibleTopY = Math.round(88 / z - view.scrollY);
+        created.y = Math.max(created.y, minVisibleTopY);
       }
       handleChangeNotebookBlocks([...existingBlocks, created]);
       if (standaloneApi && !opts?.dropClientPoint) {
@@ -1364,7 +1403,16 @@ const NotebookShell: React.FC<AppShellProps> = ({
                 apiBaseUrl={apiBaseUrl}
                 saveStatus={dsaMcpStatus.saveStatus}
                 isDevInspectorOpen={isDevInspectorOpen}
-                onToggleDevInspector={() => setIsDevInspectorOpen((v) => !v)}
+                onToggleDevInspector={() =>
+                  setIsDevInspectorOpen((v) => {
+                    const next = !v;
+                    if (next) {
+                      setIsPaletteOpen(false);
+                      setIsVarPanelOpen(false);
+                    }
+                    return next;
+                  })
+                }
                 ownerDocument={doc}
                 ownerWindow={win}
               />
@@ -1496,7 +1544,11 @@ const NotebookShell: React.FC<AppShellProps> = ({
               notebookTitle={activeNotebook?.title}
               isOpen={isMcpModalOpen}
               onOpenChange={setIsMcpModalOpen}
-              onOpenDevInspector={() => setIsDevInspectorOpen(true)}
+              onOpenDevInspector={() => {
+                setIsPaletteOpen(false);
+                setIsVarPanelOpen(false);
+                setIsDevInspectorOpen(true);
+              }}
               isLessonDismissed={isLessonDismissed}
               onRestoreLesson={isLessonDismissed || attached ? () => {
                 setIsLessonDismissed(false);
@@ -2132,12 +2184,21 @@ const NotebookShell: React.FC<AppShellProps> = ({
                     ownerWindow={win}
                   />
 
+                  <DsaInlineTitleRenameOverlay
+                    excalidrawAPI={standaloneApi}
+                    dsaState={dsaMcpStatus.dsaState}
+                    onExecuteAction={dsaMcpStatus.executeDsaAction}
+                    ownerDocument={doc}
+                    ownerWindow={win}
+                  />
+
                   <DsaComponentPalette
                     isOpen={isPaletteOpen}
                     onToggleOpen={(open) => {
                       setIsPaletteOpen(open);
                       if (open) {
                         setIsVarPanelOpen(false);
+                        setIsDevInspectorOpen(false);
                         if ((win?.innerWidth ?? 1280) <= 980) {
                           setIsOutlineOpen(false);
                         }
@@ -2157,6 +2218,7 @@ const NotebookShell: React.FC<AppShellProps> = ({
                       setIsVarPanelOpen(open);
                       if (open) {
                         setIsPaletteOpen(false);
+                        setIsDevInspectorOpen(false);
                         if ((win?.innerWidth ?? 1280) <= 980) {
                           setIsOutlineOpen(false);
                         }
@@ -2174,11 +2236,12 @@ const NotebookShell: React.FC<AppShellProps> = ({
 
                   <DsaContextualToolbar
                     dsaState={dsaMcpStatus.dsaState}
-                    canUndo={dsaMcpStatus.canUndo}
-                    canRedo={dsaMcpStatus.canRedo}
+                    canUndo={unifiedHistory.canUndo}
+                    canRedo={unifiedHistory.canRedo}
                     onExecuteAction={dsaMcpStatus.executeDsaAction}
-                    onUndo={dsaMcpStatus.undoDsa}
-                    onRedo={dsaMcpStatus.redoDsa}
+                    onUndo={unifiedHistory.undo}
+                    onRedo={unifiedHistory.redo}
+                    rightPanelOpen={isVarPanelOpen || isPaletteOpen}
                     ownerDocument={doc}
                   />
 

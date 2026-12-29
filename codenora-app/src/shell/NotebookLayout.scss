@@ -132,7 +132,28 @@
     display: none;
   }
 }
+// Keep floating/minimized lesson card and convert pill clear of ApproachBar.
+[data-testid="dsa-canvas-dropzone"]:has(.nb-approaches) {
+  [data-testid="learning-session-card"]:not(.lesson-attached),
+  [data-testid="learning-session-card-collapsed"] {
+    bottom: 66px !important;
+  }
+  .nb-rendered-convert-pill {
+    bottom: 70px !important;
+  }
+}
+[data-testid="dsa-canvas-dropzone"]:has(.nb-approaches):has([data-testid="learning-session-card-collapsed"]) {
+  .nb-rendered-convert-pill {
+    bottom: 120px !important;
+  }
+}
 @media (max-width: 980px) {
+  [data-testid="dsa-canvas-dropzone"]:has(.nb-approaches) {
+    [data-testid="learning-session-card"]:not(.lesson-attached),
+    [data-testid="learning-session-card-collapsed"] {
+      bottom: 158px !important;
+    }
+  }
   [data-testid="dsa-canvas-dropzone"]:has(.book-panel) {
     .notebook-lesson-restore,
     [data-testid="learning-session-card-collapsed"],

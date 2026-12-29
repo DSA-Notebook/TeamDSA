@@ -1321,6 +1321,7 @@ export class DsaBridgeHub {
             );
           }
           const current = this.getNotebookBlocks(notebookId, pageId);
+          const bounds = this.workspaceBounds.get(engineKey(notebookId, pageId));
           const width = Math.round(Number(args.width ?? 480));
           const heading = createMcpNotebookBlock(current, {
             kind: "heading",
@@ -1359,10 +1360,11 @@ export class DsaBridgeHub {
               if (block.x >= 24 || block.x + block.width <= position.x - 24)
                 continue;
               if (block.y >= position.y + height + 24) break;
-              position.y = Math.max(
-                position.y,
-                block.y + estimateNotebookBlockHeight(block) + 24,
+              const bh = Math.max(
+                estimateNotebookBlockHeight(block),
+                bounds?.measured?.[block.id] ?? 0,
               );
+              position.y = Math.max(position.y, block.y + bh + 24);
             }
           }
           heading.x = problem.x = position.x;
@@ -1389,12 +1391,37 @@ export class DsaBridgeHub {
         }
         case "create_notebook_block": {
           const current = this.getNotebookBlocks(notebookId, pageId);
-          const block = createMcpNotebookBlock(current, {
-            language: this.preferences.get(notebookId)?.preferredLanguage,
-            ...args,
-          } as unknown as CreateMcpNotebookBlockInput);
+          const bounds = this.workspaceBounds.get(engineKey(notebookId, pageId));
+          const hasDsaOrProblem =
+            Object.keys(engine.getSnapshot().structures).length > 0 ||
+            current.some((b) => b.kind === "problem");
+          const block = createMcpNotebookBlock(
+            current,
+            {
+              language: this.preferences.get(notebookId)?.preferredLanguage,
+              ...args,
+            } as unknown as CreateMcpNotebookBlockInput,
+            {
+              obstacles: bounds?.obstacles,
+              measured: bounds?.measured,
+              reserveDiagramZone: hasDsaOrProblem,
+            },
+          );
+          let updatedExisting = current;
+          if (typeof args.sectionId === "string" && args.sectionId) {
+            const blockBottom = block.y + estimateNotebookBlockHeight(block);
+            updatedExisting = current.map((b) => {
+              if (b.kind === "section" && b.id === args.sectionId) {
+                const neededHeight = blockBottom - b.y + 20;
+                if (neededHeight > b.height) {
+                  return { ...b, height: Math.round(neededHeight), updatedAt: Date.now() };
+                }
+              }
+              return b;
+            });
+          }
           const next = this.setNotebookBlocks(notebookId, pageId, [
-            ...current,
+            ...updatedExisting,
             block,
           ]);
           this.broadcastNotebookBlocksToNotebook(
@@ -1443,16 +1470,28 @@ export class DsaBridgeHub {
         }
         case "annotate_notebook": {
           const current = this.getNotebookBlocks(notebookId, pageId);
+          const bounds = this.workspaceBounds.get(engineKey(notebookId, pageId));
+          const hasDsaOrProblem =
+            Object.keys(engine.getSnapshot().structures).length > 0 ||
+            current.some((b) => b.kind === "problem");
           const category =
             (args.category as StickyCategory | undefined) ?? "question";
-          const block = createMcpNotebookBlock(current, {
-            kind: "sticky",
-            category,
-            content: args.content as string,
-            title: args.title as string | undefined,
-            nearBlockId: args.targetBlockId as string | undefined,
-            attachment: args.attachment as NoteAttachment | undefined,
-          });
+          const block = createMcpNotebookBlock(
+            current,
+            {
+              kind: "sticky",
+              category,
+              content: args.content as string,
+              title: args.title as string | undefined,
+              nearBlockId: args.targetBlockId as string | undefined,
+              attachment: args.attachment as NoteAttachment | undefined,
+            },
+            {
+              obstacles: bounds?.obstacles,
+              measured: bounds?.measured,
+              reserveDiagramZone: hasDsaOrProblem,
+            },
+          );
           const next = this.setNotebookBlocks(notebookId, pageId, [
             ...current,
             block,

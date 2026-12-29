@@ -107,6 +107,7 @@
     font-weight: 600;
   }
   .lesson-more {
+    position: relative;
     summary::-webkit-details-marker {
       display: none;
     }
@@ -117,16 +118,17 @@
   }
   .lesson-options {
     position: absolute;
-    right: 12px;
-    top: 41px;
-    z-index: 1;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 20;
+    min-width: 172px;
     display: grid;
     padding: 5px;
     background: white;
     border: 1px solid var(--line);
     border-radius: 10px;
-    box-shadow: 0 5px 20px #17274720;
-    max-height: calc(100% - 60px);
+    box-shadow: 0 8px 24px #17274724;
+    max-height: 240px;
     overflow: auto;
     button {
       justify-content: flex-start;

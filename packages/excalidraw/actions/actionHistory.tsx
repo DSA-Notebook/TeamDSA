@@ -23,24 +23,28 @@ import type { History } from "../history";
 import type { AppClassProperties, AppState } from "../types";
 import type { Action, ActionResult } from "./types";
 
+const canPerformHistoryAction = (
+  app: AppClassProperties,
+  appState: Readonly<AppState>,
+) =>
+  !appState.multiElement &&
+  !appState.resizingElement &&
+  !appState.editingTextElement &&
+  !appState.newElement &&
+  !appState.selectedElementsAreBeingDragged &&
+  !appState.selectionElement &&
+  !app.flowchart.isCreatingChart &&
+  // a drawShape sketch in progress isn't visible via `newElement` while
+  // the stroke is still unrecognized — block history mid-gesture the same
+  // way as for the other in-progress interactions above
+  !app.drawShape.hasPendingGesture();
+
 const executeHistoryAction = (
   app: AppClassProperties,
   appState: Readonly<AppState>,
   updater: () => [SceneElementsMap, AppState] | void,
 ): ActionResult => {
-  if (
-    !appState.multiElement &&
-    !appState.resizingElement &&
-    !appState.editingTextElement &&
-    !appState.newElement &&
-    !appState.selectedElementsAreBeingDragged &&
-    !appState.selectionElement &&
-    !app.flowchart.isCreatingChart &&
-    // a drawShape sketch in progress isn't visible via `newElement` while
-    // the stroke is still unrecognized — block history mid-gesture the same
-    // way as for the other in-progress interactions above
-    !app.drawShape.hasPendingGesture()
-  ) {
+  if (canPerformHistoryAction(app, appState)) {
     const result = updater();
 
     if (!result) {
@@ -64,6 +68,20 @@ const executeHistoryAction = (
   return { captureUpdate: CaptureUpdateAction.EVENTUALLY };
 };
 
+const getHistoryEmptyFlags = (history: History) => {
+  const controller = history.getExternalController();
+  if (controller) {
+    return {
+      isUndoStackEmpty: !controller.canUndo(),
+      isRedoStackEmpty: !controller.canRedo(),
+    };
+  }
+  return {
+    isUndoStackEmpty: history.isUndoStackEmpty,
+    isRedoStackEmpty: history.isRedoStackEmpty,
+  };
+};
+
 type ActionCreator = (history: History) => Action;
 
 export const createUndoAction: ActionCreator = (history) => ({
@@ -72,19 +90,25 @@ export const createUndoAction: ActionCreator = (history) => ({
   icon: UndoIcon,
   trackEvent: { category: "history" },
   viewMode: false,
-  perform: (elements, appState, value, app) =>
-    executeHistoryAction(app, appState, () =>
+  perform: (elements, appState, value, app) => {
+    const controller = history.getExternalController();
+    if (controller) {
+      if (canPerformHistoryAction(app, appState)) {
+        controller.undo();
+      }
+      return { captureUpdate: CaptureUpdateAction.NEVER };
+    }
+    return executeHistoryAction(app, appState, () =>
       history.undo(arrayToMap(elements) as SceneElementsMap, appState),
-    ),
+    );
+  },
   keyTest: (event) =>
     event[KEYS.CTRL_OR_CMD] && matchKey(event, KEYS.Z) && !event.shiftKey,
   PanelComponent: ({ appState, updateData, data, app }) => {
+    const flags = getHistoryEmptyFlags(history);
     const { isUndoStackEmpty } = useEmitter<HistoryChangedEvent>(
       history.onHistoryChangedEmitter,
-      new HistoryChangedEvent(
-        history.isUndoStackEmpty,
-        history.isRedoStackEmpty,
-      ),
+      new HistoryChangedEvent(flags.isUndoStackEmpty, flags.isRedoStackEmpty),
     );
     const isMobile = useStylesPanelMode() === "mobile";
 
@@ -111,20 +135,26 @@ export const createRedoAction: ActionCreator = (history) => ({
   icon: RedoIcon,
   trackEvent: { category: "history" },
   viewMode: false,
-  perform: (elements, appState, __, app) =>
-    executeHistoryAction(app, appState, () =>
+  perform: (elements, appState, __, app) => {
+    const controller = history.getExternalController();
+    if (controller) {
+      if (canPerformHistoryAction(app, appState)) {
+        controller.redo();
+      }
+      return { captureUpdate: CaptureUpdateAction.NEVER };
+    }
+    return executeHistoryAction(app, appState, () =>
       history.redo(arrayToMap(elements) as SceneElementsMap, appState),
-    ),
+    );
+  },
   keyTest: (event) =>
     (event[KEYS.CTRL_OR_CMD] && event.shiftKey && matchKey(event, KEYS.Z)) ||
     (event[KEYS.CTRL_OR_CMD] && !event.shiftKey && matchKey(event, KEYS.Y)),
   PanelComponent: ({ appState, updateData, data, app }) => {
+    const flags = getHistoryEmptyFlags(history);
     const { isRedoStackEmpty } = useEmitter(
       history.onHistoryChangedEmitter,
-      new HistoryChangedEvent(
-        history.isUndoStackEmpty,
-        history.isRedoStackEmpty,
-      ),
+      new HistoryChangedEvent(flags.isUndoStackEmpty, flags.isRedoStackEmpty),
     );
     const isMobile = useStylesPanelMode() === "mobile";
 

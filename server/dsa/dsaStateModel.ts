@@ -40,6 +40,7 @@ import {
 } from "./pointerEngine";
 import {
   evaluateExpression as evalDsaExpression,
+  normalizeVariableExpression,
   recalculateAllVariables,
 } from "./variableEngine";
 import {
@@ -521,6 +522,10 @@ export interface UserCanvasSyncPayload {
     name: string;
     value: string;
   }>;
+  structureLabelEdits?: Array<{
+    structureId: string;
+    label: string;
+  }>;
   nodePositionEdits?: Array<{
     nodeId: string;
     x: number;
@@ -738,14 +743,29 @@ export class DsaStateEngine {
   }
 
   private nextElementId(arrayId: string): string {
-    const stack = this.state.structures[arrayId];
+    const struct = this.state.structures[arrayId];
+    const hasId = (candidate: string): boolean => {
+      if (!struct) return false;
+      if (struct.kind === "array") {
+        return struct.elements.some((el) => el.elementId === candidate);
+      }
+      if (struct.kind === "linked_list") {
+        return struct.nodes.some((n) => n.nodeId === candidate);
+      }
+      if (struct.kind === "stack" || struct.kind === "queue") {
+        return struct.items.some((it) => it.elementId === candidate);
+      }
+      if (struct.kind === "call_stack") {
+        return Boolean(struct.calls?.some((f) => f.frameId === candidate));
+      }
+      return false;
+    };
+    let candidate: string;
     do {
       this.elementSeq += 1;
-    } while (
-      stack?.kind === "call_stack" &&
-      stack.calls?.some((f) => f.frameId === arrayId + "_el_" + this.elementSeq)
-    );
-    return `${arrayId}_el_${this.elementSeq}`;
+      candidate = `${arrayId}_el_${this.elementSeq}`;
+    } while (hasId(candidate));
+    return candidate;
   }
 
   private nextNodeId(structureId: string): string {
@@ -4520,8 +4540,9 @@ export class DsaStateEngine {
     }
 
     const expr =
-      typeof input.expression === "string" && input.expression.trim().length > 0
-        ? input.expression.trim()
+      typeof input.expression === "string" &&
+      normalizeVariableExpression(input.expression).length > 0
+        ? normalizeVariableExpression(input.expression)
         : undefined;
 
     const variable: DsaVariable = {
@@ -4587,7 +4608,7 @@ export class DsaStateEngine {
       delete existing.evaluationError;
       if (input.value !== undefined) existing.value = input.value;
     } else if (typeof input.expression === "string") {
-      existing.expression = input.expression.trim();
+      existing.expression = normalizeVariableExpression(input.expression);
     } else if (input.value !== undefined) {
       delete existing.expression;
       delete existing.dependencies;
@@ -5405,16 +5426,70 @@ export class DsaStateEngine {
       }
     }
 
+    if (payload.structureLabelEdits) {
+      for (const edit of payload.structureLabelEdits) {
+        const struct = this.state.structures[edit.structureId];
+        const nextLabel = edit.label.trim();
+        if (!struct || !nextLabel) continue;
+        if (struct.label !== nextLabel) {
+          struct.label = nextLabel;
+          struct.updatedAt = Date.now();
+          semanticChanged = true;
+        }
+      }
+    }
+
     if (payload.variableValueEdits) {
       for (const edit of payload.variableValueEdits) {
         const variable = this.state.variables[edit.name];
         if (!variable) continue;
-        const nextVal = parseEditedPrimitive(edit.value, variable.value);
-        if (nextVal !== variable.value) {
-          variable.value = nextVal;
-          variable.updatedAt = Date.now();
-          this.count("writes");
-          semanticChanged = true;
+        const raw = edit.value.trim();
+        const lower = raw.toLowerCase();
+        const isQuoted =
+          (raw.startsWith('"') && raw.endsWith('"')) ||
+          (raw.startsWith("'") && raw.endsWith("'"));
+        const isLiteral =
+          lower === "" ||
+          lower === "null" ||
+          lower === "true" ||
+          lower === "false" ||
+          /^-?\d+(\.\d+)?$/.test(raw) ||
+          isQuoted;
+        const startsWithEq = raw.startsWith("=") && !raw.startsWith("==");
+        const looksFormula =
+          startsWithEq ||
+          (!isLiteral &&
+            (/[+\-*/%<>!=&|?:()[\].]/.test(raw) ||
+              (Boolean(
+                this.state.pointers[raw] ||
+                  Object.values(this.state.pointers).some((p) => p.name === raw) ||
+                  this.state.structures[raw] ||
+                  Object.values(this.state.structures).some(
+                    (s) => s.label === raw,
+                  ) ||
+                  this.state.variables[raw],
+              ))));
+        if (looksFormula) {
+          const expr = normalizeVariableExpression(raw);
+          if (expr && variable.expression !== expr) {
+            variable.expression = expr;
+            variable.dependencies = [];
+            delete variable.evaluationError;
+            variable.updatedAt = Date.now();
+            this.count("writes");
+            semanticChanged = true;
+          }
+        } else {
+          const nextVal = parseEditedPrimitive(edit.value, variable.value);
+          if (variable.expression || nextVal !== variable.value) {
+            delete variable.expression;
+            delete variable.dependencies;
+            delete variable.evaluationError;
+            variable.value = nextVal;
+            variable.updatedAt = Date.now();
+            this.count("writes");
+            semanticChanged = true;
+          }
         }
       }
     }

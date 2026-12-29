@@ -59,6 +59,26 @@ export type DsaLayoutOverrides = Record<
   { originX: number; originY: number }
 >;
 
+export function variableLayoutKey(name: string): string {
+  return `__var__:${name}`;
+}
+
+/**
+ * Strips auto-rendered metadata suffixes like ` [5]`, ` (Linked list, 4)`,
+ * ` (Stack 2/5)`, ` (Graph, 4V/5E)`, ` (Map, 2)`, ` (depth 2)`, ` (4×5)`.
+ */
+export function stripStructureTitleSuffix(raw: string): string {
+  const trimmed = raw.replace(/\r?\n/g, " ").trim();
+  const stripped = trimmed
+    .replace(/\s+\[\d+\]\s*$/, "")
+    .replace(
+      /\s+\((?:Singly|Doubly|Circular|Linked|Stack|Queue|BST|Binary|Tree|Graph|Trie|Map|Set|depth|DP|\d+\s*[×x]\s*\d+)[^)]*\)\s*$/i,
+      "",
+    )
+    .trim();
+  return stripped || trimmed;
+}
+
 interface CellGeometry {
   x: number;
   y: number;
@@ -218,6 +238,7 @@ function renderArrayStructure(
       dsaKey: `array_title:${array.id}`,
       dsaKind: "array_title",
       dsaStructureId: array.id,
+      dsaSubRole: "title",
       dsaIsAnchor: true,
       dsaAnchorOffsetX: 0,
       dsaAnchorOffsetY: -94,
@@ -453,6 +474,7 @@ function renderLinkedListStructure(
       dsaKey: `ll_title:${list.id}`,
       dsaKind: "linked_list_title",
       dsaStructureId: list.id,
+      dsaSubRole: "title",
     }),
   );
   occupiedBoxes.push({
@@ -981,6 +1003,7 @@ function renderStackStructure(
       dsaKey: `stack_title:${stack.id}`,
       dsaKind: "stack_title",
       dsaStructureId: stack.id,
+      dsaSubRole: "title",
     }),
   );
 
@@ -1227,6 +1250,7 @@ function renderQueueStructure(
       dsaKey: `queue_title:${queue.id}`,
       dsaKind: "queue_title",
       dsaStructureId: queue.id,
+      dsaSubRole: "title",
     }),
   );
 
@@ -1491,6 +1515,7 @@ function renderTreeStructure(
       dsaKey: `tree_title:${tree.id}`,
       dsaKind: "tree_title",
       dsaStructureId: tree.id,
+      dsaSubRole: "title",
     }),
   );
 
@@ -1720,6 +1745,7 @@ function renderGraphStructure(
       dsaKey: `graph_title:${graph.id}`,
       dsaKind: "graph_title",
       dsaStructureId: graph.id,
+      dsaSubRole: "title",
     }),
   );
 
@@ -2123,6 +2149,7 @@ function renderTrieStructure(
       dsaKey: `trie_title:${trie.id}`,
       dsaKind: "trie_title",
       dsaStructureId: trie.id,
+      dsaSubRole: "title",
     }),
   );
 
@@ -2316,6 +2343,7 @@ function renderDpTableStructure(
       dsaKey: `dp_title:${dp.id}`,
       dsaKind: "dp_title",
       dsaStructureId: dp.id,
+      dsaSubRole: "title",
     }),
   );
 
@@ -2986,6 +3014,7 @@ function renderHashMapStructure(
       dsaKey: `hm_title:${map.id}`,
       dsaKind: "hashmap_entry",
       dsaStructureId: map.id,
+      dsaSubRole: "title",
       dsaIsAnchor: true,
       dsaAnchorOffsetX: 0,
       dsaAnchorOffsetY: -34,
@@ -3242,6 +3271,7 @@ function renderCallStackStructure(
       dsaKey: `cs_title:${cs.id}`,
       dsaKind: "call_frame",
       dsaStructureId: cs.id,
+      dsaSubRole: "title",
       dsaIsAnchor: true,
       dsaAnchorOffsetX: 0,
       dsaAnchorOffsetY: -34,
@@ -4081,7 +4111,8 @@ export function renderDsaStateToElements(
     const headerText = variable.expression
       ? `${variable.name} = ${variable.expression}`
       : variable.name;
-    const cardW = Math.max(VARIABLE_WIDTH, Math.ceil(headerText.length * 7.6) + 28);
+    const cardW = Math.max(VARIABLE_WIDTH, Math.ceil(headerText.length * 8.2) + 34);
+    const pinnedOverride = layoutOverrides[variableLayoutKey(variable.name)];
     if (
       varCursorX > varsOrigin.originX &&
       varCursorX + cardW > varsOrigin.originX + VARIABLE_MAX_ROW_WIDTH
@@ -4089,9 +4120,12 @@ export function renderDsaStateToElements(
       varCursorX = varsOrigin.originX;
       varCursorY += VARIABLE_HEIGHT + VARIABLE_GAP;
     }
-    const vx = varCursorX;
-    const vy = varCursorY;
+    const slotX = varCursorX;
+    const slotY = varCursorY;
     varCursorX += cardW + VARIABLE_GAP;
+
+    const vx = pinnedOverride ? pinnedOverride.originX : slotX;
+    const vy = pinnedOverride ? pinnedOverride.originY : slotY;
     varsBottomY = Math.max(varsBottomY, vy + VARIABLE_HEIGHT);
     const groupId = `var_group_${variable.name}`;
     const isAssertion = Boolean(variable.isAssertion);
@@ -4179,6 +4213,8 @@ export function renderDsaStateToElements(
       dsaVariableName: variable.name,
       dsaSubRole: "rect",
       dsaValue: variable.value,
+      dsaExpectedX: Math.round(vx),
+      dsaExpectedY: Math.round(vy),
     });
     rectByKey.set(`var:${variable.name}`, stampedRect);
     occupiedBoxes.push({
@@ -4470,16 +4506,18 @@ export function detectManualCanvasEdits(params: {
   let needsLocalReconcile = false;
 
   const movedArrayOrigins = new Map<string, { originX: number; originY: number }>();
-  let movedVarsOrigin: { originX: number; originY: number } | null = null;
+  const movedVarOrigins = new Map<string, { originX: number; originY: number }>();
 
   const elementValueEdits: NonNullable<UserCanvasSyncPayload["elementValueEdits"]> =
     [];
   const variableValueEdits: NonNullable<
     UserCanvasSyncPayload["variableValueEdits"]
   > = [];
+  const structureLabelEdits: NonNullable<
+    UserCanvasSyncPayload["structureLabelEdits"]
+  > = [];
 
   const structuresList = currentState ? Object.values(currentState.structures) : [];
-  const variablesList = currentState ? Object.values(currentState.variables) : [];
   const expectedOrigins = currentState
     ? computeStructureOrigins(currentState, layoutOverrides)
     : new Map<string, { originX: number; originY: number }>();
@@ -4658,20 +4696,51 @@ export function detectManualCanvasEdits(params: {
     if (
       el.customData.dsaKind === "variable" &&
       el.customData.dsaSubRole === "rect" &&
-      currentState &&
-      prev &&
-      variablesList.length > 0 &&
-      el.customData.dsaVariableName === variablesList[0].name
+      el.customData.dsaVariableName &&
+      currentState
     ) {
-      // Only lock a custom __variables__ override when the user genuinely moved the variable card
+      // Compare against immutable expected coordinates in customData because
+      // Excalidraw mutates el.x / el.y in place during drags (prev === el).
+      const expectedX =
+        typeof el.customData.dsaExpectedX === "number"
+          ? el.customData.dsaExpectedX
+          : prev?.x;
+      const expectedY =
+        typeof el.customData.dsaExpectedY === "number"
+          ? el.customData.dsaExpectedY
+          : prev?.y;
       if (
-        Math.abs(el.x - prev.x) > 1 ||
-        Math.abs(el.y - prev.y) > 1
+        expectedX !== undefined &&
+        expectedY !== undefined &&
+        (Math.abs(el.x - expectedX) > 1 || Math.abs(el.y - expectedY) > 1)
       ) {
-        movedVarsOrigin = {
+        movedVarOrigins.set(String(el.customData.dsaVariableName), {
           originX: Math.round(el.x),
           originY: Math.round(el.y),
-        };
+        });
+      }
+    }
+
+    if (
+      el.type === "text" &&
+      el.customData.dsaSubRole === "title" &&
+      el.customData.dsaStructureId &&
+      currentState
+    ) {
+      const currentText = (el as ExcalidrawTextElement).text.replace(/\r?\n/g, " ");
+      const prevText =
+        prev && prev.type === "text"
+          ? (prev as ExcalidrawTextElement).text.replace(/\r?\n/g, " ")
+          : currentText;
+      if (currentText !== prevText) {
+        const cleanLabel = stripStructureTitleSuffix(currentText);
+        const structId = String(el.customData.dsaStructureId);
+        if (cleanLabel && currentState.structures[structId]) {
+          structureLabelEdits.push({
+            structureId: structId,
+            label: cleanLabel,
+          });
+        }
       }
     }
 
@@ -4786,6 +4855,31 @@ export function detectManualCanvasEdits(params: {
         });
       }
     }
+
+    if (
+      el.type === "text" &&
+      el.customData.dsaKind === "variable" &&
+      el.customData.dsaSubRole === "name" &&
+      el.customData.dsaVariableName
+    ) {
+      const currentText = (el as ExcalidrawTextElement).text.replace(/\r?\n/g, " ").trim();
+      const prevText =
+        prev && prev.type === "text"
+          ? (prev as ExcalidrawTextElement).text.replace(/\r?\n/g, " ").trim()
+          : currentText;
+      if (currentText !== prevText) {
+        const eqIdx = currentText.indexOf("=");
+        if (eqIdx !== -1) {
+          const rhs = currentText.slice(eqIdx + 1).trim();
+          if (rhs) {
+            variableValueEdits.push({
+              name: String(el.customData.dsaVariableName),
+              value: `= ${rhs}`,
+            });
+          }
+        }
+      }
+    }
   }
 
   for (const [arrayId, origin] of movedArrayOrigins.entries()) {
@@ -4793,8 +4887,14 @@ export function detectManualCanvasEdits(params: {
     needsLocalReconcile = true;
   }
 
-  if (movedVarsOrigin) {
-    layoutOverrides.__variables__ = movedVarsOrigin;
+  for (const [varName, origin] of movedVarOrigins.entries()) {
+    layoutOverrides[variableLayoutKey(varName)] = origin;
+    needsLocalReconcile = true;
+  }
+
+  if (structureLabelEdits.length > 0) {
+    syncPayload.structureLabelEdits = structureLabelEdits;
+    hasSemanticUpdates = true;
     needsLocalReconcile = true;
   }
 
@@ -4878,6 +4978,9 @@ export function detectManualCanvasEdits(params: {
     }
     if (deletedVariableNames.length > 0) {
       syncPayload.deletedVariableNames = deletedVariableNames;
+      for (const name of deletedVariableNames) {
+        delete layoutOverrides[variableLayoutKey(name)];
+      }
       hasSemanticUpdates = true;
     }
 

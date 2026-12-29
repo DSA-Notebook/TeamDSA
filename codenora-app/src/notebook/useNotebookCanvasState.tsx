@@ -70,6 +70,64 @@ export interface NotebookCanvasLayerProps {
   ownerWindow?: Window;
 }
 
+export interface MarqueeRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Pure helper returning IDs of visible non-section notebook blocks intersecting
+ * a marquee selection rect (handles negative width/height drags).
+ */
+export function findBlocksInMarquee(
+  blocks: readonly NotebookBlock[],
+  rect: MarqueeRect,
+  hiddenIds: ReadonlySet<string>,
+  measureHeight?: (block: NotebookBlock) => number,
+): string[] {
+  const mx1 = Math.min(rect.x, rect.x + rect.width);
+  const my1 = Math.min(rect.y, rect.y + rect.height);
+  const mx2 = Math.max(rect.x, rect.x + rect.width);
+  const my2 = Math.max(rect.y, rect.y + rect.height);
+  if (mx2 - mx1 <= 4 && my2 - my1 <= 4) return [];
+
+  const matched: string[] = [];
+  for (const b of blocks) {
+    if (b.kind === "section" || hiddenIds.has(b.id)) continue;
+    const h = measureHeight ? measureHeight(b) : getEstimatedBlockHeight(b);
+    const bx1 = b.x;
+    const by1 = b.y;
+    const bx2 = b.x + b.width;
+    const by2 = b.y + h;
+    if (bx1 < mx2 && bx2 > mx1 && by1 < my2 && by2 > my1) {
+      matched.push(b.id);
+    }
+  }
+  return matched;
+}
+
+function computeHiddenByCollapsedSection(
+  blocks: readonly NotebookBlock[],
+): Set<string> {
+  const hidden = new Set<string>();
+  for (const sec of blocks) {
+    if (sec.kind !== "section" || !(sec.collapsed || sec.solutionHidden)) {
+      continue;
+    }
+    for (const b of blocks) {
+      if (
+        !(sec.solutionHidden && b.kind === "problem") &&
+        isBlockInsideSection(b, sec)
+      ) {
+        hidden.add(b.id);
+      }
+    }
+  }
+  return hidden;
+}
+
 export function useNotebookCanvasState({
   excalidrawAPI,
   blocks,
@@ -171,6 +229,11 @@ export function useNotebookCanvasState({
   const [multiSelectedIds, setMultiSelectedIds] = useState<Set<string>>(
     () => new Set(),
   );
+  const multiSelectedIdsRef = useRef<Set<string>>(new Set());
+  multiSelectedIdsRef.current = multiSelectedIds;
+  const marqueeActiveRef = useRef(false);
+  const marqueeIdsRef = useRef<Set<string>>(new Set());
+  const justFinishedMarqueeRef = useRef(false);
   const [excalidrawSelectedIds, setExcalidrawSelectedIds] = useState<string[]>(
     [],
   );
@@ -200,7 +263,25 @@ export function useNotebookCanvasState({
 
   const selectBlock = (blockId: string, shiftKey = false) => {
     setSelectedId(blockId);
+    if (!shiftKey && excalidrawAPI && !excalidrawAPI.isDestroyed) {
+      const appState = excalidrawAPI.getAppState?.();
+      const hasSelectedEls =
+        appState?.selectedElementIds &&
+        Object.values(appState.selectedElementIds).some(Boolean);
+      const hasSelectedGroups =
+        appState?.selectedGroupIds &&
+        Object.values(appState.selectedGroupIds).some(Boolean);
+      if (hasSelectedEls || hasSelectedGroups) {
+        excalidrawAPI.updateScene({
+          appState: {
+            selectedElementIds: {},
+            selectedGroupIds: {},
+          } as any,
+        });
+      }
+    }
     if (shiftKey) {
+      getDocWin().win?.getSelection?.()?.removeAllRanges();
       setMultiSelectedIds((prev) => {
         const next = new Set(prev);
         if (selectedId && selectedId !== blockId && !next.has(selectedId)) {
@@ -214,6 +295,13 @@ export function useNotebookCanvasState({
         return next;
       });
     } else {
+      if (
+        multiSelectedIdsRef.current.size > 1 &&
+        multiSelectedIdsRef.current.has(blockId)
+      ) {
+        setShowCreateSectionPopover(false);
+        return;
+      }
       setMultiSelectedIds(new Set([blockId]));
       setShowCreateSectionPopover(false);
     }
@@ -366,6 +454,56 @@ export function useNotebookCanvasState({
             : keys,
         );
       }
+      const selEl = (
+        nextAppState as {
+          selectionElement?: {
+            x: number;
+            y: number;
+            width: number;
+            height: number;
+          } | null;
+        }
+      )?.selectionElement;
+      if (selEl) {
+        const w = Math.abs(selEl.width);
+        const h = Math.abs(selEl.height);
+        if (w > 4 || h > 4) {
+          marqueeActiveRef.current = true;
+          const curBlocks = blocksRef.current;
+          const hidden = computeHiddenByCollapsedSection(curBlocks);
+          const matched = findBlocksInMarquee(curBlocks, selEl, hidden, (b) => {
+            const domEl = layerRef.current?.querySelector<HTMLElement>(
+              `[data-notebook-block="${b.id}"]`,
+            );
+            return domEl?.offsetHeight || getEstimatedBlockHeight(b);
+          });
+          const prevSet = marqueeIdsRef.current;
+          const changed =
+            matched.length !== prevSet.size ||
+            matched.some((id) => !prevSet.has(id));
+          if (changed) {
+            const nextSet = new Set(matched);
+            marqueeIdsRef.current = nextSet;
+            multiSelectedIdsRef.current = nextSet;
+            setMultiSelectedIds(nextSet);
+            setSelectedId(matched[0] ?? null);
+          }
+        }
+      } else if (marqueeActiveRef.current) {
+        marqueeActiveRef.current = false;
+        const finalIds = Array.from(marqueeIdsRef.current);
+        marqueeIdsRef.current = new Set();
+        if (finalIds.length > 0) {
+          const finalSet = new Set(finalIds);
+          multiSelectedIdsRef.current = finalSet;
+          setMultiSelectedIds(finalSet);
+          setSelectedId(finalIds[0]);
+          justFinishedMarqueeRef.current = true;
+          win?.setTimeout(() => {
+            justFinishedMarqueeRef.current = false;
+          }, 0);
+        }
+      }
       applyTransform(
         nextAppState.scrollX ?? 0,
         nextAppState.scrollY ?? 0,
@@ -414,10 +552,50 @@ export function useNotebookCanvasState({
           setSelectedId(null);
           setMultiSelectedIds(new Set());
         }
+        return;
+      }
+
+      if (
+        (e.key === "Delete" || e.key === "Backspace") &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.isComposing
+      ) {
+        if (editingId) return;
+        const target = e.target as HTMLElement | null;
+        if (
+          target?.closest?.(
+            "input, textarea, select, [contenteditable='true'], [role='dialog']",
+          )
+        ) {
+          return;
+        }
+        if (multiSelectedIds.size > 1) {
+          const deletableIds = Array.from(multiSelectedIds).filter((id) => {
+            const blk = blocksRef.current.find((b) => b.id === id);
+            return blk && !blk.locked;
+          });
+          if (deletableIds.length > 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            deleteBlocks(deletableIds);
+          }
+          return;
+        }
+        if (selectedId) {
+          const blk = blocksRef.current.find((b) => b.id === selectedId);
+          if (blk && !blk.locked) {
+            e.preventDefault();
+            e.stopPropagation();
+            deleteBlock(selectedId);
+          }
+        }
       }
     };
 
     const onPointerDown = (e: PointerEvent) => {
+      if (justFinishedMarqueeRef.current) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -472,11 +650,11 @@ export function useNotebookCanvasState({
       setRenderedSelection({ blockId: bid, text: raw, items });
     };
 
-    doc.addEventListener("keydown", onKeyDown);
+    doc.addEventListener("keydown", onKeyDown, true);
     doc.addEventListener("pointerdown", onPointerDown);
     doc.addEventListener("selectionchange", onSelectionChange);
     return () => {
-      doc.removeEventListener("keydown", onKeyDown);
+      doc.removeEventListener("keydown", onKeyDown, true);
       doc.removeEventListener("pointerdown", onPointerDown);
       doc.removeEventListener("selectionchange", onSelectionChange);
     };
@@ -557,24 +735,10 @@ export function useNotebookCanvasState({
   ]);
 
   // Compute which blocks are hidden because an enclosing section is collapsed
-  const hiddenByCollapsedSection = useMemo(() => {
-    const hidden = new Set<string>();
-    const collapsedSections = blocks.filter(
-      (b): b is SectionBlock =>
-        b.kind === "section" && Boolean(b.collapsed || b.solutionHidden),
-    );
-    for (const sec of collapsedSections) {
-      for (const b of blocks) {
-        if (
-          !(sec.solutionHidden && b.kind === "problem") &&
-          isBlockInsideSection(b, sec)
-        ) {
-          hidden.add(b.id);
-        }
-      }
-    }
-    return hidden;
-  }, [blocks]);
+  const hiddenByCollapsedSection = useMemo(
+    () => computeHiddenByCollapsedSection(blocks),
+    [blocks],
+  );
 
   const sectionChildCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -595,8 +759,7 @@ export function useNotebookCanvasState({
   };
 
   const [deleted, setDeleted] = useState<{
-    block: NotebookBlock;
-    index: number;
+    items: Array<{ block: NotebookBlock; index: number }>;
   } | null>(null);
   useEffect(() => {
     const win = ownerWindow ?? layerRef.current?.ownerDocument.defaultView;
@@ -606,22 +769,43 @@ export function useNotebookCanvasState({
   }, [deleted, ownerWindow]);
 
   const restoreDeleted = () => {
-    if (!deleted) return;
+    if (!deleted || deleted.items.length === 0) return;
+    const items = [...deleted.items].sort((a, b) => a.index - b.index);
     setDeleted(null);
     const next = [...blocksRef.current];
-    if (next.some((b) => b.id === deleted.block.id)) return;
-    next.splice(deleted.index, 0, deleted.block);
+    for (const item of items) {
+      if (next.some((b) => b.id === item.block.id)) continue;
+      next.splice(Math.min(item.index, next.length), 0, item.block);
+    }
     onChangeBlocks(next);
-    setSelectedId(deleted.block.id);
+    setSelectedId(items[0].block.id);
+    setMultiSelectedIds(new Set(items.map((it) => it.block.id)));
+  };
+
+  const deleteBlocks = (ids: readonly string[]) => {
+    const idSet = new Set(ids);
+    const items: Array<{ block: NotebookBlock; index: number }> = [];
+    blocksRef.current.forEach((block, index) => {
+      if (idSet.has(block.id) && !block.locked) {
+        items.push({ block, index });
+      }
+    });
+    if (items.length === 0) return;
+    setDeleted({ items });
+    const removedSet = new Set(items.map((it) => it.block.id));
+    onChangeBlocks(blocksRef.current.filter((b) => !removedSet.has(b.id)));
+    if (selectedId && removedSet.has(selectedId)) setSelectedId(null);
+    if (editingId && removedSet.has(editingId)) setEditingId(null);
+    setMultiSelectedIds((prev) => {
+      const next = new Set(prev);
+      removedSet.forEach((rid) => next.delete(rid));
+      return next;
+    });
+    setShowCreateSectionPopover(false);
   };
 
   const deleteBlock = (id: string) => {
-    const index = blocksRef.current.findIndex((b) => b.id === id);
-    if (index < 0) return;
-    setDeleted({ block: blocksRef.current[index], index });
-    onChangeBlocks(blocksRef.current.filter((b) => b.id !== id));
-    if (selectedId === id) setSelectedId(null);
-    if (editingId === id) setEditingId(null);
+    deleteBlocks([id]);
   };
 
   const duplicateBlock = (block: NotebookBlock) => {
@@ -758,12 +942,26 @@ export function useNotebookCanvasState({
     const origHeight =
       block.kind === "section" ? block.height : getEstimatedBlockHeight(block);
 
+    const isPartOfMultiDrag =
+      block.kind !== "section" &&
+      !e.shiftKey &&
+      multiSelectedIdsRef.current.size > 1 &&
+      multiSelectedIdsRef.current.has(block.id);
+
     const childIds =
       block.kind === "section"
         ? new Set(
             getBlocksInsideSection(blocksRef.current, block.id).map(
               (c) => c.id,
             ),
+          )
+        : isPartOfMultiDrag
+        ? new Set(
+            Array.from(multiSelectedIdsRef.current).filter((id) => {
+              if (id === block.id) return false;
+              const blk = blocksRef.current.find((b) => b.id === id);
+              return Boolean(blk && !blk.locked && blk.kind !== "section");
+            }),
           )
         : new Set<string>();
     const childOrigins = new Map<string, { x: number; y: number }>();
@@ -775,8 +973,10 @@ export function useNotebookCanvasState({
 
     let lastDx = 0;
     let lastDy = 0;
+    let didMove = false;
     const supportsDragAttach =
-      block.kind === "sticky" || block.kind === "richtext";
+      !isPartOfMultiDrag &&
+      (block.kind === "sticky" || block.kind === "richtext");
     dragAttachHintRef.current = null;
 
     const onMove = (mv: PointerEvent) => {
@@ -786,6 +986,7 @@ export function useNotebookCanvasState({
       const stepDx = dx - lastDx;
       const stepDy = dy - lastDy;
       if (stepDx === 0 && stepDy === 0) return;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) didMove = true;
 
       const curBounds = {
         x: origX + lastDx,
@@ -848,6 +1049,9 @@ export function useNotebookCanvasState({
       if (hint && hint.blockId === block.id) {
         lastAnchorsRef.current.set(block.id, hint.suggestion.anchor);
         updateBlock(block.id, { attachment: hint.suggestion.attachment });
+      } else if (isPartOfMultiDrag && !didMove) {
+        setMultiSelectedIds(new Set([block.id]));
+        setSelectedId(block.id);
       }
     };
 
@@ -1190,6 +1394,7 @@ export function useNotebookCanvasState({
     deleted,
     restoreDeleted,
     deleteBlock,
+    deleteBlocks,
     duplicateBlock,
     handleWheelPassThrough,
     startDrag,

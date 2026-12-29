@@ -58,6 +58,7 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
     dragAttachHint,
     hiddenByCollapsedSection,
     updateBlock,
+    deleteBlocks,
     deleted,
     restoreDeleted,
     handleWheelPassThrough,
@@ -155,7 +156,9 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
     >
       {deleted && (
         <div className="nb-delete-notice" role="status">
-          {deleted.block.kind === "section"
+          {deleted.items.length > 1
+            ? `${deleted.items.length} blocks deleted`
+            : deleted.items[0]?.block.kind === "section"
             ? "Section removed"
             : "Block deleted"}
           <button
@@ -229,17 +232,32 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              data-testid="nb-create-section-pill"
-              className="nb-multi-section-btn"
-              onClick={() => setShowCreateSectionPopover(true)}
-            >
-              <span>◇ Create Section</span>
-              <span className="nb-multi-section-count">
-                {multiSelectionInfo.count} selected
-              </span>
-            </button>
+            <div className="nb-multi-section-form" style={{ gap: 4, padding: "3px 6px" }}>
+              <button
+                type="button"
+                data-testid="nb-create-section-pill"
+                className="nb-multi-section-btn"
+                style={{ border: "none", boxShadow: "none", height: 28, padding: "0 10px" }}
+                onClick={() => setShowCreateSectionPopover(true)}
+              >
+                <span>◇ Create Section</span>
+                <span className="nb-multi-section-count">
+                  {multiSelectionInfo.count} selected
+                </span>
+              </button>
+              {multiSelectedIds.size >= 2 && (
+                <button
+                  type="button"
+                  data-testid="nb-multi-delete-btn"
+                  className="nb-icon-btn nb-icon-btn--danger"
+                  style={{ height: 28, padding: "0 10px", fontSize: 12 }}
+                  title="Delete selected blocks (Delete / Backspace)"
+                  onClick={() => deleteBlocks(Array.from(multiSelectedIds))}
+                >
+                  Delete
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}

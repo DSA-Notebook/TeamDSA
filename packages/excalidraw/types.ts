@@ -8,6 +8,7 @@ import type {
 } from "@excalidraw/common";
 
 import type { LinearElementEditor } from "@excalidraw/element";
+import type { ExternalHistoryController, HistoryDelta } from "./history";
 
 import type { MaybeTransformHandleType } from "@excalidraw/element";
 
@@ -1279,6 +1280,12 @@ export interface ExcalidrawImperativeAPI {
   >["getSceneElementsMapIncludingDeleted"];
   history: {
     clear: InstanceType<typeof App>["resetHistory"];
+    undo: () => boolean;
+    redo: () => boolean;
+    onRecord: (cb: (delta: HistoryDelta) => void) => () => void;
+    setExternalController: (
+      controller: ExternalHistoryController | null,
+    ) => void;
   };
   getSceneElements: InstanceType<typeof App>["getSceneElements"];
   getAppState: () => InstanceType<typeof App>["state"];

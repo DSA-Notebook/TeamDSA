@@ -14,7 +14,9 @@ import type {
 import {
   isLikelyFormulaExpression,
   parsePrimitiveInput,
+  stripLeadingEquals,
 } from "./DsaComponentPalette";
+import { buildVariableFormulaPresets } from "./variableFormulaPresets";
 import type {
   DsaActionResult,
   LearningNavigationAction,
@@ -355,6 +357,10 @@ export const DsaVariablePointerPanel: React.FC<
     () => Object.values(dsaState?.variables ?? {}),
     [dsaState],
   );
+  const formulaPresets = useMemo(
+    () => buildVariableFormulaPresets(dsaState),
+    [dsaState],
+  );
   const windows = useMemo(
     () => Object.values(dsaState?.windows ?? {}),
     [dsaState],
@@ -486,7 +492,7 @@ export const DsaVariablePointerPanel: React.FC<
     const res = isFormula
       ? onExecuteAction("create_variable", {
           name,
-          expression: raw,
+          expression: stripLeadingEquals(raw),
           ...(varIsAssertion ? { isAssertion: true } : {}),
           overwrite: true,
         })
@@ -516,7 +522,7 @@ export const DsaVariablePointerPanel: React.FC<
     const res = isFormula
       ? onExecuteAction("set_variable", {
           name,
-          expression: raw,
+          expression: stripLeadingEquals(raw),
         })
       : onExecuteAction("set_variable", {
           name,
@@ -966,41 +972,76 @@ export const DsaVariablePointerPanel: React.FC<
                           data-testid={`panel-var-${v.name}`}
                         >
                           {isEditing ? (
-                            <div>
-                              <code>{v.name} =</code>
-                              <input
-                                type="text"
-                                autoFocus
-                                aria-label="Edit variable"
-                                data-testid={`panel-var-edit-input-${v.name}`}
-                                value={editingVarDraft}
-                                onChange={(e) =>
-                                  setEditingVarDraft(e.target.value)
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
+                            <div className="run-var-editor">
+                              <div className="run-var-edit-row">
+                                <code>{v.name} =</code>
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  aria-label="Edit variable"
+                                  data-testid={`panel-var-edit-input-${v.name}`}
+                                  value={editingVarDraft}
+                                  onChange={(e) =>
+                                    setEditingVarDraft(e.target.value)
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      handleCommitInlineVarEdit(
+                                        v.name,
+                                        Boolean(v.expression),
+                                      );
+                                    } else if (e.key === "Escape") {
+                                      setEditingVarName(null);
+                                    }
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  aria-label="Save value"
+                                  data-testid={`panel-var-edit-save-${v.name}`}
+                                  onClick={() =>
                                     handleCommitInlineVarEdit(
                                       v.name,
                                       Boolean(v.expression),
-                                    );
-                                  } else if (e.key === "Escape") {
-                                    setEditingVarName(null);
+                                    )
                                   }
-                                }}
-                              />
-                              <button
-                                type="button"
-                                aria-label="Save value"
-                                data-testid={`panel-var-edit-save-${v.name}`}
-                                onClick={() =>
-                                  handleCommitInlineVarEdit(
-                                    v.name,
-                                    Boolean(v.expression),
-                                  )
-                                }
-                              >
-                                ✓
-                              </button>
+                                >
+                                  ✓
+                                </button>
+                              </div>
+                              <div className="run-var-fn-chips">
+                                {formulaPresets.slice(0, 8).map((preset) => (
+                                  <button
+                                    key={preset.id}
+                                    type="button"
+                                    data-testid={`panel-var-fn-${v.name}-${preset.id}`}
+                                    onMouseDown={(e) => e.preventDefault()}
+                                    onClick={() => {
+                                      setEditingVarDraft(preset.expression);
+                                      if (!preset.isTemplate) {
+                                        const res = onExecuteAction(
+                                          "set_variable",
+                                          {
+                                            name: v.name,
+                                            expression: preset.expression,
+                                          },
+                                        );
+                                        if (!res.ok) {
+                                          setNotice(
+                                            res.error ||
+                                              "Could not update variable.",
+                                          );
+                                        } else {
+                                          setNotice(null);
+                                          setEditingVarName(null);
+                                        }
+                                      }
+                                    }}
+                                  >
+                                    {preset.label}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                           ) : (
                             <div>
@@ -1023,6 +1064,10 @@ export const DsaVariablePointerPanel: React.FC<
                               <div>
                                 <code
                                   className="run-value"
+                                  role="button"
+                                  tabIndex={0}
+                                  title="Click to edit value or formula"
+                                  style={{ cursor: "pointer" }}
                                   data-status={
                                     v.evaluationError ||
                                     (isAssert && !assertPass)
@@ -1032,6 +1077,21 @@ export const DsaVariablePointerPanel: React.FC<
                                       : undefined
                                   }
                                   data-testid={`panel-var-val-${v.name}`}
+                                  onClick={() => {
+                                    setEditingVarName(v.name);
+                                    setEditingVarDraft(
+                                      v.expression ?? String(v.value ?? ""),
+                                    );
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                      e.preventDefault();
+                                      setEditingVarName(v.name);
+                                      setEditingVarDraft(
+                                        v.expression ?? String(v.value ?? ""),
+                                      );
+                                    }
+                                  }}
                                 >
                                   {v.evaluationError
                                     ? "ERR"
@@ -1049,6 +1109,21 @@ export const DsaVariablePointerPanel: React.FC<
                                       : "Searching"
                                     : String(v.value)}
                                 </code>
+                                <button
+                                  type="button"
+                                  className="run-var-fx-btn"
+                                  data-testid={`panel-var-fx-${v.name}`}
+                                  title="Assign formula or value"
+                                  aria-label={`Assign formula to ${v.name}`}
+                                  onClick={() => {
+                                    setEditingVarName(v.name);
+                                    setEditingVarDraft(
+                                      v.expression ?? String(v.value ?? ""),
+                                    );
+                                  }}
+                                >
+                                  fx
+                                </button>
                                 <button
                                   type="button"
                                   aria-pressed={isAssert}
@@ -1130,6 +1205,24 @@ export const DsaVariablePointerPanel: React.FC<
                   >
                     Add
                   </button>
+                </div>
+                <div className="run-var-fn-chips" data-testid="panel-new-var-fn-chips">
+                  {formulaPresets.slice(0, 8).map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      data-testid={`panel-new-var-fn-${preset.id}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setVarInput(preset.expression);
+                        if (!varName.trim()) {
+                          setVarName(preset.suggestedName);
+                        }
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
                 </div>
               </section>
               {notice && <div role="status">{notice}</div>}

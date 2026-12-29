@@ -26,6 +26,7 @@ import {
   computeStructureOrigins,
   detectManualCanvasEdits,
   reconcileDsaCanvas,
+  variableLayoutKey,
   type DsaLayoutOverrides,
 } from "./dsaCanvasRenderer";
 
@@ -39,6 +40,14 @@ export interface UseDsaMcpBridgeOptions {
   initialLearningSession?: LearningSessionState | null;
   initialNotebookBlocks?: NotebookBlock[];
   onRemoteNotebookBlocks?: (blocks: NotebookBlock[]) => void;
+  onHistoryRecord?: (entry: {
+    before: DsaNotebookState;
+    after: DsaNotebookState;
+    beforeLayout: DsaLayoutOverrides;
+    afterLayout: DsaLayoutOverrides;
+    fromCanvasDrag?: boolean;
+  }) => void;
+  onHistoryClear?: () => void;
   pageElements?: readonly ExcalidrawElement[];
   pageView?: Partial<AppState>;
   ownerWindow?: Window | null;
@@ -110,6 +119,10 @@ export interface DsaMcpBridgeStatus {
   undoDsa: () => boolean;
   redoDsa: () => boolean;
   restoreDsaSnapshot: (snapshot: DsaNotebookState) => void;
+  applyHistorySnapshot: (
+    snapshot: DsaNotebookState,
+    layout?: DsaLayoutOverrides,
+  ) => void;
   clearSelection: () => void;
   navigateLearning: (
     action: LearningNavigationAction,
@@ -163,6 +176,8 @@ export function useDsaMcpBridge(
     initialLearningSession,
     initialNotebookBlocks,
     onRemoteNotebookBlocks,
+    onHistoryRecord,
+    onHistoryClear,
     ownerDocument,lessonLayout,
     ownerWindow,
     enabled = true,
@@ -221,6 +236,10 @@ export function useDsaMcpBridge(
   initialNotebookBlocksRef.current = initialNotebookBlocks;
   const onRemoteNotebookBlocksRef = useRef(onRemoteNotebookBlocks);
   onRemoteNotebookBlocksRef.current = onRemoteNotebookBlocks;
+  const onHistoryRecordRef = useRef(onHistoryRecord);
+  onHistoryRecordRef.current = onHistoryRecord;
+  const onHistoryClearRef = useRef(onHistoryClear);
+  onHistoryClearRef.current = onHistoryClear;
   const isApplyingRemoteRef = useRef(false);
   const prevElementsRef = useRef<readonly ExcalidrawElement[]>([]);
 
@@ -373,6 +392,7 @@ export function useDsaMcpBridge(
                   undoStackRef.current=[];
                   redoStackRef.current=[];
                   syncHistoryFlags();
+                  onHistoryClearRef.current?.();
                 }
               }
               recordToolActivity({ tool: msg.toolName, timestamp: msg.timestamp });
@@ -571,6 +591,11 @@ export function useDsaMcpBridge(
         return;
       }
 
+      const preManualSnapshot = localDsaEngineRef.current.getSnapshot();
+      const preManualLayout = JSON.parse(
+        JSON.stringify(layoutOverridesRef.current),
+      ) as DsaLayoutOverrides;
+
       const detection = detectManualCanvasEdits({
         prevElements: prevElementsRef.current,
         currentElements: elements,
@@ -582,6 +607,9 @@ export function useDsaMcpBridge(
       });
 
       let latestStateForReconcile = dsaStateRef.current;
+      const layoutChanged =
+        JSON.stringify(preManualLayout) !==
+        JSON.stringify(layoutOverridesRef.current);
 
       if (detection.hasSemanticUpdates) {
         // Apply semantic edits (pointer drags, value edits, node moves) FIRST so reconciliation
@@ -602,12 +630,47 @@ export function useDsaMcpBridge(
         setSaveStatus("saved");
       }
 
+      const hasUndoableDsaMutation =
+        layoutChanged ||
+        Boolean(detection.syncPayload.elementValueEdits?.length) ||
+        Boolean(detection.syncPayload.variableValueEdits?.length) ||
+        Boolean(detection.syncPayload.structureLabelEdits?.length) ||
+        Boolean(detection.syncPayload.nodePositionEdits?.length) ||
+        Boolean(detection.syncPayload.nodeValueEdits?.length) ||
+        Boolean(detection.syncPayload.pointerMoves?.length) ||
+        Boolean(detection.syncPayload.deletedStructureIds?.length) ||
+        Boolean(detection.syncPayload.deletedPointerIds?.length) ||
+        Boolean(detection.syncPayload.deletedVariableNames?.length) ||
+        Boolean(detection.syncPayload.deletedNodeIds?.length) ||
+        Boolean(detection.syncPayload.deletedEdgeIds?.length);
+
+      if (hasUndoableDsaMutation) {
+        undoStackRef.current = [
+          ...undoStackRef.current.slice(-49),
+          preManualSnapshot,
+        ];
+        redoStackRef.current = [];
+        syncHistoryFlags();
+        if (latestStateForReconcile) {
+          onHistoryRecordRef.current?.({
+            before: preManualSnapshot,
+            after: latestStateForReconcile,
+            beforeLayout: preManualLayout,
+            afterLayout: JSON.parse(
+              JSON.stringify(layoutOverridesRef.current),
+            ) as DsaLayoutOverrides,
+            fromCanvasDrag: true,
+          });
+        }
+      }
+
       const shouldReconcile =
         detection.needsLocalReconcile ||
         Boolean(detection.syncPayload.pointerMoves?.length) ||
         Boolean(detection.syncPayload.elementValueEdits?.length) ||
         Boolean(detection.syncPayload.nodeValueEdits?.length) ||
-        Boolean(detection.syncPayload.variableValueEdits?.length);
+        Boolean(detection.syncPayload.variableValueEdits?.length) ||
+        Boolean(detection.syncPayload.structureLabelEdits?.length);
 
       if (shouldReconcile && latestStateForReconcile) {
         const reanchored = reconcileDsaCanvas(
@@ -672,12 +735,17 @@ export function useDsaMcpBridge(
   const clearSelection = useCallback(() => {
     if (!excalidrawAPI) return;
     try {
+      isApplyingRemoteRef.current = true;
       excalidrawAPI.updateScene({
         appState: { selectedElementIds: {} } as any,
         captureUpdate: CaptureUpdateAction.NEVER,
       });
     } catch {
       // Ignore in mocked/headless tests
+    } finally {
+      queueMicrotask(() => {
+        isApplyingRemoteRef.current = false;
+      });
     }
   }, [excalidrawAPI]);
 
@@ -689,6 +757,9 @@ export function useDsaMcpBridge(
     ): DsaActionResult => {
       const normalizedArgs = { ...args };
       const preSnapshot = localDsaEngineRef.current.getSnapshot();
+      const preLayout = JSON.parse(
+        JSON.stringify(layoutOverridesRef.current),
+      ) as DsaLayoutOverrides;
 
       if (
         (toolName === "duplicate_array" && typeof normalizedArgs.arrayId === "string") ||
@@ -753,10 +824,16 @@ export function useDsaMcpBridge(
               originY: Math.max(80, scenePt.y - 36),
             };
           } else if (toolName === "create_variable") {
-            layoutOverridesRef.current.__variables__ = {
-              originX: Math.max(40, scenePt.x - 80),
-              originY: Math.max(80, scenePt.y - 24),
-            };
+            const varName =
+              typeof normalizedArgs.name === "string"
+                ? normalizedArgs.name.trim()
+                : "";
+            if (varName) {
+              layoutOverridesRef.current[variableLayoutKey(varName)] = {
+                originX: Math.max(40, scenePt.x - 80),
+                originY: Math.max(80, scenePt.y - 24),
+              };
+            }
           }
         }
       }
@@ -780,6 +857,24 @@ export function useDsaMcpBridge(
           });
         }
         runLocalDsaTool(localDsaEngineRef.current, toolName, normalizedArgs);
+        if (toolName === "rename_variable") {
+          const oldName = String(normalizedArgs.oldName ?? "").trim();
+          const newName = String(normalizedArgs.newName ?? "").trim();
+          if (oldName && newName && oldName !== newName) {
+            const oldKey = variableLayoutKey(oldName);
+            const newKey = variableLayoutKey(newName);
+            if (layoutOverridesRef.current[oldKey]) {
+              layoutOverridesRef.current[newKey] =
+                layoutOverridesRef.current[oldKey];
+              delete layoutOverridesRef.current[oldKey];
+            }
+          }
+        } else if (toolName === "remove_variable") {
+          const name = String(normalizedArgs.name ?? "").trim();
+          if (name) {
+            delete layoutOverridesRef.current[variableLayoutKey(name)];
+          }
+        }
       } catch (err) {
         return {
           ok: false,
@@ -792,6 +887,14 @@ export function useDsaMcpBridge(
       syncHistoryFlags();
 
       const nextState = localDsaEngineRef.current.getSnapshot();
+      onHistoryRecordRef.current?.({
+        before: preSnapshot,
+        after: nextState,
+        beforeLayout: preLayout,
+        afterLayout: JSON.parse(
+          JSON.stringify(layoutOverridesRef.current),
+        ) as DsaLayoutOverrides,
+      });
       localLearningEngineRef.current.syncUserModification(nextState);
       const nextSession = localLearningEngineRef.current.getState();
       recordToolActivity({ tool: toolName, timestamp: Date.now() });
@@ -902,9 +1005,18 @@ export function useDsaMcpBridge(
       const scope = scopeMetaRef.current;
       if (snapshot.pageId !== scope.pageId || snapshot.notebookId !== scope.notebookId) return;
       const currentSnap = localDsaEngineRef.current.getSnapshot();
+      const preLayout = JSON.parse(
+        JSON.stringify(layoutOverridesRef.current),
+      ) as DsaLayoutOverrides;
       undoStackRef.current = [...undoStackRef.current.slice(-49), currentSnap];
       redoStackRef.current = [];
       syncHistoryFlags();
+      onHistoryRecordRef.current?.({
+        before: currentSnap,
+        after: snapshot,
+        beforeLayout: preLayout,
+        afterLayout: preLayout,
+      });
 
       localDsaEngineRef.current.loadSnapshot(snapshot);
       localLearningEngineRef.current.syncUserModification(snapshot);
@@ -917,6 +1029,34 @@ export function useDsaMcpBridge(
       }
     },
     [applyRemoteState, recordToolActivity, syncHistoryFlags],
+  );
+
+  const applyHistorySnapshot = useCallback(
+    (snapshot: DsaNotebookState, layout?: DsaLayoutOverrides) => {
+      const scope = scopeMetaRef.current;
+      if (
+        snapshot.pageId !== scope.pageId ||
+        snapshot.notebookId !== scope.notebookId
+      ) {
+        return;
+      }
+      if (layout) {
+        layoutOverridesRef.current = JSON.parse(
+          JSON.stringify(layout),
+        ) as DsaLayoutOverrides;
+      }
+      localDsaEngineRef.current.loadSnapshot(snapshot);
+      localLearningEngineRef.current.syncUserModification(snapshot);
+      recordToolActivity({ tool: "history_restore", timestamp: Date.now() });
+      applyRemoteState(snapshot, localLearningEngineRef.current.getState());
+      clearSelection();
+
+      const ws = wsRef.current;
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: "dsa_restore_state", state: snapshot }));
+      }
+    },
+    [applyRemoteState, clearSelection, recordToolActivity],
   );
 
   const navigateLearning = useCallback(
@@ -1095,6 +1235,33 @@ export function useDsaMcpBridge(
         }
       }
 
+      if (excalidrawAPI && !excalidrawAPI.isDestroyed) {
+        for (const el of excalidrawAPI.getSceneElements()) {
+          if (
+            el.isDeleted ||
+            !el.customData?.isDsaMcp ||
+            el.customData.dsaKind !== "variable" ||
+            el.customData.dsaSubRole !== "rect" ||
+            !el.customData.dsaVariableName
+          ) {
+            continue;
+          }
+          if (
+            el.x >= bounds.x - 40 &&
+            el.x <= bounds.x + bounds.width + 40 &&
+            el.y >= bounds.y - 40 &&
+            el.y <= bounds.y + bounds.height + 40
+          ) {
+            const varName = String(el.customData.dsaVariableName);
+            layoutOverridesRef.current[variableLayoutKey(varName)] = {
+              originX: Math.round(el.x + dx),
+              originY: Math.round(el.y + dy),
+            };
+            movedAnyStructure = true;
+          }
+        }
+      }
+
       const nodePositionEdits: Array<{ nodeId: string; x: number; y: number }> = [];
       for (const node of Object.values(snapshot.nodes ?? {})) {
         if (
@@ -1160,6 +1327,7 @@ export function useDsaMcpBridge(
     undoDsa,
     redoDsa,
     restoreDsaSnapshot,
+    applyHistorySnapshot,
     clearSelection,
     navigateLearning,
     recordCheckpoint,

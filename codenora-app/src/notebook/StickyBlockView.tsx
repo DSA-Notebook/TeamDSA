@@ -112,7 +112,7 @@ export function StickyBlockView({
           {renderAiBadge(block)}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 1 }}>
+        <div className="nb-card-actions" style={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
           <button
             type="button"
             data-testid={`nb-attach-btn-${block.id}`}
