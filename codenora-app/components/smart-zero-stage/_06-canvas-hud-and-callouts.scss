@@ -1,0 +1,327 @@
+// ============================================================================
+// 6. Floating Canvas Legend & Zoom Controls
+// ============================================================================
+.cognora-legend {
+  position: absolute;
+  left: 24px;
+  bottom: 80px;
+  z-index: var(--sz-layer-floating-controls, 60);
+  background: var(--cognora-glass-surface);
+  backdrop-filter: blur(var(--cognora-glass-blur));
+  -webkit-backdrop-filter: blur(var(--cognora-glass-blur));
+  border-radius: var(--cognora-radius-lg);
+  padding: 12px;
+  border: 1px solid var(--cognora-glass-border);
+  box-shadow: var(--cognora-glass-shadow-md), var(--cognora-glass-highlight);
+  font-size: 12px;
+  width: 176px;
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #475569;
+    font-weight: 500;
+  }
+
+  &__circle {
+    width: 14px;
+    height: 14px;
+    border-radius: var(--cognora-radius-full);
+    flex-shrink: 0;
+
+    &--unvisited {
+      background: #60a5fa;
+    }
+    &--visited {
+      background: #bfdbfe;
+      border: 1px solid #60a5fa;
+    }
+    &--current {
+      background: #22c55e;
+    }
+    &--target {
+      background: #a855f7;
+    }
+  }
+
+  &__line {
+    width: 16px;
+    height: 2px;
+    flex-shrink: 0;
+
+    &--shortest {
+      border-top: 2px dashed #22c55e;
+    }
+    &--edge {
+      background: #334155;
+    }
+  }
+
+  &__weight-sample {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    color: #334155;
+    flex-shrink: 0;
+  }
+}
+
+.cognora-zoom-controls {
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  z-index: var(--sz-layer-floating-controls, 60);
+  display: flex;
+  align-items: center;
+  background: var(--cognora-glass-surface-strong);
+  backdrop-filter: blur(var(--cognora-glass-blur)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--cognora-glass-blur)) saturate(180%);
+  border-radius: var(--cognora-radius-full);
+  box-shadow: var(--cognora-glass-shadow-md), var(--cognora-glass-highlight);
+  border: 1px solid var(--cognora-glass-border);
+  border-bottom-color: var(--cognora-glass-border-dark);
+  border-right-color: var(--cognora-glass-border-dark);
+  padding: 5px 8px;
+  gap: 4px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  transition: all var(--cognora-liquid-time) var(--cognora-liquid-ease);
+
+  &__btn {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--cognora-radius-full);
+    color: #475569;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 14px;
+    line-height: 1;
+    transition: all var(--cognora-liquid-time) var(--cognora-liquid-ease);
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.85);
+      border-color: var(--cognora-glass-border);
+      color: #0f172a;
+      transform: scale(1.08);
+      box-shadow: var(--cognora-glass-shadow-sm);
+    }
+
+    &:active {
+      transform: scale(0.95);
+    }
+
+    &--fullscreen {
+      svg {
+        width: 14px;
+        height: 14px;
+      }
+    }
+  }
+
+  &__value {
+    padding: 3px 8px;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #334155;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: var(--cognora-radius-sm);
+    transition: all var(--cognora-liquid-time) var(--cognora-liquid-ease);
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.6);
+      color: #0f172a;
+    }
+  }
+
+  &__divider {
+    height: 14px;
+    width: 1px;
+    background: var(--cognora-glass-border-dark);
+    margin: 0 2px;
+  }
+}
+
+// ============================================================================
+// 7. Floating Tools Button (Bottom-Right)
+// ============================================================================
+.cognora-tools-button {
+  position: absolute;
+  right: 28px;
+  bottom: 24px;
+  z-index: var(--sz-layer-floating-controls, 20);
+  font-family: var(--cognora-font-sans);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--cognora-glass-surface-strong);
+  backdrop-filter: blur(var(--cognora-glass-blur)) saturate(160%);
+  -webkit-backdrop-filter: blur(var(--cognora-glass-blur)) saturate(160%);
+  border-radius: var(--cognora-radius-full);
+  box-shadow: var(--cognora-glass-shadow-md), var(--cognora-glass-highlight);
+  border: 1px solid var(--cognora-glass-border);
+  border-bottom-color: var(--cognora-glass-border-dark);
+  border-right-color: var(--cognora-glass-border-dark);
+  padding: 8px 18px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+  transition: all var(--cognora-liquid-time) var(--cognora-liquid-ease);
+
+  &:hover {
+    background: var(--cognora-glass-surface-hover);
+    color: #0f172a;
+    border-color: rgba(191, 219, 254, 0.95);
+    transform: scale(1.05) translateY(-1px);
+    box-shadow: var(--cognora-glass-shadow-lg), var(--cognora-glass-highlight);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &--panel-open {
+    right: 428px;
+  }
+
+  svg {
+    color: #64748b;
+  }
+}
+
+// ============================================================================
+// 8. Active Node Callout Pin
+// ============================================================================
+.cognora-node-callout {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 10px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: auto;
+  z-index: var(--sz-layer-sticky, 15);
+  transition: transform var(--cognora-liquid-time) var(--cognora-liquid-ease);
+
+  &:hover {
+    transform: translate(-50%, calc(-100% - 10px)) scale(1.04);
+  }
+
+  &--above {
+    transform: translate(-50%, calc(-100% - 10px));
+    flex-direction: column;
+    &:hover {
+      transform: translate(-50%, calc(-100% - 10px)) scale(1.04);
+    }
+  }
+
+  &--below {
+    transform: translate(-50%, 10px);
+    flex-direction: column-reverse;
+    &:hover {
+      transform: translate(-50%, 10px) scale(1.04);
+    }
+    .cognora-node-callout__caret {
+      transform: rotate(180deg);
+      margin-top: 0;
+      margin-bottom: -1px;
+    }
+  }
+
+  &--right {
+    transform: translate(10px, -50%);
+    flex-direction: row-reverse;
+    &:hover {
+      transform: translate(10px, -50%) scale(1.04);
+    }
+    .cognora-node-callout__caret {
+      transform: rotate(90deg);
+      margin: 0 -4px;
+    }
+  }
+
+  &--left {
+    transform: translate(calc(-100% - 10px), -50%);
+    flex-direction: row;
+    &:hover {
+      transform: translate(calc(-100% - 10px), -50%) scale(1.04);
+    }
+    .cognora-node-callout__caret {
+      transform: rotate(-90deg);
+      margin: 0 -4px;
+    }
+  }
+
+  &__card {
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(203, 213, 225, 0.8);
+    border-radius: 14px;
+    padding: 10px 16px;
+    box-shadow: 0 16px 28px -4px rgba(0, 0, 0, 0.08),
+      0 6px 10px -4px rgba(0, 0, 0, 0.04),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    text-align: center;
+    max-width: 280px;
+    white-space: normal;
+    word-break: break-word;
+    font-family: var(--cognora-font-sans);
+  }
+
+  &__title {
+    font-size: var(--cognora-text-base);
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+  }
+
+  &__subtitle {
+    font-size: var(--cognora-text-sm);
+    color: #64748b;
+    font-weight: 500;
+    margin-top: 4px;
+    line-height: 1.45;
+  }
+
+  &__caret {
+    width: 16px;
+    height: 8px;
+    margin-top: -1px;
+    fill: #ffffff;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.08));
+    transition: transform 0.2s ease;
+  }
+
+  &__pin {
+    width: 2px;
+    height: 14px;
+    background: var(--cognora-accent);
+    margin: 2px 0;
+    border-radius: 2px;
+  }
+}
+

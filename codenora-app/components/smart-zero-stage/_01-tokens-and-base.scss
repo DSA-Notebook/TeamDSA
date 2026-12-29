@@ -1,0 +1,311 @@
+/**
+ * Cognora Stage Design Stylesheet (LATEST Stitch Visual Source of Truth)
+ * Screen: projects/7837528745858957279/screens/26ef6093fe4c4bb884e7cff11a441713
+ * "Cognora AI Visual Workspace - Dynamic Canvas Engine"
+ */
+
+// ============================================================================
+// ============================================================================
+// Liquid Glass Design Tokens & Foundations (Unified System)
+// ============================================================================
+// ============================================================================
+// ============================================================================
+// Liquid Glass Design Tokens & Foundations (Unified System)
+// ============================================================================
+:root {
+  /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+     TYPOGRAPHY TOKENS
+     Single source of truth for all Cognora font decisions.
+     All Cognora UI components MUST use these variables.
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+  --cognora-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, Helvetica, Arial, sans-serif;
+  --cognora-font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", "Menlo",
+    monospace;
+
+  /* Type scale — use these for all font-size declarations */
+  --cognora-text-xs: 10px; /* Labels, badges, kbd */
+  --cognora-text-sm: 11.5px; /* Captions, secondary metadata */
+  --cognora-text-base: 13px; /* Body, inputs, list items */
+  --cognora-text-md: 14px; /* Sub-headings, emphasis */
+  --cognora-text-lg: 15px; /* Panel headings */
+  --cognora-text-xl: 18px; /* Section headings */
+  --cognora-text-2xl: 22px; /* Display */
+
+  /* Spacing tokens */
+  --cognora-space-1: 4px;
+  --cognora-space-2: 8px;
+  --cognora-space-3: 12px;
+  --cognora-space-4: 16px;
+  --cognora-space-5: 20px;
+  --cognora-space-6: 24px;
+  --cognora-space-8: 32px;
+
+  /* True Physical Liquid Glass Surfaces (Layered translucency with canvas dot visibility) */
+  --cognora-glass-surface: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.45) 0%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(240, 246, 255, 0.3) 100%
+  );
+  --cognora-glass-surface-subtle: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.35) 0%,
+    rgba(255, 255, 255, 0.16) 100%
+  );
+  --cognora-glass-surface-strong: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.52) 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(238, 245, 255, 0.38) 100%
+  );
+  --cognora-glass-surface-hover: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(255, 255, 255, 0.38) 100%
+  );
+  --cognora-glass-surface-active: linear-gradient(
+    135deg,
+    rgba(224, 238, 255, 0.65) 0%,
+    rgba(210, 230, 255, 0.45) 100%
+  );
+
+  /* Glass Borders with Optical Edge Catch & Refraction Rim */
+  --cognora-glass-border: rgba(255, 255, 255, 0.75);
+  --cognora-glass-border-subtle: rgba(255, 255, 255, 0.45);
+  --cognora-glass-border-hover: rgba(255, 255, 255, 0.92);
+  --cognora-glass-border-dark: rgba(148, 163, 184, 0.22);
+
+  /* Multi-Layered Optical Glass Inset Highlights (Light passing through glass rim) */
+  --cognora-glass-highlight: inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.92),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35),
+    inset 0 -1.5px 2px 0 rgba(15, 23, 42, 0.03);
+  --cognora-glass-highlight-subtle: inset 0 1px 1px 0 rgba(255, 255, 255, 0.8),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+
+  /* Soft Ambient Diffuse Floating Shadows (Multi-Tier) */
+  --cognora-glass-shadow-sm: 0 4px 12px -2px rgba(15, 23, 42, 0.04),
+    0 1px 3px 0 rgba(15, 23, 42, 0.02);
+  --cognora-glass-shadow-md: 0 10px 24px -4px rgba(15, 23, 42, 0.07),
+    0 3px 8px -2px rgba(15, 23, 42, 0.03);
+  --cognora-glass-shadow-lg: 0 18px 38px -6px rgba(15, 23, 42, 0.09),
+    0 6px 14px -3px rgba(15, 23, 42, 0.04);
+  --cognora-glass-shadow-floating: 0 24px 48px -8px rgba(15, 23, 42, 0.1),
+    0 8px 18px -4px rgba(15, 23, 42, 0.05);
+
+  /* Optical Blur & Refraction Simulation */
+  --cognora-glass-blur: 14px;
+  --cognora-glass-blur-lg: 18px;
+  --cognora-glass-saturate: 160%;
+  --cognora-glass-brightness: 101%;
+
+  /* Fluid Geometry (Smooth rounded curves) */
+  --cognora-radius-xl: 36px;
+  --cognora-radius-lg: 26px;
+  --cognora-radius-md: 18px;
+  --cognora-radius-sm: 12px;
+  --cognora-radius-full: 9999px;
+
+  /* Universal Liquid Elastic Physics */
+  --cognora-liquid-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --cognora-liquid-time: 240ms;
+
+  /* Cognora Palette */
+  --cognora-accent: #2563eb;
+  --cognora-accent-hover: #1d4ed8;
+  --cognora-accent-light: rgba(239, 246, 255, 0.75);
+  --cognora-accent-ring: rgba(37, 99, 235, 0.22);
+}
+
+// High-Contrast Professional SVG Cursor System (Obsidian #0f172a fill + crisp #ffffff outline)
+// Always visible on white toolbars, menus, popovers, light canvas, and dark surfaces.
+:root {
+  --sz-cursor-default: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4.5 3.2L17.8 12.1L11.6 13.4L8.6 19.2L4.5 3.2Z' fill='%230f172a' stroke='%23ffffff' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E") 4 3, default;
+  --sz-cursor-pointer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M9.5 3.2C8.6 3.2 7.9 3.9 7.9 4.8V11.6L6.4 10.3C5.7 9.7 4.6 9.8 4 10.5C3.5 11.1 3.6 12.1 4.2 12.7L8.4 17.6C9.3 18.7 10.6 19.4 12.1 19.4H15.2C17.6 19.4 19.5 17.5 19.5 15.1V10.6C19.5 9.8 18.8 9.1 18 9.1C17.6 9.1 17.3 9.2 17 9.5C16.8 8.8 16.2 8.3 15.4 8.3C14.9 8.3 14.5 8.5 14.2 8.8C13.9 8.1 13.3 7.6 12.5 7.6C12 7.6 11.5 7.8 11.1 8.2V4.8C11.1 3.9 10.4 3.2 9.5 3.2Z' fill='%230f172a' stroke='%23ffffff' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 9 3, pointer;
+  --sz-cursor-grab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M7.5 11.2V6.4C7.5 5.6 8.1 5 8.9 5C9.7 5 10.3 5.6 10.3 6.4V9.8V5.2C10.3 4.4 10.9 3.8 11.7 3.8C12.5 3.8 13.1 4.4 13.1 5.2V9.8V6C13.1 5.2 13.7 4.6 14.5 4.6C15.3 4.6 15.9 5.2 15.9 6V10.5V8.1C15.9 7.3 16.5 6.7 17.3 6.7C18.1 6.7 18.7 7.3 18.7 8.1V14.2C18.7 17.5 16.2 20 12.9 20H11.4C9.4 20 7.7 18.9 6.7 17.2L4.6 13.4C4.2 12.7 4.4 11.8 5.1 11.4C5.8 11 6.7 11.2 7.1 11.9L7.5 12.6V11.2Z' fill='%230f172a' stroke='%23ffffff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, grab;
+  --sz-cursor-grabbing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M7.5 10.5C7.5 9.6 8.2 8.9 9.1 8.9C9.7 8.9 10.2 9.2 10.5 9.7C10.8 9.1 11.4 8.7 12.1 8.7C12.8 8.7 13.4 9.1 13.7 9.7C14 9.2 14.6 8.9 15.2 8.9C16.1 8.9 16.8 9.6 16.8 10.5V10.8C17.7 10.9 18.4 11.7 18.4 12.6V14.6C18.4 17.6 16 20 13 20H11.2C8.9 20 7 18.4 6.4 16.2L5.4 12.9C5.1 12 5.7 11.1 6.6 10.9C7 10.8 7.3 10.9 7.5 11.1V10.5Z' fill='%230f172a' stroke='%23ffffff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, grabbing;
+  --sz-cursor-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M9 5H15M9 19H15M12 5V19' stroke='%23ffffff' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M9 5H15M9 19H15M12 5V19' stroke='%230f172a' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") 12 12, text;
+  --sz-cursor-move: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.8L9.2 6H11V11H6V9.2L2.8 12L6 14.8V13H11V18H9.2L12 21.2L14.8 18H13V13H18V14.8L21.2 12L18 9.2V11H13V6H14.8L12 2.8Z' fill='%230f172a' stroke='%23ffffff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, move;
+}
+
+html,
+body {
+  cursor: var(--sz-cursor-default);
+}
+
+// Keep toolbar, menu, popover, and header cursors crisp and high-contrast
+header,
+aside,
+nav,
+[role="toolbar"],
+[role="menu"],
+[role="dialog"],
+.excalidraw .App-menu,
+.excalidraw .App-toolbar,
+.excalidraw .App-toolbar-container,
+.excalidraw .Island,
+.excalidraw .dropdown-menu,
+.excalidraw .layer-ui__wrapper {
+  cursor: var(--sz-cursor-default);
+}
+
+button:not(:disabled):not([aria-disabled="true"]),
+a[href],
+select:not(:disabled),
+summary,
+[role="button"]:not([aria-disabled="true"]),
+[role="menuitem"]:not([aria-disabled="true"]),
+.excalidraw .ToolIcon,
+.excalidraw .ToolIcon__icon,
+.excalidraw .dropdown-menu-button,
+.excalidraw .ExcalidrawButton {
+  cursor: var(--sz-cursor-pointer) !important;
+}
+
+button[draggable="true"]:not(:disabled):not([aria-disabled="true"]) {
+  cursor: var(--sz-cursor-grab) !important;
+}
+
+button[draggable="true"]:not(:disabled):not([aria-disabled="true"]):active {
+  cursor: var(--sz-cursor-grabbing) !important;
+}
+
+input[type="text"],
+input[type="search"],
+input[type="number"],
+input[type="email"],
+input[type="password"],
+input:not([type]),
+textarea {
+  cursor: var(--sz-cursor-text) !important;
+}
+
+button:disabled,
+button[aria-disabled="true"],
+[role="button"][aria-disabled="true"],
+[role="menuitem"][aria-disabled="true"] {
+  cursor: not-allowed !important;
+}
+
+// Accessible keyboard focus indicator on controls
+:where(button, a, input, select, textarea, [role="button"], [role="menuitem"]):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+// Canvas Grid Background & Global Overrides
+// Note: Background dot grid is rendered inside staticScene.ts STRICTLY BEHIND all canvas elements.
+.excalidraw {
+  --canvas-bg-color: #f8fafc;
+  background-color: #f8fafc !important;
+  cursor: var(--sz-cursor-default);
+
+  .excalidraw-container {
+    background-color: #f8fafc !important;
+  }
+
+  // Keep interactive overlay canvas completely transparent so dots NEVER render above elements
+  .canvas-bg,
+  canvas.interactive,
+  canvas.static {
+    background-image: none !important;
+  }
+
+  canvas.interactive {
+    background-color: transparent !important;
+    cursor: var(--sz-cursor-default);
+
+    &[style*="cursor: auto"] {
+      cursor: var(--sz-cursor-default) !important;
+    }
+
+    &[style*="cursor: pointer"] {
+      cursor: var(--sz-cursor-pointer) !important;
+    }
+
+    &[style*="cursor: grab;"] {
+      cursor: var(--sz-cursor-grab) !important;
+    }
+
+    &[style*="cursor: grabbing"] {
+      cursor: var(--sz-cursor-grabbing) !important;
+    }
+
+    &[style*="cursor: move"] {
+      cursor: var(--sz-cursor-move) !important;
+    }
+  }
+}
+
+// Force clean Inter font on Excalidraw welcome screen to prevent handwritten excalifont
+.excalidraw .welcome-screen-center,
+.excalidraw .welcome-screen-center__logo,
+.excalidraw .welcome-screen-center__heading,
+.excalidraw .welcome-screen-decor,
+.excalidraw .excalifont.welcome-screen-center__heading,
+.excalidraw .excalifont.welcome-screen-center__logo {
+  font-family: var(--cognora-font-sans) !important;
+}
+
+// Suppress default Excalidraw UI bars only when legacy Cognora stage is mounted
+.excalidraw:has(.cognora-stage-root) .App-menu,
+.excalidraw:has(.cognora-stage-root) .layer-ui__wrapper__top-right,
+.excalidraw:has(.cognora-stage-root) .layer-ui__wrapper__footer-right,
+.excalidraw:has(.cognora-stage-root) .layer-ui__wrapper__footer-left,
+.excalidraw:has(.cognora-stage-root) .App-toolbar-container,
+.excalidraw:has(.cognora-stage-root) .App-toolbar,
+.excalidraw:has(.cognora-stage-root) .zen-mode-transition,
+.excalidraw:has(.cognora-stage-root) .zoom-actions,
+.excalidraw:has(.cognora-stage-root) .undo-redo-buttons {
+  display: none !important;
+}
+
+// Strictly override Excalidraw's global input styles inside Cognora components
+.excalidraw input[type="text"].cognora-ai-composer__input,
+.excalidraw textarea.cognora-ai-composer__input,
+.excalidraw .cognora-ai-composer__input {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  color: #0f172a !important;
+  white-space: pre-wrap !important;
+  overflow-wrap: break-word !important;
+  word-break: break-word !important;
+  min-width: 0 !important;
+}
+
+.excalidraw input[type="text"].cognora-tools-palette__input,
+.excalidraw .cognora-tools-palette__input {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  color: #0f172a !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  min-width: 0 !important;
+}
+
+.excalidraw.theme--dark input[type="text"].cognora-tools-palette__input,
+.excalidraw.theme--dark .cognora-tools-palette__input {
+  color: #f1f5f9 !important;
+}
+
+// Keep canvas fully interactive under floating overlays
+.cognora-workspace-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: var(--sz-layer-floating-controls, 20);
+  font-family: var(--cognora-font-sans);
+  color: #0f172a;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+

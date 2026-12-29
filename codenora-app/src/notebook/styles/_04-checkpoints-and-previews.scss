@@ -1,0 +1,556 @@
+/* ============================================================================
+   Phase 3 — Live & Captured Value References, AI Badge & Checkpoint Block
+   ============================================================================ */
+
+.nb-val-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: baseline;
+  margin: 0 1px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.88em;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.nb-val-ref--live {
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  cursor: pointer;
+}
+
+.nb-val-ref--live:hover {
+  background: #dbeafe;
+  border-color: #60a5fa;
+}
+
+.nb-val-ref--stale {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.nb-val-ref--captured {
+  border: 1px dashed #d4d4d8;
+  background: #f4f4f5;
+  color: #3f3f46;
+}
+
+.nb-val-ref__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: #2563eb;
+  flex-shrink: 0;
+}
+
+.nb-val-ref--stale .nb-val-ref__dot {
+  background: #d97706;
+}
+
+.nb-val-ref__icon {
+  font-size: 10px;
+  color: #71717a;
+}
+
+.nb-val-ref__eq {
+  opacity: 0.6;
+}
+
+.nb-val-ref__val {
+  font-weight: 700;
+}
+
+.nb-valref-autocomplete {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  margin-top: 4px;
+  width: 280px;
+  max-height: 230px;
+  overflow-y: auto;
+  border-radius: 10px;
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+  box-shadow: 0 10px 28px rgba(9, 9, 11, 0.14);
+  padding: 5px;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nb-valref-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 6px 5px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #52525b;
+  border-bottom: 1px solid #f4f4f5;
+  margin-bottom: 2px;
+}
+
+.nb-valref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.nb-valref-row:hover {
+  background: #f4f4f5;
+}
+
+.nb-valref-expr {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: #09090b;
+  margin-right: 4px;
+}
+
+.nb-valref-val {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  color: #71717a;
+}
+
+.nb-valref-btn {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nb-valref-btn--live {
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.nb-valref-btn--freeze {
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+  color: #52525b;
+}
+
+.nb-ai-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 999px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #2563eb;
+  font-family: "Inter", -apple-system, sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+/* Expanded Step-by-Step Checkpoint Block */
+.nb-block--checkpoint {
+  z-index: 6;
+  border-radius: 12px;
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+  box-shadow: 0 4px 18px rgba(9, 9, 11, 0.08);
+  overflow: visible;
+}
+
+.nb-block--checkpoint.nb-block--selected {
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18), 0 8px 24px rgba(9, 9, 11, 0.1);
+  z-index: 12;
+}
+
+.nb-checkpoint-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  background: #fafafa;
+  border-bottom: 1px solid #f4f4f5;
+  border-radius: 12px 12px 0 0;
+  cursor: grab;
+}
+
+.nb-block--collapsed .nb-checkpoint-header {
+  border-radius: 11px;
+  border-bottom: none;
+}
+
+.nb-checkpoint-dot {
+  font-size: 12px;
+  color: #2563eb;
+  flex-shrink: 0;
+}
+
+.nb-checkpoint-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #09090b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nb-checkpoint-count {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #52525b;
+  background: #f4f4f5;
+  padding: 1px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.nb-checkpoint-body {
+  padding: 10px;
+}
+
+.nb-checkpoint-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 8px;
+}
+
+.nb-checkpoint-list--vertical {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nb-checkpoint-list--horizontal {
+  display: flex;
+  flex-direction: row;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.nb-checkpoint-list--horizontal .nb-checkpoint-card {
+  min-width: 280px;
+  max-width: 310px;
+  flex-shrink: 0;
+}
+
+.nb-checkpoint-card {
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
+  background: #fafafa;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.nb-checkpoint-card--active {
+  border-color: #60a5fa;
+  background: #f8fbff;
+  box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.14);
+}
+
+.nb-checkpoint-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.nb-checkpoint-step-num {
+  font-size: 10px;
+  font-weight: 700;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 1px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.nb-checkpoint-step-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #18181b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nb-checkpoint-source {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.nb-checkpoint-source--ai {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.nb-checkpoint-source--user {
+  background: #f4f4f5;
+  color: #52525b;
+}
+
+.nb-checkpoint-code-chip {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  border: 1px solid #bfdbfe;
+  background: #ffffff;
+  color: #2563eb;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.nb-checkpoint-explanation {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #3f3f46;
+}
+
+.nb-checkpoint-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.nb-checkpoint-diffs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.nb-checkpoint-diff-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  color: #52525b;
+}
+
+/* Mini-Preview of Captured DSA State */
+.nb-mini-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+}
+
+.nb-mp-empty-state {
+  font-size: 10.5px;
+  color: #a1a1aa;
+  font-style: italic;
+  padding: 4px 2px;
+}
+
+.nb-mp-struct {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.nb-mp-struct-label {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  color: #71717a;
+}
+
+.nb-mp-array-row,
+.nb-mp-list-row,
+.nb-mp-chip-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.nb-mp-cell-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.nb-mp-ptr-slot {
+  min-height: 14px;
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.nb-mp-ptr-tag {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+  line-height: 1.3;
+}
+
+.nb-mp-cell {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 5px;
+  border-radius: 6px;
+  border: 1.25px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.nb-mp-cell--node {
+  border-radius: 999px;
+}
+
+.nb-mp-cell--elim {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.nb-mp-idx {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 9px;
+  color: #94a3b8;
+}
+
+.nb-mp-arrow {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.nb-mp-null {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.nb-mp-chip,
+.nb-mp-var {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid #e4e4e7;
+  background: #f4f4f5;
+  color: #18181b;
+}
+
+.nb-mp-var--ptr {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.nb-mp-vars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.nb-mp-overflow {
+  font-size: 10px;
+  font-weight: 600;
+  color: #71717a;
+}
+
+.nb-mp-empty {
+  font-size: 10px;
+  color: #a1a1aa;
+}
+
+.nb-mp-dp {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nb-mp-dp-row {
+  display: flex;
+  gap: 2px;
+}
+
+.nb-mp-dp-cell {
+  min-width: 24px;
+  height: 20px;
+  padding: 0 3px;
+  border-radius: 4px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 9.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nb-delete-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 164px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 6px 4px 16px;
+  border-radius: 12px;
+  background: #18181b;
+  color: white;
+  font: 500 13px/1.4 Inter, sans-serif;
+  white-space: nowrap;
+  pointer-events: auto;
+  z-index: 40;
+  box-shadow: 0 4px 15px #18181b20;
+
+  button {
+    padding: 10px 12px;
+    background: transparent;
+    color: #bfdbfe;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+
+    &:hover, &:focus-visible {
+      background: #3f3f46;
+    }
+  }
+}
+

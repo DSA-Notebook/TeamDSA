@@ -1,0 +1,458 @@
+/**
+ * SMART ZERO — Immersive Interactive Homepage Design System
+ *
+ * Extends Pure Liquid Glass material & global layer tokens (`--sz-layer-*`).
+ * Implements editorial spacing, non-overlapping typography layout reservations,
+ * unified interactive heading states, and selective 3-tier motion pacing:
+ * - Level 1 (Signature): Hero MicroSlats + ParticleText, Whiteboard ShapeGrid Demo,
+ *   Dark Visual Intelligence + TechText + DitherVeil, Closing Topography + StrokeText
+ * - Level 2 (Supporting): Shuffle & WarpText headings + notebook page transitions
+ * - Level 3 (Quiet): Editorial copy, Workspace library, and Footer
+ */
+
+:root {
+  --sz-home-bg: #f4f8ff;
+  --sz-home-surface: #ffffff;
+  --sz-home-soft-blue: #e8f1ff;
+  --sz-home-lavender: #eee9ff;
+  --sz-home-blue: #2563eb;
+  --sz-home-electric: #3b82f6;
+  --sz-home-violet: #7c3aed;
+  --sz-home-cyan: #38bdf8;
+  --sz-home-ink: #101828;
+  --sz-home-slate: #475569;
+
+  --sz-home-intel-bg: #070d1f;
+  --sz-home-intel-surface: rgba(15, 23, 46, 0.72);
+  --sz-home-intel-ink: #f4f8ff;
+  --sz-home-intel-muted: #94a3b8;
+
+  --sz-home-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --sz-home-container-max: 1280px;
+  --sz-container-px: clamp(20px, 4vw, 48px);
+  --sz-section-py: clamp(64px, 8.5vw, 108px);
+  --sz-header-mb: clamp(28px, 3.6vw, 44px);
+}
+
+/* ==========================================================================
+   HOMEPAGE ROOT & PURE LIQUID GLASS ATMOSPHERE
+   ========================================================================== */
+
+.sz-home-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-behavior: smooth;
+  font-family: var(--sz-font-sans);
+  color: var(--sz-home-ink);
+  background: radial-gradient(
+      1100px circle at 12% 6%,
+      rgba(56, 189, 248, 0.1) 0%,
+      transparent 54%
+    ),
+    radial-gradient(
+      920px circle at 88% 18%,
+      rgba(124, 58, 237, 0.08) 0%,
+      transparent 52%
+    ),
+    linear-gradient(180deg, #f4f8ff 0%, #eef4ff 48%, #f4f8ff 100%);
+  --sz-home-scroll: 0;
+  --sz-intel-focus: 0;
+}
+
+.sz-home-inner {
+  width: 100%;
+  max-width: var(--sz-home-container-max);
+  margin: 0 auto;
+  padding-inline: var(--sz-container-px);
+  box-sizing: border-box;
+}
+
+/* Shared Section Secondary Background Layer (ShapeGrid inside Section 02) */
+.sz-section-bg-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--sz-layer-base);
+  pointer-events: none;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 16%,
+    #000 84%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 16%,
+    #000 84%,
+    transparent 100%
+  );
+}
+
+/* Pure Liquid Glass Optical Cards & Interactive Shells */
+.sz-home-glass-shell {
+  position: relative;
+  border-radius: 28px;
+  background: linear-gradient(
+    144deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(244, 248, 255, 0.58) 52%,
+    rgba(232, 241, 255, 0.7) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-right-color: rgba(147, 197, 253, 0.45);
+  border-bottom-color: rgba(148, 163, 184, 0.24);
+  box-shadow: 0 28px 64px -18px rgba(16, 24, 40, 0.12),
+    0 10px 24px -8px rgba(37, 99, 235, 0.08),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 1px 0 1px rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+}
+
+.sz-home-glass-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    132deg,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.06) 28%,
+    transparent 56%,
+    rgba(124, 58, 237, 0.04) 100%
+  );
+  z-index: 0;
+}
+
+.sz-home-glass-shell > * {
+  position: relative;
+  z-index: 1;
+}
+
+.sz-home-glass-pill {
+  background: linear-gradient(
+    142deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(238, 244, 255, 0.6) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-bottom-color: rgba(148, 163, 184, 0.25);
+  box-shadow: 0 8px 20px -6px rgba(16, 24, 40, 0.08),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(12px) saturate(145%);
+  -webkit-backdrop-filter: blur(12px) saturate(145%);
+}
+
+/* ==========================================================================
+   SHARED HEADING ANIMATION PRIMITIVES & INTERACTIVE HOVER POLISH
+   ========================================================================== */
+
+@keyframes szHeadingRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.sz-heading-fade-rise:not([data-heading-choreo="true"]) {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+}
+
+.sz-heading-fade-rise:not([data-heading-choreo="true"]).is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  animation: szHeadingRise 520ms var(--sz-home-ease) both;
+}
+
+.sz-heading-stroke-wrap,
+.sz-heading-shuffle-wrap {
+  width: 100%;
+  max-width: 100%;
+}
+
+.sz-heading-tech-host,
+.sz-heading-particle-host,
+.sz-heading-warp-host {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+@media (hover: hover) {
+  .sz-heading--interactive {
+    transition: color 220ms var(--sz-home-ease),
+      text-shadow 220ms var(--sz-home-ease);
+  }
+
+  .sz-heading--interactive:hover {
+    text-shadow: 0 0 18px rgba(37, 99, 235, 0.14);
+  }
+
+  .sz-heading-stroke-wrap.sz-heading--interactive:hover .stroke-text__stroke {
+    stroke: #3b82f6;
+    transition: stroke 220ms ease;
+  }
+}
+
+/* ==========================================================================
+   RESTRAINED SCROLL REVEAL (ONCE-SETTLED FOR CONTENT READABILITY)
+   ========================================================================== */
+
+.sz-reveal {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0);
+  transition: opacity 600ms var(--sz-home-ease),
+    transform 600ms var(--sz-home-ease);
+  will-change: opacity, transform;
+}
+
+.sz-reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.sz-reveal-delay-1 {
+  transition-delay: 85ms;
+}
+.sz-reveal-delay-2 {
+  transition-delay: 170ms;
+}
+.sz-reveal-delay-3 {
+  transition-delay: 255ms;
+}
+
+/* ==========================================================================
+   SECTION 01 — OPENING HERO (SCOPED MICRO SLATS + SHUFFLE + PARTICLE TEXT)
+   ========================================================================== */
+
+.sz-hero {
+  position: relative;
+  min-height: clamp(640px, 90vh, 900px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-top: clamp(92px, 11.5vh, 128px);
+  padding-bottom: clamp(28px, 4.5vh, 48px);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.sz-hero__backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: var(--sz-layer-base);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 780ms var(--sz-home-ease);
+}
+
+.sz-hero__backdrop.is-ready {
+  opacity: 1;
+}
+
+.sz-hero__backdrop-wash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+      820px circle at 24% 38%,
+      rgba(244, 248, 255, 0.56) 0%,
+      rgba(244, 248, 255, 0.18) 54%,
+      rgba(238, 233, 255, 0.1) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(244, 248, 255, 0.3) 0%,
+      rgba(244, 248, 255, 0.04) 48%,
+      rgba(244, 248, 255, 0.94) 97%,
+      #f4f8ff 100%
+    );
+}
+
+.sz-hero__content {
+  position: relative;
+  z-index: var(--sz-layer-canvas-content);
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(260px, 320px);
+  gap: clamp(28px, 4.5vw, 60px);
+  align-items: end;
+  margin-block: auto;
+  transform: translate3d(0, calc(-12px * var(--sz-exit-progress, 0)), 0);
+  opacity: calc(1 - 0.25 * var(--sz-exit-progress, 0));
+  transition: transform 380ms var(--sz-home-ease),
+    opacity 380ms var(--sz-home-ease);
+}
+
+.sz-hero__primary-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(14px, 1.8vw, 22px);
+  min-width: 0;
+  padding: clamp(10px, 1.4vw, 18px);
+  border-radius: 28px;
+  background: radial-gradient(
+    96% 108% at 24% 48%,
+    rgba(244, 248, 255, 0.72) 0%,
+    rgba(244, 248, 255, 0.24) 70%,
+    transparent 100%
+  );
+}
+
+.sz-hero__headline-lead {
+  margin: 0;
+  font-size: clamp(25px, 2.9vw, 42px);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.032em;
+  color: #101828;
+  max-width: 22ch;
+}
+
+.sz-hero__particle-slot {
+  position: relative;
+  width: 100%;
+  max-width: 780px;
+  height: clamp(72px, 8.6vw, 114px);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.sz-hero__subcopy {
+  margin: 0;
+  max-width: 50ch;
+  font-size: clamp(15px, 1.25vw, 17.5px);
+  line-height: 1.65;
+  color: #334155;
+  font-weight: 500;
+  opacity: 0;
+  transform: translate3d(0, 12px, 0);
+  transition: opacity 600ms var(--sz-home-ease) 260ms,
+    transform 600ms var(--sz-home-ease) 260ms;
+}
+
+.sz-hero.is-entered .sz-hero__subcopy {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.sz-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  transition: opacity 580ms var(--sz-home-ease) 340ms,
+    transform 580ms var(--sz-home-ease) 340ms;
+}
+
+.sz-hero.is-entered .sz-hero__actions {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.sz-hero__cta-btn {
+  min-height: 46px;
+  padding: 12px 22px;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.sz-hero__aside-note {
+  justify-self: end;
+  align-self: end;
+  max-width: 310px;
+  padding: 18px 20px;
+  border-radius: 22px;
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  transition: opacity 600ms var(--sz-home-ease) 380ms,
+    transform 600ms var(--sz-home-ease) 380ms;
+}
+
+.sz-hero.is-entered .sz-hero__aside-note {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.sz-hero__aside-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  color: #2563eb;
+  margin-bottom: 6px;
+  letter-spacing: -0.01em;
+}
+
+.sz-hero__aside-copy {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.58;
+  color: #475569;
+}
+
+.sz-hero__scroll-row {
+  margin-top: clamp(20px, 3vh, 32px);
+}
+
+.sz-hero__scroll-cue {
+  position: relative;
+  z-index: var(--sz-layer-canvas-content);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #1e293b;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  transition: opacity 560ms var(--sz-home-ease) 460ms,
+    transform 560ms var(--sz-home-ease) 460ms, background 180ms ease,
+    border-color 180ms ease;
+}
+
+.sz-hero.is-entered .sz-hero__scroll-cue {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.sz-hero__scroll-cue:hover {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(37, 99, 235, 0.4);
+  color: var(--sz-home-blue);
+}
+
+.sz-hero__scroll-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sz-home-blue);
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.16);
+}
+

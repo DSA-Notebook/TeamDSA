@@ -1,0 +1,488 @@
+/* =========================== Phase 2 Additions =========================== */
+
+/* Internal [[Page Link]] chips */
+.nb-page-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  margin: 0 1px;
+  border-radius: 5px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-family: inherit;
+  font-size: 0.92em;
+  font-weight: 600;
+  line-height: 1.45;
+  cursor: pointer;
+  vertical-align: baseline;
+}
+
+.nb-page-link:hover {
+  background: #dbeafe;
+}
+
+.nb-page-link--new {
+  border-style: dashed;
+  border-color: #c4b5fd;
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
+.nb-page-link__icon {
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+
+.nb-pagelink-autocomplete {
+  position: absolute;
+  left: 0;
+  bottom: -6px;
+  transform: translateY(100%);
+  min-width: 170px;
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 9px;
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  box-shadow: 0 8px 24px rgba(9, 9, 11, 0.14);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nb-pagelink-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #18181b;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+
+.nb-pagelink-option:hover {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+/* Approach section status & complexity pills */
+.nb-section-status {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  flex-shrink: 0;
+  letter-spacing: 0.01em;
+}
+
+.nb-section-complexity {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  color: #3f3f46;
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  padding: 1px 5px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+
+.nb-approach-popover {
+  position: absolute;
+  top: 40px;
+  right: 8px;
+  width: 224px;
+  padding: 8px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  box-shadow: 0 8px 24px rgba(9, 9, 11, 0.14);
+  pointer-events: auto;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.nb-approach-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.nb-approach-status-btn {
+  border: 1px solid #e4e4e7;
+  background: #fafafa;
+  color: #3f3f46;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nb-approach-complexity-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.nb-approach-complexity-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid #e4e4e7;
+  background: #fafafa;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  color: #18181b;
+  outline: none;
+}
+
+.nb-approach-complexity-input:focus {
+  border-color: #93c5fd;
+  background: #ffffff;
+}
+
+/* Problem Statement Block */
+.nb-block--problem {
+  z-index: 6;
+  border-radius: 12px;
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+  box-shadow: 0 4px 16px rgba(9, 9, 11, 0.07);
+  overflow: visible;
+}
+
+.nb-block--problem.nb-block--selected {
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2), 0 8px 24px rgba(9, 9, 11, 0.1);
+  z-index: 12;
+}
+
+.nb-problem-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px 11px;
+  background: #fafafa;
+  border-bottom: 1px solid #f4f4f5;
+  border-radius: 12px 12px 0 0;
+  cursor: grab;
+}
+
+.nb-block--collapsed .nb-problem-header {
+  border-radius: 11px;
+  border-bottom: none;
+}
+
+.nb-problem-header:active {
+  cursor: grabbing;
+}
+
+.nb-problem-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #09090b;
+  letter-spacing: -0.015em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nb-difficulty-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.nb-problem-body {
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nb-problem-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nb-problem-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.nb-problem-tag {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #52525b;
+  background: #f4f4f5;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.nb-problem-example {
+  border-radius: 8px;
+  border: 1px solid #f4f4f5;
+  background: #fafafa;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.nb-problem-example-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #71717a;
+}
+
+.nb-problem-example-row {
+  display: grid;
+  grid-template-columns: 50px 1fr;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.nb-problem-example-row code {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  color: #18181b;
+  word-break: break-word;
+}
+
+.nb-problem-example-key {
+  color: #71717a;
+  font-weight: 600;
+}
+
+.nb-problem-example-explanation {
+  font-size: 11px;
+  line-height: 1.45;
+  color: #52525b;
+}
+
+.nb-problem-create-btn {
+  align-self: flex-start;
+  margin-top: 2px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nb-problem-create-btn:hover {
+  background: #dbeafe;
+}
+
+.nb-constraints-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #52525b;
+  cursor: pointer;
+}
+
+.nb-constraints-list {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  font-size: 11.5px;
+  color: #3f3f46;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* Example -> Canvas Review Popover */
+.nb-converter-popover {
+  position: absolute;
+  top: 44px;
+  left: 0;
+  right: 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #93c5fd;
+  box-shadow: 0 12px 30px rgba(9, 9, 11, 0.16);
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nb-converter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: #fafafa;
+  border: 1px solid #f4f4f5;
+  font-size: 11.5px;
+}
+
+.nb-converter-row code {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  color: #18181b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nb-converter-select {
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 6px;
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+  font-size: 11px;
+  color: #18181b;
+  flex-shrink: 0;
+}
+
+/* Semantic Note Attachment Connectors & Chip */
+.nb-attachments-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.nb-attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid #c4b5fd;
+  background: rgba(245, 243, 255, 0.92);
+  color: #5b21b6;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.nb-attach-chip button {
+  border: none;
+  background: transparent;
+  color: #7c3aed;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.nb-attach-popover {
+  position: absolute;
+  top: 32px;
+  right: 0;
+  width: min(212px, calc(100vw - 24px));
+  max-width: 100%;
+  max-height: 220px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 9px;
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  box-shadow: 0 10px 26px rgba(9, 9, 11, 0.14);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nb-attach-group-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #71717a;
+  padding: 3px 6px 1px;
+}
+
+.nb-attach-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 11px;
+  color: #18181b;
+  cursor: pointer;
+  text-align: left;
+}
+
+.nb-attach-option:hover {
+  background: #f5f3ff;
+  color: #5b21b6;
+}
+
+/* Pinned Problem Bar */
+.nb-pinned-problem-bar {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, calc(100vw - 140px));
+  border-radius: 10px;
+  border: 1px solid #e4e4e7;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 18px rgba(9, 9, 11, 0.09);
+  pointer-events: auto;
+  overflow: hidden;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+

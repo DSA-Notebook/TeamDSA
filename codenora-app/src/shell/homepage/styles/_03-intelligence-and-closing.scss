@@ -1,0 +1,350 @@
+/* ==========================================================================
+   SECTION 04 — VISUAL INTELLIGENCE (SCOPED DEEP MIDNIGHT CHAPTER)
+   ========================================================================== */
+
+.sz-intel-section {
+  position: relative;
+  padding: clamp(82px, 10.5vw, 136px) 0;
+  color: var(--sz-home-intel-ink);
+  background: radial-gradient(
+      960px circle at 18% 24%,
+      rgba(59, 130, 246, 0.2) 0%,
+      transparent 56%
+    ),
+    radial-gradient(
+      820px circle at 84% 78%,
+      rgba(124, 58, 237, 0.18) 0%,
+      transparent 54%
+    ),
+    linear-gradient(180deg, #070d1f 0%, #0b142d 52%, #070d1f 100%);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.sz-intel-section::before,
+.sz-intel-section::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 92px;
+  pointer-events: none;
+  z-index: var(--sz-layer-decorations);
+}
+
+.sz-intel-section::before {
+  top: 0;
+  background: linear-gradient(180deg, #f4f8ff 0%, rgba(7, 13, 31, 0) 100%);
+  opacity: 0.16;
+}
+
+.sz-intel-section::after {
+  bottom: 0;
+  background: linear-gradient(0deg, #f4f8ff 0%, rgba(7, 13, 31, 0) 100%);
+  opacity: 0.16;
+}
+
+.sz-intel-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: var(--sz-layer-base);
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+.sz-intel-content {
+  position: relative;
+  z-index: var(--sz-layer-canvas-content);
+}
+
+.sz-intel-techtext-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 780px;
+  height: clamp(68px, 8.6vw, 114px);
+  margin: 8px 0 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.sz-intel-glass-panel {
+  position: relative;
+  border-radius: 26px;
+  background: linear-gradient(
+    145deg,
+    rgba(19, 30, 62, 0.8) 0%,
+    rgba(10, 18, 40, 0.68) 100%
+  );
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-top-color: rgba(191, 219, 254, 0.36);
+  border-left-color: rgba(191, 219, 254, 0.28);
+  box-shadow: 0 28px 64px -18px rgba(2, 6, 23, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+}
+
+.sz-intel-domain-chip {
+  padding: 10px 16px;
+  border-radius: 9999px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.56);
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 180ms var(--sz-home-ease);
+}
+
+.sz-intel-domain-chip:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #ffffff;
+}
+
+.sz-intel-domain-chip.is-active {
+  background: linear-gradient(
+    135deg,
+    rgba(37, 99, 235, 0.88) 0%,
+    rgba(124, 58, 237, 0.82) 100%
+  );
+  border-color: rgba(147, 197, 253, 0.65);
+  color: #ffffff;
+  box-shadow: 0 8px 22px -6px rgba(59, 130, 246, 0.5);
+}
+
+.sz-intel-dither-card {
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(7, 13, 31, 0.82);
+}
+
+.sz-intel-dither-stage {
+  position: relative;
+  width: 100%;
+  height: 152px;
+}
+
+.sz-intel-dither-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #94a3b8;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+/* ==========================================================================
+   SECTION 05 — PERSONALIZED WORKSPACE (QUIET, FUNCTIONAL PROJECT STRIP)
+   ========================================================================== */
+
+.sz-workspace-section {
+  position: relative;
+  padding: var(--sz-section-py) 0;
+}
+
+.sz-workspace-strip {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  padding: 6px 2px 16px;
+  scroll-snap-type: x proximity;
+}
+
+.sz-workspace-item {
+  flex: 0 0 clamp(270px, 28vw, 330px);
+  scroll-snap-align: start;
+  border-radius: 22px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.sz-workspace-item--expanded {
+  flex: 1 1 280px;
+}
+
+.sz-workspace-portals-band {
+  margin-top: 28px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+/* ==========================================================================
+   SECTION 06 — FINAL INVITATION (SCOPED TOPOGRAPHY + STROKETEXT + FOOTER)
+   ========================================================================== */
+
+.sz-final-section {
+  position: relative;
+  min-height: clamp(460px, 64vh, 640px);
+  padding: clamp(72px, 9.5vw, 120px) 0 clamp(28px, 4vw, 44px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.sz-final-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: var(--sz-layer-base);
+  pointer-events: none;
+}
+
+.sz-final-backdrop-wash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    #f4f8ff 0%,
+    rgba(244, 248, 255, 0.24) 36%,
+    rgba(238, 233, 255, 0.34) 76%,
+    rgba(244, 248, 255, 0.94) 100%
+  );
+}
+
+.sz-final-footer {
+  position: relative;
+  z-index: var(--sz-layer-canvas-content);
+  margin-top: clamp(44px, 7vh, 72px);
+  padding-top: 20px;
+  border-top: 1px solid rgba(148, 163, 184, 0.28);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  font-size: 12.5px;
+  color: var(--sz-home-slate);
+}
+
+/* ==========================================================================
+   RESPONSIVE ADAPTATIONS (TABLET & MOBILE)
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  .sz-hero__content {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .sz-hero__aside-note {
+    justify-self: start;
+    max-width: 440px;
+  }
+
+  .sz-demo-stage {
+    grid-template-columns: 1fr;
+  }
+
+  .sz-demo-inspector {
+    border-left: none;
+    border-top: 1px solid rgba(203, 213, 225, 0.52);
+  }
+
+  .sz-exp-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .sz-workspace-portals-band {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  .sz-hero {
+    min-height: auto;
+    padding-top: 88px;
+    padding-bottom: 36px;
+  }
+
+  .sz-hero__primary-col {
+    align-items: center;
+    text-align: center;
+    padding: 8px 4px;
+  }
+
+  .sz-hero__headline-lead {
+    text-align: center;
+  }
+
+  .sz-hero__particle-slot {
+    height: 70px;
+  }
+
+  .sz-hero__subcopy {
+    text-align: center;
+  }
+
+  .sz-hero__actions {
+    justify-content: center;
+  }
+
+  .sz-demo-canvas-pane {
+    padding: 14px 14px 86px 14px;
+    min-height: 410px;
+  }
+
+  .sz-demo-toolbar-rail {
+    position: static;
+    transform: none;
+    flex-direction: row;
+    width: fit-content;
+    margin-bottom: 10px;
+  }
+
+  .sz-demo-svg-stage {
+    min-height: 280px;
+  }
+
+  .sz-exp-stage {
+    min-height: 400px;
+  }
+
+  .sz-intel-techtext-wrap {
+    height: 68px;
+  }
+
+  .sz-workspace-item {
+    flex: 0 0 84vw;
+  }
+}
+
+/* ==========================================================================
+   ACCESSIBILITY: PREFERS REDUCED MOTION
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .sz-home-root {
+    scroll-behavior: auto;
+  }
+
+  .sz-reveal,
+  .sz-heading-fade-rise,
+  .sz-hero__backdrop,
+  .sz-hero__content,
+  .sz-hero__subcopy,
+  .sz-hero__actions,
+  .sz-hero__aside-note,
+  .sz-hero__scroll-cue,
+  .sz-demo-stage,
+  .sz-demo-toolbar-rail,
+  .sz-notebook-sheet {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .sz-demo-connector--animated {
+    animation: none !important;
+  }
+}

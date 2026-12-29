@@ -1,0 +1,118 @@
+
+/* Guarantee crisp solid surface & instant painting on panels across all viewports/themes */
+.book-panel {
+  background: var(--studio-surface-solid, #ffffff);
+  color: var(--studio-text, #111827);
+  border: 1px solid var(--studio-border, #e4e7ec);
+  box-shadow: var(--studio-shadow-lg);
+  isolation: isolate;
+}
+
+[data-testid="app-shell-signin-btn"],
+[data-testid="app-shell-user-badge"] {
+  transition: none !important;
+}
+
+/* Responsive compact header & dock so nothing clips or collides on phones (390px) */
+@media (max-width: 640px) {
+  [data-testid="app-shell-navbar"][data-notebook="true"] {
+    padding: 0 8px !important;
+    gap: 6px !important;
+
+    .mcp-status-pill {
+      width: 28px !important;
+      min-width: 28px !important;
+      padding: 0 !important;
+    }
+
+    .mcp-status-label {
+      display: none !important;
+    }
+
+    .studio-header-icon-btn {
+      width: 28px;
+      height: 28px;
+    }
+
+    .studio-header-cmd-btn {
+      height: 28px;
+      padding: 0 7px;
+    }
+
+    [data-testid="notebook-workspace-bar"] {
+      gap: 2px !important;
+    }
+
+    .nb-settings-trigger {
+      display: none !important;
+    }
+
+    [data-testid="active-notebook-title-btn"] {
+      max-width: 96px !important;
+      font-size: 12px !important;
+      padding: 2px 4px !important;
+    }
+
+    [data-testid="app-shell-signin-btn"],
+    [data-testid="app-shell-user-badge"] {
+      padding: 2px !important;
+    }
+
+    [data-testid="app-shell-signin-btn"] svg:last-child,
+    [data-testid="app-shell-user-badge"] svg:last-child {
+      display: none !important;
+    }
+  }
+}
+
+@media (max-width: 560px) {
+  .studio-dock-wrap {
+    bottom: 12px;
+    max-width: calc(100% - 12px);
+  }
+
+  .studio-dock {
+    gap: 2px;
+    padding: 4px;
+  }
+
+  .studio-dock-btn {
+    height: 32px;
+    min-width: 30px;
+    padding: 0 6px;
+
+    span {
+      display: none;
+    }
+
+    &.is-primary {
+      padding: 0 8px;
+    }
+  }
+
+  .studio-dock-caret {
+    width: 14px;
+    min-width: 14px;
+    height: 32px;
+    margin-left: -3px;
+  }
+
+  .studio-dock-sep {
+    height: 18px;
+    margin: 0 1px;
+  }
+
+  [data-testid="studio-dock-cmd-btn"] {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-dock-btn,
+  .studio-header-icon-btn,
+  .studio-header-cmd-btn,
+  .studio-swatch,
+  .book-page-actions {
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,160 @@
+  /* Dark Theme Overrides */
+  &.theme--dark {
+    .ai-teaching-agent-panel {
+      background-color: #1e1e24;
+      border-color: #312e81;
+      color: #f9fafb;
+
+      &__header {
+        border-bottom-color: #2e2e38;
+        background: linear-gradient(
+          to bottom,
+          rgba(79, 70, 229, 0.1),
+          transparent
+        );
+
+        &-title {
+          color: #f9fafb;
+        }
+
+        &-subtitle {
+          color: #9ca3af;
+        }
+
+        &-close {
+          color: #9ca3af;
+          &:hover {
+            background-color: rgba(255, 255, 255, 0.08);
+            color: #f9fafb;
+          }
+        }
+      }
+
+      &__quick-prompts {
+        background-color: #1e1e24;
+        border-bottom-color: #2e2e38;
+
+        .chip-btn {
+          background-color: #282832;
+          border-color: #3f3f4e;
+          color: #d1d5db;
+
+          svg {
+            color: #818cf8;
+          }
+
+          &:hover:not(:disabled) {
+            border-color: #818cf8;
+            color: #ffffff;
+            background-color: rgba(79, 70, 229, 0.25);
+          }
+        }
+      }
+
+      &__messages {
+        .message--assistant {
+          background-color: #262630;
+          border-color: #3a3a46;
+          color: #e5e7eb;
+        }
+
+        .topic-tag {
+          color: #c7d2fe;
+          background: rgba(79, 70, 229, 0.25);
+          border-color: rgba(99, 102, 241, 0.3);
+        }
+
+        .loading-indicator {
+          background: linear-gradient(
+            90deg,
+            rgba(79, 70, 229, 0.2),
+            transparent
+          );
+          color: #c7d2fe;
+        }
+      }
+
+      &__input-area {
+        background-color: #1e1e24;
+        border-top-color: #2e2e38;
+
+        input {
+          background-color: #262630;
+          border-color: #3f3f4e;
+          color: #f9fafb;
+
+          &:focus {
+            background-color: #1e1e24;
+            border-color: #818cf8;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
+          }
+
+          &::placeholder {
+            color: #6b7280;
+          }
+        }
+      }
+    }
+
+    .ai-canvas-lesson-hud {
+      background: rgba(30, 30, 36, 0.94);
+      border-color: rgba(99, 102, 241, 0.25);
+
+      .hud-btn,
+      &__btn {
+        background: #282832;
+        border-color: #3f3f4e;
+        color: #e5e7eb;
+
+        &:hover:not(:disabled) {
+          background: #363644;
+          color: #ffffff;
+        }
+
+        &--primary {
+          background: linear-gradient(135deg, #4f46e5, #4338ca);
+          color: #ffffff;
+        }
+      }
+
+      &__title {
+        color: #f9fafb;
+      }
+
+      .hud-dot,
+      &__dot {
+        background: #24242c;
+        border-color: #3f3f4e;
+        color: #9ca3af;
+
+        &--active {
+          background: #4f46e5;
+          color: #ffffff;
+          border-color: #4f46e5;
+        }
+      }
+
+      &__explanation {
+        color: #e5e7eb;
+        background: rgba(255, 255, 255, 0.04);
+        border-left-color: #818cf8;
+      }
+
+      &__speed {
+        background: #24242c;
+
+        &-btn {
+          color: #9ca3af;
+
+          &:hover {
+            color: #ffffff;
+          }
+
+          &--active {
+            background: #4f46e5;
+            color: #ffffff;
+          }
+        }
+      }
+    }
+  }
