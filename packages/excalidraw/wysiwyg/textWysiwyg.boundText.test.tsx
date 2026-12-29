@@ -11,7 +11,7 @@ import { Keyboard, UI } from "../tests/helpers/ui";
 import { getTextEditor, updateTextEditor } from "../tests/queries/dom";
 import { GlobalTestState, render, screen, unmountComponent } from "../tests/test-utils";
 import { fireEvent } from "../tests/test-utils";
-import { mouse } from "./textWysiwyg.test-helpers";
+import { mouse } from "./textWysiwyg.test.helpers";
 
 unmountComponent();
 

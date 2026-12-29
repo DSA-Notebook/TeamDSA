@@ -10,7 +10,7 @@ import {
   restoreOriginalGetBoundingClientRect,
 } from "../tests/test-utils";
 import { actionTextAutoResize } from "../actions/actionTextAutoResize";
-import { mouse } from "./textWysiwyg.test-helpers";
+import { mouse } from "./textWysiwyg.test.helpers";
 
 const { h } = window;
 

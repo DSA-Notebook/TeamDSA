@@ -12,7 +12,7 @@ import {
   mockBoundingClientRect,
   restoreOriginalGetBoundingClientRect,
 } from "../tests/test-utils";
-import { tab, mouse, exitTextEditorAndAssertSelection } from "./textWysiwyg.test-helpers";
+import { tab, mouse, exitTextEditorAndAssertSelection } from "./textWysiwyg.test.helpers";
 
 unmountComponent();
 

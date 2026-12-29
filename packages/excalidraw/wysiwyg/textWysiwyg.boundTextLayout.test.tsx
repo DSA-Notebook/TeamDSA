@@ -13,7 +13,7 @@ import { getTextEditor, updateTextEditor } from "../tests/queries/dom";
 import { GlobalTestState, render, screen, unmountComponent } from "../tests/test-utils";
 import { fireEvent } from "../tests/test-utils";
 import { actionBindText } from "../actions/actionBoundText";
-import { mouse, exitTextEditorAndAssertSelection } from "./textWysiwyg.test-helpers";
+import { mouse, exitTextEditorAndAssertSelection } from "./textWysiwyg.test.helpers";
 
 unmountComponent();
 
