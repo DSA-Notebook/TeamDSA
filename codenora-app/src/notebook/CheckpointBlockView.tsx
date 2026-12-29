@@ -214,10 +214,10 @@ export function CheckpointBlockView({
         >
           {steps.length === 0 ? (
             <div className="nb-checkpoint-empty">
-              <div style={{ fontWeight: 600, color: "#18181b" }}>
+              <div style={{ fontWeight: 600, color: "var(--studio-text, #18181b)" }}>
                 No checkpoints captured yet
               </div>
-              <div style={{ fontSize: 11.5, color: "#71717a" }}>
+              <div style={{ fontSize: 11.5, color: "var(--studio-text-secondary, #71717a)" }}>
                 Save key moments with explanations, code lines, and live
                 interactive snapshots.
               </div>

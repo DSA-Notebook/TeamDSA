@@ -31,7 +31,7 @@ describe("Notebook navigation", () => {
     expect(setViewport).toHaveBeenCalledWith(expect.objectContaining({ fit: "none" }));
     revealNotebookArea(api, target, { force: true, outline: true });
     expect(setViewport).toHaveBeenLastCalledWith(expect.objectContaining({
-      offsets: expect.objectContaining({ left: 386 }),
+      offsets: expect.objectContaining({ left: 320 }),
     }));
   });
 

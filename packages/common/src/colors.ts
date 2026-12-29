@@ -121,6 +121,112 @@ export const applyDarkModeFilter = (color: string, enable = true): string => {
   return result;
 };
 
+// Hand-tuned Excalidraw-inspired dark-mode palette for managed DSA canvas
+// structures (`customData.isDsaMcp === true`) so cells, pointers, linked-list
+// nodes, and variable cards lift cleanly off the #17171c charcoal canvas with
+// soft luminous fills and crisp contrast without mutating light-mode scene data.
+const DSA_DARK_FILL_MAP: Record<string, string> = {
+  "#ffffff": "#272733",
+  "#f8fafc": "#272733",
+  "#f1f5f9": "#2e2d3b",
+  "#e2e8f0": "#363546",
+  "#eff6ff": "#222e4f",
+  "#dbeafe": "#293861",
+  "#eef2ff": "#2b294d",
+  "#f5f3ff": "#32264c",
+  "#faf5ff": "#34264f",
+  "#f3e8ff": "#3d2c5c",
+  "#ecfdf5": "#1b362b",
+  "#f0fdf4": "#1c382c",
+  "#dcfce7": "#224536",
+  "#ecfeff": "#193540",
+  "#fffbeb": "#3c2f18",
+  "#fef3c7": "#47371b",
+  "#fff1f2": "#3f2029",
+  "#ffe4e6": "#4c2631",
+  "#1e293b": "#34364a",
+  "#0f172a": "#2c2e40",
+};
+
+const DSA_DARK_STROKE_MAP: Record<string, string> = {
+  "#cbd5e1": "#74738e",
+  "#e2e8f0": "#5c5b73",
+  "#94a3b8": "#8b8aa6",
+  "#64748b": "#9d9cb8",
+  "#475569": "#adacc7",
+  "#334155": "#c4c3db",
+  "#1e293b": "#dadaec",
+  "#0f172a": "#ececf5",
+  "#3b82f6": "#76a9fa",
+  "#2563eb": "#76a9fa",
+  "#60a5fa": "#93c5fd",
+  "#6366f1": "#a8a5ff",
+  "#4f46e5": "#a8a5ff",
+  "#8b5cf6": "#b79cff",
+  "#7c3aed": "#b79cff",
+  "#a855f7": "#c7a4ff",
+  "#9333ea": "#c7a4ff",
+  "#10b981": "#4ade80",
+  "#059669": "#4ade80",
+  "#22c55e": "#4ade80",
+  "#16a34a": "#4ade80",
+  "#06b6d4": "#38d9eb",
+  "#0891b2": "#38d9eb",
+  "#f59e0b": "#fbbf24",
+  "#d97706": "#fbbf24",
+  "#f43f5e": "#fb7185",
+  "#e11d48": "#fb7185",
+};
+
+const DSA_DARK_TEXT_MAP: Record<string, string> = {
+  "#0f172a": "#f1f1f7",
+  "#1e293b": "#ededf5",
+  "#334155": "#dedee9",
+  "#475569": "#c8c8da",
+  "#64748b": "#b2b1c7",
+  "#94a3b8": "#a4a3ba",
+  "#cbd5e1": "#9b9ab3",
+  "#ffffff": "#f1f1f7",
+  "#2563eb": "#a5c8ff",
+  "#1d4ed8": "#a5c8ff",
+  "#3b82f6": "#a5c8ff",
+  "#4f46e5": "#bbb8ff",
+  "#6366f1": "#bbb8ff",
+  "#7c3aed": "#d0bcff",
+  "#9333ea": "#dfc6ff",
+  "#059669": "#7ef0bd",
+  "#16a34a": "#7ef0bd",
+  "#10b981": "#7ef0bd",
+  "#22c55e": "#7ef0bd",
+  "#0891b2": "#7ee9f5",
+  "#d97706": "#fde074",
+  "#f59e0b": "#fde074",
+  "#e11d48": "#feb0bc",
+  "#f43f5e": "#feb0bc",
+};
+
+export const applyDsaDarkModeColor = (
+  color: string,
+  role: "fill" | "stroke" | "text",
+  enable = true,
+): string => {
+  if (!enable || !color || color === "transparent") {
+    return color;
+  }
+  const key = color.trim().toLowerCase();
+  const table =
+    role === "fill"
+      ? DSA_DARK_FILL_MAP
+      : role === "text"
+      ? DSA_DARK_TEXT_MAP
+      : DSA_DARK_STROKE_MAP;
+  const mapped = table[key];
+  if (mapped) {
+    return mapped;
+  }
+  return applyDarkModeFilter(color, true);
+};
+
 const _reverseDarkModeInvert = (
   r: number,
   g: number,

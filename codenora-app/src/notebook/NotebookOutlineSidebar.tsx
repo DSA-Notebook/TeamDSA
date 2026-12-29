@@ -9,6 +9,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { NotebookIcon } from "./NotebookIcon";
+import type { DsaNotebookState } from "../../../server/dsa/dsaStateModel";
 import type { NotebookPageRecord } from "../platform/storage/notebookStore";
 import { type NotebookBlock } from "./notebookTypes";
 import {
@@ -21,11 +22,17 @@ import {
 export interface NotebookOutlineSidebarProps {
   isOpen: boolean;
   onToggleOpen: (open: boolean) => void;
+  hideFloatingTrigger?: boolean;
   notebookTitle: string;
   pages: readonly NotebookPageRecord[];
   activePageId: string;
   blocks: readonly NotebookBlock[];
+  dsaState?: DsaNotebookState | null;
   onSelectPage: (pageId: string) => void;
+  onRenamePage?: (pageId: string, name: string) => void;
+  onDuplicatePage?: (pageId: string) => void;
+  onDeletePage?: (pageId: string) => void;
+  onFocusStructure?: (structureId: string) => void;
   onProblemStatus?: (
     pageId: string,
     id: string,
@@ -52,11 +59,17 @@ const FILTER_OPTIONS: Array<{ id: OutlineFilter; label: string }> = [
 export const NotebookOutlineSidebar: React.FC<NotebookOutlineSidebarProps> = ({
   isOpen,
   onToggleOpen,
+  hideFloatingTrigger = false,
   notebookTitle,
   pages,
   activePageId,
   blocks,
+  dsaState,
   onSelectPage,
+  onRenamePage,
+  onDuplicatePage,
+  onDeletePage,
+  onFocusStructure,
   onProblemStatus,
   onOrganize,
   onAddPage,
@@ -67,7 +80,14 @@ export const NotebookOutlineSidebar: React.FC<NotebookOutlineSidebarProps> = ({
 }) => {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<OutlineFilter>("all");
+  const [editingPageId, setEditingPageId] = useState<string | null>(null);
+  const [pageDraft, setPageDraft] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const activeStructures = useMemo(
+    () => Object.values(dsaState?.structures ?? {}),
+    [dsaState],
+  );
 
   useEffect(() => {
     if (!isOpen || !ownerDocument) return;
@@ -131,17 +151,19 @@ export const NotebookOutlineSidebar: React.FC<NotebookOutlineSidebarProps> = ({
 
   return (
     <div ref={containerRef}>
-      <button
-        type="button"
-        className="book-trigger book-contents"
-        data-testid="notebook-outline-toggle"
-        aria-expanded={isOpen}
-        aria-label="Notebook contents"
-        title="Notebook contents"
-        onClick={() => onToggleOpen(!isOpen)}
-      >
-        <NotebookIcon name="contents" size={19} />
-      </button>
+      {!hideFloatingTrigger && (
+        <button
+          type="button"
+          className="book-trigger book-contents"
+          data-testid="notebook-outline-toggle"
+          aria-expanded={isOpen}
+          aria-label="Notebook contents"
+          title="Notebook contents"
+          onClick={() => onToggleOpen(!isOpen)}
+        >
+          <NotebookIcon name="contents" size={19} />
+        </button>
+      )}
       {isOpen && (
         <aside
           className="book-panel book-outline"
@@ -284,20 +306,118 @@ export const NotebookOutlineSidebar: React.FC<NotebookOutlineSidebarProps> = ({
                   </h3>
                   <div className="book-pages">
                     {pages.map((page) => (
-                      <button
-                        type="button"
-                        className="book-row"
-                        key={page.id}
-                        aria-current={page.id === activePageId ? "page" : false}
-                        data-testid={`outline-page-${page.id}`}
-                        onClick={() => onSelectPage(page.id)}
-                      >
-                        <NotebookIcon name="page" />
-                        <span>{page.name}</span>
-                      </button>
+                      <div key={page.id} className="book-page-row">
+                        {editingPageId === page.id ? (
+                          <input
+                            type="text"
+                            autoFocus
+                            aria-label="Rename page"
+                            className="book-page-rename-input"
+                            value={pageDraft}
+                            onChange={(e) => setPageDraft(e.target.value)}
+                            onBlur={() => {
+                              if (pageDraft.trim() && onRenamePage) {
+                                onRenamePage(page.id, pageDraft.trim());
+                              }
+                              setEditingPageId(null);
+                            }}
+                            onKeyDown={(e) => {
+                              e.stopPropagation();
+                              if (e.key === "Enter") {
+                                if (pageDraft.trim() && onRenamePage) {
+                                  onRenamePage(page.id, pageDraft.trim());
+                                }
+                                setEditingPageId(null);
+                              } else if (e.key === "Escape") {
+                                setEditingPageId(null);
+                              }
+                            }}
+                          />
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="book-row"
+                              aria-current={page.id === activePageId ? "page" : false}
+                              data-testid={`outline-page-${page.id}`}
+                              onClick={() => onSelectPage(page.id)}
+                              onDoubleClick={() => {
+                                if (!onRenamePage) return;
+                                setEditingPageId(page.id);
+                                setPageDraft(page.name);
+                              }}
+                              title={onRenamePage ? `${page.name} (double-click to rename)` : page.name}
+                            >
+                              <NotebookIcon name="page" />
+                              <span>{page.name}</span>
+                            </button>
+                            {(onRenamePage || onDuplicatePage || (onDeletePage && pages.length > 1)) && (
+                              <span className="book-page-actions">
+                                {onRenamePage && (
+                                  <button
+                                    type="button"
+                                    aria-label={`Rename ${page.name}`}
+                                    title="Rename"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setEditingPageId(page.id);
+                                      setPageDraft(page.name);
+                                    }}
+                                  >
+                                    ✎
+                                  </button>
+                                )}
+                                {onDuplicatePage && (
+                                  <button
+                                    type="button"
+                                    aria-label={`Duplicate ${page.name}`}
+                                    title="Duplicate"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onDuplicatePage(page.id);
+                                    }}
+                                  >
+                                    ⧉
+                                  </button>
+                                )}
+                                {onDeletePage && pages.length > 1 && (
+                                  <button
+                                    type="button"
+                                    aria-label={`Delete ${page.name}`}
+                                    title="Delete"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onDeletePage(page.id);
+                                    }}
+                                  >
+                                    ×
+                                  </button>
+                                )}
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </div>
                     ))}
                   </div>
                 </section>
+                {activeStructures.length > 0 && (
+                  <section data-testid="outline-structures-section">
+                    <h3>Structures ({activeStructures.length})</h3>
+                    {activeStructures.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        className="book-row"
+                        data-testid={`outline-structure-${s.id}`}
+                        onClick={() => onFocusStructure?.(s.id)}
+                      >
+                        <NotebookIcon name="pointer" />
+                        <span>{s.label || s.id}</span>
+                      </button>
+                    ))}
+                  </section>
+                )}
                 <section>
                   <h3>On this page</h3>
                   {!outline.loose.length && !outline.sections.length && (

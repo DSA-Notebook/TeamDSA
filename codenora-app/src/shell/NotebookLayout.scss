@@ -4,16 +4,15 @@
 }
 
 @media (max-width: 980px) {
-  .book-panel {
-    top: auto;
-    bottom: 108px;
-    right: 10px;
-    width: min(376px, calc(100% - 20px));
-    max-height: min(570px, calc(100% - 188px));
-  }
+  .book-panel,
   .book-outline {
+    z-index: 300;
+    top: 10px;
+    bottom: 112px;
     left: 10px;
-    right: auto;
+    right: 10px;
+    width: auto;
+    max-height: calc(100% - 122px);
   }
   .book-inspector .book-scroll {
     padding: 12px;
@@ -23,7 +22,7 @@
     [data-testid="dsa-empty-state"],
     [data-testid="learning-session-card"]:not(.lesson-attached),
     [data-testid="learning-session-card-collapsed"] {
-      bottom: 110px !important;
+      bottom: 112px !important;
     }
   }
 }
@@ -132,19 +131,19 @@
     display: none;
   }
 }
-// Keep floating/minimized lesson card and convert pill clear of ApproachBar.
+// Keep floating/minimized lesson card and convert pill clear of ApproachBar and dock.
 [data-testid="dsa-canvas-dropzone"]:has(.nb-approaches) {
   [data-testid="learning-session-card"]:not(.lesson-attached),
   [data-testid="learning-session-card-collapsed"] {
-    bottom: 66px !important;
+    bottom: 112px !important;
   }
   .nb-rendered-convert-pill {
-    bottom: 70px !important;
+    bottom: 116px !important;
   }
 }
 [data-testid="dsa-canvas-dropzone"]:has(.nb-approaches):has([data-testid="learning-session-card-collapsed"]) {
   .nb-rendered-convert-pill {
-    bottom: 120px !important;
+    bottom: 164px !important;
   }
 }
 @media (max-width: 980px) {
@@ -212,9 +211,9 @@
 
 .nb-batch-notice {
   position: absolute;
-  right: 62px;
-  bottom: 18px;
-  z-index: 6;
+  right: 14px;
+  bottom: 60px;
+  z-index: 64;
   display: flex;
   align-items: center;
   gap: 4px;

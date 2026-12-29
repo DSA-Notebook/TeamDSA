@@ -115,6 +115,7 @@ export function SectionBlockView({
           {statusMeta && (
             <span
               data-testid={`nb-section-status-${block.id}`}
+              data-status={block.status}
               className="nb-section-status"
               style={{
                 background: statusMeta.bg,

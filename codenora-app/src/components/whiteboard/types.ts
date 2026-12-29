@@ -181,6 +181,18 @@ export interface SharedWhiteboardCanvasProps {
   /** Optional custom theme */
   theme?: "light" | "dark";
 
+  /** Hide Excalidraw's native toolbar, menus, sidebar, and footer while keeping full interaction */
+  headlessChrome?: boolean;
+
+  /** Controlled grid mode toggle */
+  gridModeEnabled?: boolean;
+
+  /** Controlled object snapping toggle */
+  objectsSnapModeEnabled?: boolean;
+
+  /** Custom canvas right-click menu handler; return true to suppress Excalidraw's native menu */
+  onCanvasContextMenu?: ExcalidrawProps["onCanvasContextMenu"];
+
   /** Optional owner document for strict DOM ownership compliance */
   ownerDocument?: Document;
 }

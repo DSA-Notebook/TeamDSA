@@ -1113,7 +1113,7 @@ export function useNotebookInteractions(props: NotebookCanvasLayerProps) {
             justifyContent: "space-between",
           }}
         >
-          <strong style={{ fontSize: 12, color: "#09090b" }}>
+          <strong style={{ fontSize: 12, color: "var(--studio-text, #09090b)" }}>
             Review & insert on canvas
           </strong>
           <button
@@ -1128,7 +1128,7 @@ export function useNotebookInteractions(props: NotebookCanvasLayerProps) {
         {converterState.items.map((item) => (
           <div key={item.id} className="nb-converter-row">
             <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontWeight: 600, color: "#18181b" }}>
+              <div style={{ fontWeight: 600, color: "var(--studio-text, #18181b)" }}>
                 {item.name}
               </div>
               <code>{item.preview}</code>

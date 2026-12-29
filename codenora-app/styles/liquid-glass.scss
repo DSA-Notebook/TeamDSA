@@ -197,91 +197,39 @@
   --cognora-liquid-time: var(--sz-duration-base);
 }
 
-/* Dark Optical Liquid Glass Mode */
+/* Dark Optical Liquid Glass Mode — Neutral Carbon aligned to #121212 canvas */
 .excalidraw.theme--dark,
 [data-theme="dark"],
 .sz-theme-dark {
-  --sz-text-primary: #f1f5f9;
-  --sz-text-secondary: #cbd5e1;
-  --sz-text-muted: #94a3b8;
-  --sz-accent: #60a5fa;
-  --sz-accent-hover: #93c5fd;
-  --sz-accent-soft: rgba(96, 165, 250, 0.16);
-  --sz-accent-border: rgba(96, 165, 250, 0.34);
+  --sz-text-primary: #e8e8f0;
+  --sz-text-secondary: #c4c4d4;
+  --sz-text-muted: #9898ad;
+  --sz-accent: #6965db;
+  --sz-accent-hover: #7b77ea;
+  --sz-accent-soft: #403e6a;
+  --sz-accent-border: rgba(168, 165, 255, 0.42);
 
-  --sz-stage-bg: radial-gradient(
-      880px circle at 12% 10%,
-      rgba(56, 189, 248, 0.09) 0%,
-      transparent 52%
-    ),
-    radial-gradient(
-      760px circle at 88% 82%,
-      rgba(129, 140, 248, 0.08) 0%,
-      transparent 54%
-    ),
-    linear-gradient(180deg, #0b1120 0%, #111827 100%);
+  --sz-stage-bg: #17171c;
 
-  --sz-glass-bg-primary: linear-gradient(
-    145deg,
-    rgba(30, 41, 59, 0.72) 0%,
-    rgba(15, 23, 42, 0.52) 55%,
-    rgba(24, 34, 54, 0.64) 100%
-  );
-  --sz-glass-bg-elevated: linear-gradient(
-    148deg,
-    rgba(30, 41, 59, 0.8) 0%,
-    rgba(15, 23, 42, 0.62) 100%
-  );
-  --sz-glass-bg-floating: linear-gradient(
-    138deg,
-    rgba(30, 41, 59, 0.64) 0%,
-    rgba(15, 23, 42, 0.44) 100%
-  );
-  --sz-glass-bg-interactive: linear-gradient(
-    142deg,
-    rgba(30, 41, 59, 0.54) 0%,
-    rgba(15, 23, 42, 0.36) 100%
-  );
-  --sz-glass-bg-interactive-hover: linear-gradient(
-    142deg,
-    rgba(51, 65, 85, 0.72) 0%,
-    rgba(30, 41, 59, 0.54) 100%
-  );
-  --sz-glass-bg-interactive-active: linear-gradient(
-    142deg,
-    rgba(37, 99, 235, 0.34) 0%,
-    rgba(30, 58, 138, 0.28) 100%
-  );
-  --sz-glass-bg-control: linear-gradient(
-    140deg,
-    rgba(30, 41, 59, 0.48) 0%,
-    rgba(15, 23, 42, 0.3) 100%
-  );
-  --sz-glass-bg-modal: linear-gradient(
-    152deg,
-    rgba(30, 41, 59, 0.9) 0%,
-    rgba(15, 23, 42, 0.78) 100%
-  );
-  --sz-glass-bg-overlay: linear-gradient(
-    146deg,
-    rgba(30, 41, 59, 0.86) 0%,
-    rgba(15, 23, 42, 0.72) 100%
-  );
-  --sz-glass-bg-backdrop: rgba(2, 6, 23, 0.62);
+  --sz-glass-bg-primary: rgba(35, 35, 41, 0.96);
+  --sz-glass-bg-elevated: rgba(35, 35, 41, 0.98);
+  --sz-glass-bg-floating: rgba(35, 35, 41, 0.94);
+  --sz-glass-bg-interactive: rgba(46, 45, 57, 0.9);
+  --sz-glass-bg-interactive-hover: rgba(56, 55, 71, 0.95);
+  --sz-glass-bg-interactive-active: rgba(105, 101, 219, 0.3);
+  --sz-glass-bg-control: rgba(46, 45, 57, 0.88);
+  --sz-glass-bg-modal: rgba(35, 35, 41, 0.98);
+  --sz-glass-bg-overlay: rgba(35, 35, 41, 0.97);
+  --sz-glass-bg-backdrop: rgba(10, 10, 15, 0.56);
 
-  --sz-glass-border-rim: rgba(255, 255, 255, 0.22);
-  --sz-glass-border-ambient: rgba(148, 163, 184, 0.14);
-  --sz-glass-border-chromatic: rgba(147, 197, 253, 0.24);
-  --sz-glass-border-subtle: rgba(255, 255, 255, 0.12);
+  --sz-glass-border-rim: #3e3d4f;
+  --sz-glass-border-ambient: rgba(168, 165, 255, 0.14);
+  --sz-glass-border-chromatic: rgba(168, 165, 255, 0.18);
+  --sz-glass-border-subtle: rgba(255, 255, 255, 0.09);
 
-  --sz-glass-specular-sm: inset 0 1px 0 0 rgba(255, 255, 255, 0.16),
-    inset 0 -1px 1px 0 rgba(0, 0, 0, 0.25);
-  --sz-glass-specular-md: inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.2),
-    inset 1px 0 1px 0 rgba(255, 255, 255, 0.1),
-    inset 0 -1.5px 2px 0 rgba(0, 0, 0, 0.35);
-  --sz-glass-specular-lg: inset 0 2px 1.5px 0 rgba(255, 255, 255, 0.24),
-    inset 1.5px 0 1.5px 0 rgba(255, 255, 255, 0.12),
-    inset 0 -2px 4px 0 rgba(0, 0, 0, 0.45);
+  --sz-glass-specular-sm: inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+  --sz-glass-specular-md: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+  --sz-glass-specular-lg: inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
 }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

@@ -222,8 +222,12 @@ export const actionUngroup = register({
   perform: (elements, appState, _, app) => {
     const groupIds = getSelectedGroupIds(appState);
     const elementsMap = arrayToMap(elements);
+    const currentSelected = app.scene.getSelectedElements(appState);
 
-    if (groupIds.length === 0) {
+    if (
+      groupIds.length === 0 ||
+      currentSelected.some((el) => el.customData?.isDsaMcp)
+    ) {
       return {
         appState,
         elements,
@@ -307,7 +311,11 @@ export const actionUngroup = register({
     event.shiftKey &&
     event[KEYS.CTRL_OR_CMD] &&
     event.key === KEYS.G.toUpperCase(),
-  predicate: (elements, appState) => getSelectedGroupIds(appState).length > 0,
+  predicate: (elements, appState) =>
+    getSelectedGroupIds(appState).length > 0 &&
+    !elements.some(
+      (el) => appState.selectedElementIds[el.id] && el.customData?.isDsaMcp,
+    ),
 
   PanelComponent: ({ elements, appState, updateData }) => (
     <IconButton

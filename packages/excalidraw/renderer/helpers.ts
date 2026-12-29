@@ -71,10 +71,13 @@ export const bootstrapCanvas = ({
       // stale color from a previous draw. Seed a sane default so corrupted
       // values fall back to white instead of painting garbage.
       context.fillStyle = COLOR_WHITE;
-      context.fillStyle = applyDarkModeFilter(
-        viewBackgroundColor,
-        theme === THEME.DARK,
-      );
+      context.fillStyle =
+        theme === THEME.DARK && viewBackgroundColor.toLowerCase() === "#ffffff"
+          ? "#17171c"
+          : applyDarkModeFilter(
+              viewBackgroundColor,
+              theme === THEME.DARK,
+            );
       context.fillRect(0, 0, normalizedWidth, normalizedHeight);
       context.restore();
     }

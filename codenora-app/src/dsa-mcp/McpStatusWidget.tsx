@@ -135,23 +135,27 @@ export const McpStatusWidget: React.FC<McpStatusWidgetProps> = ({
     <>
       <button
         type="button"
+        className="mcp-status-pill"
         data-testid="mcp-status-btn"
+        aria-label={`AI status: ${labelText}`}
         onClick={() => setIsOpen(true)}
         title="Connect an external AI agent via MCP"
         style={{
           display: "inline-flex",
           alignItems: "center",
+          justifyContent: "center",
           gap: "6px",
           height: "28px",
           padding: "0 10px",
           fontSize: "12px",
           fontWeight: 500,
-          color: "#18181b",
-          background: "#ffffff",
-          border: "1px solid #e4e4e7",
+          color: "var(--studio-text, #18181b)",
+          background: "var(--studio-surface-solid, #ffffff)",
+          border: "1px solid var(--studio-border, #e4e4e7)",
           borderRadius: "9999px",
           cursor: "pointer",
           whiteSpace: "nowrap",
+          flexShrink: 0,
           boxShadow: recentToolPulse
             ? "0 0 0 2px rgba(22, 163, 74, 0.2)"
             : undefined,
@@ -165,13 +169,14 @@ export const McpStatusWidget: React.FC<McpStatusWidgetProps> = ({
             height: "7px",
             borderRadius: "50%",
             backgroundColor: dotColor,
+            flexShrink: 0,
             boxShadow: recentToolPulse
               ? `0 0 0 4px ${dotColor}33`
               : undefined,
             transition: "box-shadow 0.2s ease",
           }}
         />
-        <span>{labelText}</span>
+        <span className="mcp-status-label">{labelText}</span>
       </button>
 
       <SmartZeroModal

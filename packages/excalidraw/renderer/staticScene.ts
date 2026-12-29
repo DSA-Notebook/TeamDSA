@@ -56,7 +56,7 @@ const GridLineColor = {
 
 const DotGridColor = {
   [THEME.LIGHT]: "rgba(148, 163, 184, 0.42)",
-  [THEME.DARK]: "rgba(100, 116, 139, 0.30)",
+  [THEME.DARK]: "rgba(168, 165, 255, 0.14)",
 } as const;
 
 const renderBackgroundDotGrid = (

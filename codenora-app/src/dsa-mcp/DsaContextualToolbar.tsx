@@ -38,6 +38,8 @@ export interface DsaContextualToolbarProps {
   ) => DsaActionResult;
   onUndo: () => boolean;
   onRedo: () => boolean;
+  hideHistoryButtons?: boolean;
+  topOffset?: number;
   rightPanelOpen?: boolean;
   ownerDocument?: Document;
 }
@@ -102,20 +104,19 @@ const toolbarBtnStyle = (
   height: "28px",
   padding: "0 8px",
   borderRadius: "7px",
-  border: active ? "1px solid #bfdbfe" : "1px solid transparent",
-  background: active ? "#eff6ff" : "transparent",
+  border: active ? "1px solid var(--studio-accent-border, #bfdbfe)" : "1px solid transparent",
+  background: active ? "var(--studio-accent-soft, #eff6ff)" : "transparent",
   color: disabled
-    ? "#a1a1aa"
+    ? "var(--studio-text-muted, #a1a1aa)"
     : danger
-      ? "#dc2626"
+      ? "var(--studio-danger, #dc2626)"
       : active
-        ? "#2563eb"
-        : "#27272a",
+        ? "var(--studio-accent, #2563eb)"
+        : "var(--studio-text, #27272a)",
   fontSize: "12px",
   fontWeight: 500,
   cursor: disabled ? "not-allowed" : "pointer",
   whiteSpace: "nowrap",
-  transition: "background 0.12s ease, color 0.12s ease",
 });
 
 const compactInputStyle: React.CSSProperties = {
@@ -124,20 +125,21 @@ const compactInputStyle: React.CSSProperties = {
   padding: "0 6px",
   fontSize: "12px",
   fontFamily: '"JetBrains Mono", ui-monospace, monospace',
-  border: "1px solid #e4e4e7",
+  border: "1px solid var(--studio-border, #e4e4e7)",
   borderRadius: "6px",
-  background: "#fafafa",
-  color: "#18181b",
+  background: "var(--studio-surface-subtle, #fafafa)",
+  color: "var(--studio-text, #18181b)",
   outline: "none",
 };
 
 const popoverCardStyle: React.CSSProperties = {
   padding: "8px 10px",
   borderRadius: "10px",
-  border: "1px solid #e4e4e7",
-  background: "rgba(255, 255, 255, 0.98)",
+  border: "1px solid var(--studio-border, #e4e4e7)",
+  background: "var(--studio-surface-solid, rgba(255, 255, 255, 0.98))",
   backdropFilter: "blur(10px)",
-  boxShadow: "0 2px 4px rgba(9, 9, 11, 0.04), 0 10px 28px rgba(9, 9, 11, 0.1)",
+  boxShadow: "var(--studio-shadow-lg, 0 2px 4px rgba(9, 9, 11, 0.04), 0 10px 28px rgba(9, 9, 11, 0.1))",
+  color: "var(--studio-text, #18181b)",
 };
 
 const menuCardStyle: React.CSSProperties = {
@@ -247,6 +249,8 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
   onExecuteAction,
   onUndo,
   onRedo,
+  hideHistoryButtons = false,
+  topOffset = 66,
   rightPanelOpen,
   ownerDocument,
 }) => {
@@ -869,7 +873,7 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
       ref={containerRef}
       style={{
         position: "absolute",
-        top: "66px",
+        top: `${topOffset}px`,
         left: rightPanelOpen ? "max(220px, calc(50% - 170px))" : "50%",
         transform: "translateX(-50%)",
         zIndex: 28,
@@ -893,11 +897,11 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
           gap: "2px",
           padding: "3px 5px",
           borderRadius: "10px",
-          border: "1px solid #e4e4e7",
-          background: "rgba(255, 255, 255, 0.96)",
+          border: "1px solid var(--studio-border, #e4e4e7)",
+          background: "var(--studio-surface, rgba(255, 255, 255, 0.96))",
           backdropFilter: "blur(10px)",
           boxShadow:
-            "0 1px 2px rgba(9, 9, 11, 0.04), 0 8px 24px rgba(9, 9, 11, 0.08)",
+            "var(--studio-shadow-md, 0 1px 2px rgba(9, 9, 11, 0.04), 0 8px 24px rgba(9, 9, 11, 0.08))",
           maxWidth: "100%",
         }}
       >
@@ -1783,11 +1787,13 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
                 padding: "0 6px",
                 borderRadius: "6px",
                 border: selectedVariable.evaluationError
-                  ? "1px solid #dc2626"
+                  ? "1px solid var(--studio-danger, #dc2626)"
                   : variableIsFormula
-                    ? "1px solid #bfdbfe"
-                    : "1px solid #e4e4e7",
-                background: variableIsFormula ? "#eff6ff" : "#fafafa",
+                    ? "1px solid var(--studio-accent-border, #bfdbfe)"
+                    : "1px solid var(--studio-border-strong, #e4e4e7)",
+                background: variableIsFormula
+                  ? "var(--studio-accent-soft, #eff6ff)"
+                  : "var(--studio-surface-subtle, #fafafa)",
               }}
             >
               {variableIsFormula && (
@@ -1797,7 +1803,7 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
                     fontSize: "11px",
                     fontWeight: 600,
                     fontFamily: '"JetBrains Mono", ui-monospace, monospace',
-                    color: "#2563eb",
+                    color: "var(--studio-accent-text, #2563eb)",
                   }}
                 >
                   fx
@@ -1821,7 +1827,7 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
                   background: "transparent",
                   fontSize: "12px",
                   fontFamily: '"JetBrains Mono", ui-monospace, monospace',
-                  color: "#18181b",
+                  color: "var(--studio-text, #18181b)",
                   outline: "none",
                 }}
               />
@@ -1921,7 +1927,7 @@ export const DsaContextualToolbar: React.FC<DsaContextualToolbarProps> = ({
         )}
 
         {/* UNDO / REDO */}
-        {(canUndo || canRedo) && (
+        {!hideHistoryButtons && (canUndo || canRedo) && (
           <>
             <Divider />
             <button

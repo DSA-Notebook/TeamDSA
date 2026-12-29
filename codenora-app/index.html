@@ -9,7 +9,9 @@
     />
     <meta name="referrer" content="origin" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="theme-color" content="#121212" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
 
     <!-- Primary Meta Tags -->
     <meta name="title" content="DSA Notebook | MCP-First Interactive DSA Whiteboard" />
@@ -54,7 +56,10 @@
     <script>
       try {
         function setTheme(theme) {
-          if (theme === "dark") {
+          var resolved = theme === "dark" ? "dark" : "light";
+          document.documentElement.dataset.theme = resolved;
+          document.documentElement.style.colorScheme = resolved;
+          if (resolved === "dark") {
             document.documentElement.classList.add("dark");
           } else {
             document.documentElement.classList.remove("dark");
@@ -62,7 +67,9 @@
         }
 
         function getTheme() {
-          const theme = window.localStorage.getItem("excalidraw-theme");
+          const theme =
+            window.localStorage.getItem("dsa-notebook-theme") ||
+            window.localStorage.getItem("excalidraw-theme");
 
           if (theme && theme === "system") {
             return window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -79,9 +86,10 @@
       }
     </script>
     <style>
-      html.dark {
-        background-color: #121212;
-        color: #fff;
+      html.dark,
+      html[data-theme="dark"] {
+        background-color: #17171c;
+        color: #e8e8f0;
       }
     </style>
 

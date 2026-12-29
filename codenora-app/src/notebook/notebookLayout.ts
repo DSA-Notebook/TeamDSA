@@ -38,10 +38,10 @@ export function revealNotebookArea(
   const compact = view.width <= 980;
   const margin = compact ? 16 : 60;
   const offsets = {
-    top: compact ? 150 : 84,
-    bottom: compact ? (options.approaches ? 164 : 120) : 100,
-    left: options.outline && !compact ? 386 : margin,
-    right: options.panel && !compact ? 450 : margin,
+    top: compact ? 76 : 64,
+    bottom: compact ? (options.approaches ? 168 : 132) : 84,
+    left: options.outline && !compact ? 320 : margin,
+    right: options.panel && !compact ? 396 : margin,
   };
   const z = view.zoom.value;
   const x = (target.x + view.scrollX) * z;

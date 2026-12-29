@@ -23,6 +23,7 @@ import {
   getVerticalOffset,
   invariant,
   applyDarkModeFilter,
+  applyDsaDarkModeColor,
   isSafari,
 } from "@excalidraw/common";
 
@@ -353,10 +354,16 @@ const drawElementOnCanvas = (
 
       for (const shape of shapes) {
         if (typeof shape === "string") {
-          context.fillStyle = applyDarkModeFilter(
-            element.strokeColor,
-            renderConfig.theme === THEME.DARK,
-          );
+          context.fillStyle = element.customData?.isDsaMcp
+            ? applyDsaDarkModeColor(
+                element.strokeColor,
+                "stroke",
+                renderConfig.theme === THEME.DARK,
+              )
+            : applyDarkModeFilter(
+                element.strokeColor,
+                renderConfig.theme === THEME.DARK,
+              );
           context.fill(new Path2D(shape));
         } else {
           rc.draw(shape);
@@ -486,10 +493,16 @@ const drawElementOnCanvas = (
         context.canvas.setAttribute("dir", rtl ? "rtl" : "ltr");
         context.save();
         context.font = getFontString(element);
-        context.fillStyle = applyDarkModeFilter(
-          element.strokeColor,
-          renderConfig.theme === THEME.DARK,
-        );
+        context.fillStyle = element.customData?.isDsaMcp
+          ? applyDsaDarkModeColor(
+              element.strokeColor,
+              "text",
+              renderConfig.theme === THEME.DARK,
+            )
+          : applyDarkModeFilter(
+              element.strokeColor,
+              renderConfig.theme === THEME.DARK,
+            );
         context.textAlign = element.textAlign as CanvasTextAlign;
 
         // Canvas does not support multiline text by default

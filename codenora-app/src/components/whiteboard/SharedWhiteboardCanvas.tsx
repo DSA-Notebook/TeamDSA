@@ -57,6 +57,10 @@ export const SharedWhiteboardCanvas = forwardRef<
     canvasOverlay,
     className = "",
     theme = "light",
+    headlessChrome = false,
+    gridModeEnabled,
+    objectsSnapModeEnabled,
+    onCanvasContextMenu,
     ownerDocument,
   } = props;
 
@@ -278,10 +282,13 @@ export const SharedWhiteboardCanvas = forwardRef<
         viewModeEnabled={config.viewModeEnabled}
         interaction={config.interaction}
         activeTool={config.activeTool}
-        ui={config.ui}
+        ui={headlessChrome ? false : config.ui}
         UIOptions={config.UIOptions}
         userToFollow={userToFollow as any}
         theme={theme}
+        gridModeEnabled={gridModeEnabled}
+        objectsSnapModeEnabled={objectsSnapModeEnabled}
+        onCanvasContextMenu={onCanvasContextMenu}
         detectScroll={false}
         handleKeyboardGlobally={true}
         autoFocus={!config.viewModeEnabled}

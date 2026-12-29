@@ -67,6 +67,7 @@ export interface PaletteDragPayload {
 export interface DsaComponentPaletteProps {
   isOpen: boolean;
   onToggleOpen: (open: boolean) => void;
+  hideFloatingTrigger?: boolean;
   dsaState: DsaNotebookState | null;
   onExecuteAction: (
     toolName: string,
@@ -763,6 +764,7 @@ const NOTE_KIND_MAP: Partial<
 export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
   isOpen,
   onToggleOpen,
+  hideFloatingTrigger = false,
   dsaState,
   onExecuteAction,
   onInsertNotebookBlock,
@@ -1253,17 +1255,19 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
 
   return (
     <div ref={panelRef}>
-      <button
-        type="button"
-        className="book-trigger book-insert"
-        data-testid="dsa-palette-toggle"
-        aria-label={isOpen ? "Close insert menu" : "Insert structure or block"}
-        aria-expanded={isOpen}
-        title="Insert structures, blocks, notes or patterns"
-        onClick={() => onToggleOpen(!isOpen)}
-      >
-        <NotebookIcon name="plus" size={21} />
-      </button>
+      {!hideFloatingTrigger && (
+        <button
+          type="button"
+          className="book-trigger book-insert"
+          data-testid="dsa-palette-toggle"
+          aria-label={isOpen ? "Close insert menu" : "Insert structure or block"}
+          aria-expanded={isOpen}
+          title="Insert structures, blocks, notes or patterns"
+          onClick={() => onToggleOpen(!isOpen)}
+        >
+          <NotebookIcon name="plus" size={21} />
+        </button>
+      )}
       {isOpen && (
         <aside
           data-testid="dsa-component-palette"

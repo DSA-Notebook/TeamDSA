@@ -4295,6 +4295,18 @@ class App extends React.Component<AppProps, AppState> {
       this.setState({ theme: this.props.theme });
     }
 
+    if (prevProps.gridModeEnabled !== this.props.gridModeEnabled) {
+      this.setState({
+        gridModeEnabled: Boolean(this.props.gridModeEnabled),
+      });
+    }
+
+    if (prevProps.objectsSnapModeEnabled !== this.props.objectsSnapModeEnabled) {
+      this.setState({
+        objectsSnapModeEnabled: Boolean(this.props.objectsSnapModeEnabled),
+      });
+    }
+
     this.excalidrawContainerRef.current?.classList.toggle(
       "theme--dark",
       this.state.theme === THEME.DARK,
@@ -7118,6 +7130,18 @@ class App extends React.Component<AppProps, AppState> {
       event,
       this.state,
     );
+
+    const doubleClickHit = this.getElementAtPosition(sceneX, sceneY, {
+      preferSelected: true,
+      includeLockedElements: true,
+    });
+    if (
+      doubleClickHit?.customData?.isDsaMcp ||
+      selectedElements.some((el) => el.customData?.isDsaMcp)
+    ) {
+      // Managed DSA structures handle inline value/title editing via their own overlays
+      return;
+    }
 
     if (selectedElements.length === 1 && isLinearElement(selectedElements[0])) {
       const selectedLinearElement: ExcalidrawLinearElement =
@@ -13352,6 +13376,22 @@ class App extends React.Component<AppProps, AppState> {
         showHyperlinkPopup: false,
       },
       () => {
+        if (this.props.onCanvasContextMenu) {
+          const handled = this.props.onCanvasContextMenu({
+            clientX: event.clientX,
+            clientY: event.clientY,
+            sceneX: x,
+            sceneY: y,
+            hitElement: element ?? null,
+            selectedElements: this.scene.getSelectedElements(this.state),
+          });
+          if (handled) {
+            if (this.state.contextMenu) {
+              this.setState({ contextMenu: null });
+            }
+            return;
+          }
+        }
         this.setState({
           contextMenu: { top, left, items: this.getContextMenuItems(type) },
         });

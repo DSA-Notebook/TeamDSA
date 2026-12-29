@@ -109,6 +109,7 @@ function renderStructure(
                   ))}
                 </div>
                 <div
+                  data-highlight={hl}
                   className={`nb-mp-cell ${hl === "eliminated" ? "nb-mp-cell--elim" : ""}`}
                   style={
                     hlStyle
@@ -158,6 +159,7 @@ function renderStructure(
                     ))}
                   </div>
                   <div
+                    data-highlight={hl}
                     className="nb-mp-cell nb-mp-cell--node"
                     style={
                       hlStyle

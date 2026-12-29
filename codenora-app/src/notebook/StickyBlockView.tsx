@@ -63,6 +63,7 @@ export function StickyBlockView({
     <div
       key={block.id}
       data-notebook-block={block.id}
+      data-category={block.category}
       data-testid={`nb-block-sticky-${block.id}`}
       className={`nb-block nb-block--sticky ${
         isSelected ? "nb-block--selected" : ""

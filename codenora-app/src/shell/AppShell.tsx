@@ -11,14 +11,34 @@ import {defaultPreferences, type StudentPreferences} from "../../../server/dsa/s
  */
 
 import "./NotebookLayout.scss";
+import "./UnifiedStudio.scss";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import type { AppExperienceMode, AppUserProfile, AppShellProps } from "./types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import type { ExcalidrawElement } from "@excalidraw/element/types";
 import { TeacherStudio } from "../teacher/TeacherStudio";
 import { StudentSpace } from "../student/StudentSpace";
 import { SharedWhiteboardCanvas } from "../components/whiteboard/SharedWhiteboardCanvas";
-import { WhiteboardPagesBar } from "../components/whiteboard/WhiteboardPagesBar";
+import {
+  WhiteboardPagesBar,
+  type WhiteboardPageActions,
+} from "../components/whiteboard/WhiteboardPagesBar";
 import { NotebookWorkspaceBar } from "../components/whiteboard/NotebookWorkspaceBar";
+import { UnifiedBottomDock } from "../studio/UnifiedBottomDock";
+import { UnifiedCornerControls } from "../studio/UnifiedCornerControls";
+import { UnifiedShapeStyleBar } from "../studio/UnifiedShapeStyleBar";
+import {
+  UnifiedContextMenu,
+  DSA_HIGHLIGHT_MENU_OPTIONS,
+  type StudioContextMenuItem,
+} from "../studio/UnifiedContextMenu";
+import {
+  UnifiedCommandPalette,
+  type StudioCommandItem,
+} from "../studio/UnifiedCommandPalette";
+import { UnifiedShortcutsModal } from "../studio/UnifiedShortcutsModal";
+import { DsaInlineValueEditOverlay } from "../dsa-mcp/DsaInlineValueEditOverlay";
+import { newElementWith } from "@excalidraw/element";
 import { AuthPortal } from "../platform/auth/AuthPortal";
 import { SmartZeroProfileDropdown } from "../platform/auth/SmartZeroProfileDropdown";
 import { usePlatformAuth } from "../platform/context/PlatformAuthContext";
@@ -227,6 +247,138 @@ const NotebookShell: React.FC<AppShellProps> = ({
   const [standaloneApi, setStandaloneApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const [guestAssociationBannerDismissed, setGuestAssociationBannerDismissed] = useState<boolean>(false);
   const [notebooksVersion, setNotebooksVersion] = useState<number>(0);
+
+  // Unified Studio state: theme, grid, snap, command palette, shortcuts, context menu, live tool/zoom/selection
+  const [appTheme, setAppTheme] = useState<"light" | "dark">(() => {
+    try {
+      const saved =
+        win?.localStorage?.getItem("dsa-notebook-theme") ||
+        win?.localStorage?.getItem("excalidraw-theme");
+      if (saved === "dark" || saved === "light") return saved;
+    } catch {}
+    return "light";
+  });
+  const [gridModeEnabled, setGridModeEnabled] = useState<boolean>(false);
+  const [objectsSnapModeEnabled, setObjectsSnapModeEnabled] = useState<boolean>(true);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
+  const [activeCanvasTool, setActiveCanvasTool] = useState<string>("selection");
+  const [zoomPercent, setZoomPercent] = useState<number>(100);
+  const [selectedRawElements, setSelectedRawElements] = useState<readonly ExcalidrawElement[]>([]);
+  const [contextMenuState, setContextMenuState] = useState<{
+    open: boolean;
+    clientX: number;
+    clientY: number;
+    sceneX: number;
+    sceneY: number;
+    hitElement: ExcalidrawElement | null;
+  }>({
+    open: false,
+    clientX: 0,
+    clientY: 0,
+    sceneX: 0,
+    sceneY: 0,
+    hitElement: null,
+  });
+  const pageActionsRef = useRef<WhiteboardPageActions | null>(null);
+  const lastToolRef = useRef<string>("selection");
+  const lastZoomRef = useRef<number>(100);
+  const lastSelectedKeyRef = useRef<string>("");
+
+  // Sync theme to document root & localStorage cleanly (no FOUC, full Light/Dark parity)
+  useEffect(() => {
+    if (!doc) return;
+    doc.documentElement.dataset.theme = appTheme;
+    doc.documentElement.style.colorScheme = appTheme;
+    doc.documentElement.classList.toggle("dark", appTheme === "dark");
+    try {
+      win?.localStorage?.setItem("dsa-notebook-theme", appTheme);
+      win?.localStorage?.setItem("excalidraw-theme", appTheme);
+    } catch {}
+  }, [appTheme, doc, win]);
+
+  // Subscribe to Excalidraw tool, zoom, and selection changes with equality guards (zero render churn)
+  useEffect(() => {
+    if (!standaloneApi || mode !== "whiteboard") return;
+    const syncState = () => {
+      if (standaloneApi.isDestroyed) return;
+      const appState = standaloneApi.getAppState?.();
+      if (!appState) return;
+      const nextTool = appState.activeTool?.type || "selection";
+      if (nextTool !== lastToolRef.current) {
+        lastToolRef.current = nextTool;
+        setActiveCanvasTool(nextTool);
+      }
+      const nextZoom = Math.round((appState.zoom?.value || 1) * 100);
+      if (nextZoom !== lastZoomRef.current) {
+        lastZoomRef.current = nextZoom;
+        setZoomPercent(nextZoom);
+      }
+      const selIds = appState.selectedElementIds || {};
+      const activeIds = Object.keys(selIds).filter((id) => selIds[id]);
+      if (activeIds.length === 0) {
+        if (lastSelectedKeyRef.current !== "") {
+          lastSelectedKeyRef.current = "";
+          setSelectedRawElements([]);
+        }
+      } else {
+        const idSet = new Set(activeIds);
+        const matched = standaloneApi
+          .getSceneElements()
+          .filter((el) => !el.isDeleted && idSet.has(el.id));
+        const selKey = matched
+          .map((el) => `${el.id}:${el.version}:${el.locked ? 1 : 0}`)
+          .sort()
+          .join(",");
+        if (selKey !== lastSelectedKeyRef.current) {
+          lastSelectedKeyRef.current = selKey;
+          setSelectedRawElements(matched);
+        }
+      }
+    };
+    syncState();
+    const unsubChange = standaloneApi.onChange?.(() => syncState());
+    const unsubScroll = standaloneApi.onScrollChange?.((_sx, _sy, z) => {
+      const nextZoom = Math.round((z?.value || 1) * 100);
+      if (nextZoom !== lastZoomRef.current) {
+        lastZoomRef.current = nextZoom;
+        setZoomPercent(nextZoom);
+      }
+    });
+    return () => {
+      if (typeof unsubChange === "function") unsubChange();
+      if (typeof unsubScroll === "function") unsubScroll();
+    };
+  }, [standaloneApi, mode]);
+
+  // Global Command Palette (Ctrl/⌘+K) and Shortcuts (?) listeners
+  useEffect(() => {
+    if (mode !== "whiteboard" || !doc) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsCommandPaletteOpen((v) => !v);
+        return;
+      }
+      if (!mod && !e.altKey && e.key === "?") {
+        const target = e.target as HTMLElement | null;
+        if (
+          target?.closest?.(
+            "input, textarea, select, [contenteditable='true'], [role='dialog']",
+          )
+        ) {
+          return;
+        }
+        e.preventDefault();
+        setIsShortcutsOpen(true);
+      }
+    };
+    doc.addEventListener("keydown", onKey, true);
+    return () => doc.removeEventListener("keydown", onKey, true);
+  }, [mode, doc]);
 
   // Active multi-notebook state (auto-creates Notebook 1 when entering whiteboard directly)
   const [activeNotebook, setActiveNotebook] = useState<NotebookRecord | null>(() => {
@@ -576,6 +728,13 @@ const NotebookShell: React.FC<AppShellProps> = ({
   }, [notice, standaloneApi, win]);
 
   const insertComponent: typeof dsaMcpStatus.executeDsaAction = (tool, args, point) => {
+    // Clear any raw Excalidraw shape selection so UnifiedShapeStyleBar dismisses immediately
+    if (standaloneApi && !standaloneApi.isDestroyed) {
+      const sel = standaloneApi.getAppState?.()?.selectedElementIds;
+      if (sel && Object.values(sel).some(Boolean)) {
+        standaloneApi.updateScene({ appState: { selectedElementIds: {} } });
+      }
+    }
     if (tool === "load_pattern" && activeNotebook && addPageRef.current &&
         (notebookBlocks.length || standaloneApi?.getSceneElements().length || (dsaMcpStatus.dsaState?.version ?? 1) > 1)) {
       try {
@@ -1281,6 +1440,7 @@ const NotebookShell: React.FC<AppShellProps> = ({
   return (
     <div
       ref={containerRef}
+      data-theme={mode === "whiteboard" ? appTheme : "light"}
       data-reduced-motion={preferences.reducedMotion}
       className={`smart-zero-app-shell ${className}`}
       data-testid="smart-zero-app-shell"
@@ -1289,7 +1449,10 @@ const NotebookShell: React.FC<AppShellProps> = ({
         display: "flex",
         flexDirection: "column",
         height: "100vh",
-        background: SZ_GLASS.stageBg,
+        background:
+          mode === "whiteboard"
+            ? "var(--studio-canvas-bg, #f8fafc)"
+            : SZ_GLASS.stageBg,
         fontFamily: SZ_GLASS.fontSans,
       }}
     >
@@ -1297,7 +1460,7 @@ const NotebookShell: React.FC<AppShellProps> = ({
       <header
         data-testid="app-shell-navbar"
         data-notebook={mode === "whiteboard" ? "true" : undefined}
-        className={mode === "home" ? undefined : "sz-glass-primary"}
+        className={mode === "home" || mode === "whiteboard" ? undefined : "sz-glass-primary"}
         style={
           mode === "home"
             ? {
@@ -1338,15 +1501,41 @@ const NotebookShell: React.FC<AppShellProps> = ({
                 borderTop: "none",
                 borderLeft: "none",
                 borderRight: "none",
-                borderBottom: "1px solid #e4e4e7",
-                background: "rgba(255, 255, 255, 0.94)",
+                borderBottom: "1px solid var(--studio-border, #e4e4e7)",
+                background: "var(--studio-surface, rgba(255, 255, 255, 0.94))",
+                color: "var(--studio-text, #18181b)",
                 boxShadow: "none",
                 flexShrink: 0,
               }
         }
       >
-        {/* Left: Compact Brand + Document Workspace Controls */}
+        {/* Left: Sidebar toggle + Compact Brand + Document Workspace Controls */}
         <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0, pointerEvents: "auto" }}>
+          {mode === "whiteboard" && (
+            <button
+              type="button"
+              className="studio-header-icon-btn"
+              data-testid="notebook-outline-toggle"
+              aria-expanded={isOutlineOpen}
+              aria-label="Pages and outline"
+              title="Pages & outline"
+              onClick={() => {
+                setIsOutlineOpen((open) => {
+                  const next = !open;
+                  if (next && (win?.innerWidth ?? 1280) <= 980) {
+                    setIsPaletteOpen(false);
+                    setIsVarPanelOpen(false);
+                  }
+                  return next;
+                });
+              }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <line x1="9" y1="4" x2="9" y2="20" />
+              </svg>
+            </button>
+          )}
           <button
             type="button"
             data-testid="app-shell-brand-btn"
@@ -1371,7 +1560,7 @@ const NotebookShell: React.FC<AppShellProps> = ({
               style={{
                 fontSize: mode === "home" ? "15px" : "13.5px",
                 fontWeight: mode === "home" ? 800 : 600,
-                color: "#18181b",
+                color: mode === "home" ? "#18181b" : "var(--studio-text, #18181b)",
                 letterSpacing: "-0.02em",
                 lineHeight: 1.1,
                 whiteSpace: "nowrap",
@@ -1383,7 +1572,7 @@ const NotebookShell: React.FC<AppShellProps> = ({
 
           {mode === "whiteboard" && activeNotebook && (
             <>
-              <span aria-hidden="true" style={{ color: "#d4d4d8", fontSize: "14px" }}>
+              <span aria-hidden="true" style={{ color: "var(--studio-border-strong, #d4d4d8)", fontSize: "14px" }}>
                 /
               </span>
               <NotebookWorkspaceBar
@@ -1413,6 +1602,60 @@ const NotebookShell: React.FC<AppShellProps> = ({
                     return next;
                   })
                 }
+                theme={appTheme}
+                onToggleTheme={() => setAppTheme((t) => (t === "dark" ? "light" : "dark"))}
+                gridModeEnabled={gridModeEnabled}
+                onToggleGrid={() => setGridModeEnabled((g) => !g)}
+                objectsSnapModeEnabled={objectsSnapModeEnabled}
+                onToggleSnap={() => setObjectsSnapModeEnabled((s) => !s)}
+                onOpenShortcuts={() => setIsShortcutsOpen(true)}
+                onClearPage={() => {
+                  const current = activeNotebookRef.current;
+                  const targetPage = current?.pages.find((p) => p.id === activePageId);
+                  const prevBlocks = targetPage?.notebookBlocks ?? [];
+                  const prevDsa = dsaMcpStatus.dsaState;
+                  const hasElements = Boolean(standaloneApi?.getSceneElements().length);
+                  const emptyDsa = new DsaStateEngine(
+                    current?.id || "default",
+                    activePageId,
+                  ).getSnapshot();
+                  unifiedHistory.recordCompound(
+                    {
+                      canvas: hasElements,
+                      dsa: prevDsa
+                        ? {
+                            before: prevDsa,
+                            after: emptyDsa,
+                            beforeLayout: {},
+                            afterLayout: {},
+                          }
+                        : undefined,
+                      blocks: prevBlocks.length
+                        ? { before: prevBlocks, after: [] }
+                        : undefined,
+                    },
+                    () => {
+                      if (standaloneApi && !standaloneApi.isDestroyed) {
+                        const cleared = standaloneApi
+                          .getSceneElementsIncludingDeleted()
+                          .filter((el) => !el.customData?.isDsaMcp)
+                          .map((el) => newElementWith(el, { isDeleted: true }));
+                        standaloneApi.updateScene({
+                          elements: cleared,
+                          appState: { selectedElementIds: {} },
+                          captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+                        });
+                      }
+                      if (prevDsa) {
+                        dsaMcpStatus.applyHistorySnapshot(emptyDsa, {});
+                      }
+                      if (prevBlocks.length) {
+                        persistNotebookBlocks([]);
+                        dsaMcpStatus.syncNotebookBlocks([]);
+                      }
+                    },
+                  );
+                }}
                 ownerDocument={doc}
                 ownerWindow={win}
               />
@@ -1446,7 +1689,7 @@ const NotebookShell: React.FC<AppShellProps> = ({
                 border: "none",
                 cursor: "pointer",
                 backgroundColor: "transparent",
-                color: "#71717a",
+                color: "var(--studio-text-secondary, #71717a)",
                 whiteSpace: "nowrap",
               }}
             >
@@ -1536,10 +1779,46 @@ const NotebookShell: React.FC<AppShellProps> = ({
           </nav>
         )}
 
-        {/* Right: Compact AI Status & Account */}
+        {/* Right: Quick Search, Theme, AI Status & Account */}
         <div style={{ display: "flex", alignItems: "center", gap: "8px", pointerEvents: "auto", flexShrink: 0 }}>
           {mode === "whiteboard" && (
-            <McpStatusWidget
+            <>
+              <button
+                type="button"
+                className="studio-header-cmd-btn"
+                data-testid="studio-cmd-trigger"
+                aria-label="Open command palette"
+                title="Search commands, structures & pages (Ctrl/⌘+K)"
+                onClick={() => setIsCommandPaletteOpen(true)}
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <line x1="20" y1="20" x2="16.2" y2="16.2" />
+                </svg>
+                <span>Search</span>
+                <kbd>⌘K</kbd>
+              </button>
+              <button
+                type="button"
+                className="studio-header-icon-btn"
+                data-testid="studio-theme-toggle"
+                aria-pressed={appTheme === "dark"}
+                aria-label={appTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                title={appTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                onClick={() => setAppTheme((t) => (t === "dark" ? "light" : "dark"))}
+              >
+                {appTheme === "dark" ? (
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+                  </svg>
+                ) : (
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                  </svg>
+                )}
+              </button>
+              <McpStatusWidget
               status={dsaMcpStatus}
               notebookTitle={activeNotebook?.title}
               isOpen={isMcpModalOpen}
@@ -1557,6 +1836,7 @@ const NotebookShell: React.FC<AppShellProps> = ({
               ownerDocument={doc}
               ownerWindow={win}
             />
+            </>
           )}
 
           {(mode === "teacher" || mode === "student") && (
@@ -1988,9 +2268,24 @@ const NotebookShell: React.FC<AppShellProps> = ({
                     key={activeNotebook.id}
                     role="teacher"
                     mode="lecture"
+                    headlessChrome={true}
+                    theme={appTheme}
+                    gridModeEnabled={gridModeEnabled}
+                    objectsSnapModeEnabled={objectsSnapModeEnabled}
                     initialElements={initialNotebookElements}
                     onSceneChange={handleWhiteboardSceneChange}
                     onExcalidrawAPI={(api) => setStandaloneApi(api)}
+                    onCanvasContextMenu={({ clientX, clientY, sceneX, sceneY, hitElement }) => {
+                      setContextMenuState({
+                        open: true,
+                        clientX,
+                        clientY,
+                        sceneX,
+                        sceneY,
+                        hitElement: hitElement ?? null,
+                      });
+                      return true;
+                    }}
                     canvasOverlay={
                       <NotebookCanvasLayer
                         preferredLanguage={preferences.preferredLanguage}
@@ -2133,11 +2428,8 @@ const NotebookShell: React.FC<AppShellProps> = ({
                     </div>
                   )}
 
-                  <button type="button" className="book-trigger book-write" data-testid="notebook-write"
-                    aria-keyshortcuts="Alt+N" title="Write a note (Alt + N)" onClick={startWriting}>
-                    <NotebookIcon name="write"/> Write
-                  </button>
                   <NotebookOutlineSidebar
+                    hideFloatingTrigger={true}
                     onOrganize={!workspace.related?workspace.organize:undefined}
                     isOpen={isOutlineOpen}
                     onToggleOpen={(open) => {
@@ -2151,9 +2443,35 @@ const NotebookShell: React.FC<AppShellProps> = ({
                     pages={activeNotebook.pages}
                     activePageId={activePageId}
                     blocks={notebookBlocks}
+                    dsaState={dsaMcpStatus.dsaState}
                     onSelectPage={(pageId) => {
                       if ((win?.innerWidth ?? 1280) <= 980) setIsOutlineOpen(false);
                       switchPageRef.current?.(pageId);
+                    }}
+                    onRenamePage={(pageId, name) => pageActionsRef.current?.renamePage(pageId, name)}
+                    onDuplicatePage={(pageId) => pageActionsRef.current?.duplicatePage(pageId)}
+                    onDeletePage={(pageId) => pageActionsRef.current?.deletePage(pageId)}
+                    onFocusStructure={(structureId) => {
+                      if (!standaloneApi || standaloneApi.isDestroyed) return;
+                      const els = standaloneApi
+                        .getSceneElements()
+                        .filter((el) => !el.isDeleted && el.customData?.dsaStructureId === structureId);
+                      if (!els.length) return;
+                      const minX = Math.min(...els.map((e) => e.x));
+                      const minY = Math.min(...els.map((e) => e.y));
+                      const maxX = Math.max(...els.map((e) => e.x + e.width));
+                      const maxY = Math.max(...els.map((e) => e.y + e.height));
+                      const sel: Record<string, true> = {};
+                      els.forEach((e) => {
+                        sel[e.id] = true;
+                      });
+                      standaloneApi.updateScene({ appState: { selectedElementIds: sel } });
+                      revealNotebookArea(
+                        standaloneApi,
+                        { x: minX, y: minY, width: Math.max(40, maxX - minX), height: Math.max(40, maxY - minY) },
+                        { force: true, outline: isOutlineOpen, panel: isPaletteOpen || isVarPanelOpen },
+                      );
+                      if ((win?.innerWidth ?? 1280) <= 980) setIsOutlineOpen(false);
                     }}
                     onAddPage={() => {
                       if ((win?.innerWidth ?? 1280) <= 980) setIsOutlineOpen(false);
@@ -2192,7 +2510,16 @@ const NotebookShell: React.FC<AppShellProps> = ({
                     ownerWindow={win}
                   />
 
+                  <DsaInlineValueEditOverlay
+                    excalidrawAPI={standaloneApi}
+                    dsaState={dsaMcpStatus.dsaState}
+                    onExecuteAction={dsaMcpStatus.executeDsaAction}
+                    ownerDocument={doc}
+                    ownerWindow={win}
+                  />
+
                   <DsaComponentPalette
+                    hideFloatingTrigger={true}
                     isOpen={isPaletteOpen}
                     onToggleOpen={(open) => {
                       setIsPaletteOpen(open);
@@ -2212,6 +2539,7 @@ const NotebookShell: React.FC<AppShellProps> = ({
                   />
 
                   <DsaVariablePointerPanel
+                    hideFloatingTrigger={true}
                     codeRequest={codeRequest}
                     isOpen={isVarPanelOpen}
                     onToggleOpen={(open) => {
@@ -2235,6 +2563,8 @@ const NotebookShell: React.FC<AppShellProps> = ({
                   />
 
                   <DsaContextualToolbar
+                    hideHistoryButtons={true}
+                    topOffset={12}
                     dsaState={dsaMcpStatus.dsaState}
                     canUndo={unifiedHistory.canUndo}
                     canRedo={unifiedHistory.canRedo}
@@ -2245,15 +2575,443 @@ const NotebookShell: React.FC<AppShellProps> = ({
                     ownerDocument={doc}
                   />
 
+                  <UnifiedShapeStyleBar
+                    excalidrawAPI={standaloneApi}
+                    selectedElements={selectedRawElements}
+                    rightPanelOpen={isVarPanelOpen || isPaletteOpen}
+                  />
+
+                  <UnifiedBottomDock
+                    excalidrawAPI={standaloneApi}
+                    activeToolType={activeCanvasTool}
+                    isPaletteOpen={isPaletteOpen}
+                    isVarPanelOpen={isVarPanelOpen}
+                    onTogglePalette={(open) => {
+                      setIsPaletteOpen(open);
+                      if (open) {
+                        setIsVarPanelOpen(false);
+                        setIsDevInspectorOpen(false);
+                        if ((win?.innerWidth ?? 1280) <= 980) setIsOutlineOpen(false);
+                      }
+                    }}
+                    onToggleVarPanel={(open) => {
+                      setIsVarPanelOpen(open);
+                      if (open) {
+                        setIsPaletteOpen(false);
+                        setIsDevInspectorOpen(false);
+                        if ((win?.innerWidth ?? 1280) <= 980) setIsOutlineOpen(false);
+                      }
+                    }}
+                    onStartWriting={startWriting}
+                    onInsertSection={() => handleInsertNotebookBlock("section")}
+                    onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+                    ownerDocument={doc}
+                    ownerWindow={win}
+                  />
+
+                  <UnifiedCornerControls
+                    canUndo={unifiedHistory.canUndo}
+                    canRedo={unifiedHistory.canRedo}
+                    onUndo={unifiedHistory.undo}
+                    onRedo={unifiedHistory.redo}
+                    pageIndex={Math.max(
+                      0,
+                      activeNotebook.pages.findIndex((p) => p.id === activePageId),
+                    )}
+                    pageCount={activeNotebook.pages.length}
+                    activePageName={currentPage?.name || "Page 1"}
+                    isOutlineOpen={isOutlineOpen}
+                    onToggleOutline={() => {
+                      setIsOutlineOpen((open) => {
+                        const next = !open;
+                        if (next && (win?.innerWidth ?? 1280) <= 980) {
+                          setIsPaletteOpen(false);
+                          setIsVarPanelOpen(false);
+                        }
+                        return next;
+                      });
+                    }}
+                    zoomPercent={zoomPercent}
+                    onZoomIn={() => {
+                      if (!standaloneApi || standaloneApi.isDestroyed) return;
+                      const z = Math.min(4, (standaloneApi.getAppState().zoom.value || 1) * 1.2);
+                      standaloneApi.updateScene({ appState: { zoom: { value: z as any } } });
+                    }}
+                    onZoomOut={() => {
+                      if (!standaloneApi || standaloneApi.isDestroyed) return;
+                      const z = Math.max(0.2, (standaloneApi.getAppState().zoom.value || 1) / 1.2);
+                      standaloneApi.updateScene({ appState: { zoom: { value: z as any } } });
+                    }}
+                    onResetZoom={() => {
+                      if (!standaloneApi || standaloneApi.isDestroyed) return;
+                      standaloneApi.updateScene({ appState: { zoom: { value: 1 as any } } });
+                    }}
+                    onFitToContent={() => {
+                      if (!standaloneApi || standaloneApi.isDestroyed) return;
+                      const boxes: Array<{ x: number; y: number; width: number; height: number }> = [];
+                      for (const el of standaloneApi.getSceneElements()) {
+                        if (!el.isDeleted) {
+                          boxes.push({ x: el.x, y: el.y, width: el.width, height: el.height });
+                        }
+                      }
+                      for (const b of notebookBlocks) {
+                        boxes.push(blockBounds(b));
+                      }
+                      if (!boxes.length) {
+                        standaloneApi.updateScene({
+                          appState: { scrollX: 0, scrollY: 0, zoom: { value: 1 as any } },
+                        });
+                        return;
+                      }
+                      const minX = Math.min(...boxes.map((b) => b.x));
+                      const minY = Math.min(...boxes.map((b) => b.y));
+                      const maxX = Math.max(...boxes.map((b) => b.x + b.width));
+                      const maxY = Math.max(...boxes.map((b) => b.y + b.height));
+                      revealNotebookArea(
+                        standaloneApi,
+                        {
+                          x: minX,
+                          y: minY,
+                          width: Math.max(80, maxX - minX),
+                          height: Math.max(80, maxY - minY),
+                        },
+                        { force: true, outline: isOutlineOpen, panel: isPaletteOpen || isVarPanelOpen },
+                      );
+                    }}
+                    onOpenShortcuts={() => setIsShortcutsOpen(true)}
+                  />
+
+                  <UnifiedContextMenu
+                    open={contextMenuState.open}
+                    clientX={contextMenuState.clientX}
+                    clientY={contextMenuState.clientY}
+                    onClose={() => setContextMenuState((s) => ({ ...s, open: false }))}
+                    ownerDocument={doc}
+                    ownerWindow={win}
+                    items={(() => {
+                      const hit = contextMenuState.hitElement;
+                      const items: StudioContextMenuItem[] = [];
+                      if (hit?.customData?.isDsaMcp) {
+                        const sid = hit.customData.dsaStructureId as string | undefined;
+                        const arrIdx = hit.customData.dsaIndex as number | undefined;
+                        const dsaNodeId = hit.customData.dsaNodeId as string | undefined;
+                        const varName = hit.customData.dsaVariableName as string | undefined;
+                        if (sid) {
+                          items.push({
+                            id: "dsa-add-pointer",
+                            label: "Attach pointer",
+                            onSelect: () => {
+                              const used = new Set(
+                                Object.values(dsaMcpStatus.dsaState?.pointers ?? {}).map((p) => p.name),
+                              );
+                              const name = ["i", "j", "k", "low", "mid", "high"].find((n) => !used.has(n)) ?? `p${used.size + 1}`;
+                              dsaMcpStatus.executeDsaAction("create_pointer", {
+                                name,
+                                structureId: sid,
+                                index: typeof arrIdx === "number" ? arrIdx : 0,
+                              });
+                            },
+                          });
+                          items.push({
+                            id: "dsa-duplicate",
+                            label: "Duplicate structure",
+                            onSelect: () => dsaMcpStatus.executeDsaAction("duplicate_structure", { structureId: sid }),
+                          });
+                          if (typeof arrIdx === "number") {
+                            DSA_HIGHLIGHT_MENU_OPTIONS.forEach((h, i) => {
+                              items.push({
+                                id: `dsa-hl-${h.style}`,
+                                label: h.label,
+                                dotColor: h.color,
+                                separatorBefore: i === 0,
+                                sectionLabel: i === 0 ? "Highlight" : undefined,
+                                onSelect: () =>
+                                  dsaMcpStatus.executeDsaAction("highlight_elements", {
+                                    arrayId: sid,
+                                    indices: [arrIdx],
+                                    style: h.style,
+                                  }),
+                              });
+                            });
+                          }
+                          items.push({
+                            id: "dsa-delete",
+                            label: "Delete structure",
+                            danger: true,
+                            separatorBefore: true,
+                            onSelect: () => dsaMcpStatus.executeDsaAction("remove_structure", { structureId: sid }),
+                          });
+                        } else if (dsaNodeId) {
+                          items.push({
+                            id: "dsa-node-dup",
+                            label: "Duplicate node",
+                            onSelect: () => dsaMcpStatus.executeDsaAction("duplicate_node", { nodeId: dsaNodeId }),
+                          });
+                          items.push({
+                            id: "dsa-node-del",
+                            label: "Delete node",
+                            danger: true,
+                            separatorBefore: true,
+                            onSelect: () => dsaMcpStatus.executeDsaAction("remove_node", { nodeId: dsaNodeId }),
+                          });
+                        } else if (varName) {
+                          items.push({
+                            id: "dsa-var-del",
+                            label: `Delete variable ${varName}`,
+                            danger: true,
+                            onSelect: () => dsaMcpStatus.executeDsaAction("remove_variable", { name: varName }),
+                          });
+                        }
+                        return items;
+                      }
+                      if (hit && standaloneApi && !standaloneApi.isDestroyed) {
+                        const selIds = new Set(
+                          Object.keys(standaloneApi.getAppState().selectedElementIds || {}).filter(
+                            (k) => standaloneApi.getAppState().selectedElementIds[k],
+                          ),
+                        );
+                        if (selIds.size === 0) selIds.add(hit.id);
+                        return [
+                          {
+                            id: "shape-duplicate",
+                            label: "Duplicate",
+                            shortcut: "⌘D",
+                            onSelect: () => {
+                              const els = standaloneApi.getSceneElementsIncludingDeleted();
+                              const toDup = els.filter((e) => selIds.has(e.id) && !e.isDeleted);
+                              const clones = toDup.map((el) => ({
+                                ...el,
+                                id: `${el.id}_dup_${Date.now().toString(36)}`,
+                                x: el.x + 20,
+                                y: el.y + 20,
+                                version: el.version + 1,
+                                versionNonce: Math.floor(Math.random() * 2147483647),
+                              }));
+                              const nextSel: Record<string, true> = {};
+                              clones.forEach((c) => {
+                                nextSel[c.id] = true;
+                              });
+                              standaloneApi.updateScene({
+                                elements: [...els, ...clones],
+                                appState: { selectedElementIds: nextSel },
+                                captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+                              });
+                            },
+                          },
+                          {
+                            id: "shape-front",
+                            label: "Bring to front",
+                            separatorBefore: true,
+                            onSelect: () => {
+                              const els = standaloneApi.getSceneElementsIncludingDeleted();
+                              const rest = els.filter((e) => !selIds.has(e.id));
+                              const target = els.filter((e) => selIds.has(e.id));
+                              standaloneApi.updateScene({
+                                elements: [...rest, ...target],
+                                captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+                              });
+                            },
+                          },
+                          {
+                            id: "shape-back",
+                            label: "Send to back",
+                            onSelect: () => {
+                              const els = standaloneApi.getSceneElementsIncludingDeleted();
+                              const rest = els.filter((e) => !selIds.has(e.id));
+                              const target = els.filter((e) => selIds.has(e.id));
+                              standaloneApi.updateScene({
+                                elements: [...target, ...rest],
+                                captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+                              });
+                            },
+                          },
+                          {
+                            id: "shape-lock",
+                            label: hit.locked ? "Unlock" : "Lock",
+                            onSelect: () => {
+                              const els = standaloneApi.getSceneElementsIncludingDeleted();
+                              standaloneApi.updateScene({
+                                elements: els.map((e) =>
+                                  selIds.has(e.id) ? newElementWith(e, { locked: !hit.locked }) : e,
+                                ),
+                                captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+                              });
+                            },
+                          },
+                          {
+                            id: "shape-delete",
+                            label: "Delete",
+                            shortcut: "Del",
+                            danger: true,
+                            separatorBefore: true,
+                            onSelect: () => {
+                              const els = standaloneApi.getSceneElementsIncludingDeleted();
+                              standaloneApi.updateScene({
+                                elements: els.map((e) =>
+                                  selIds.has(e.id) ? newElementWith(e, { isDeleted: true }) : e,
+                                ),
+                                appState: { selectedElementIds: {} },
+                                captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+                              });
+                            },
+                          },
+                        ];
+                      }
+                      return [
+                        {
+                          id: "canvas-write",
+                          label: "Write note here",
+                          shortcut: "T",
+                          onSelect: () =>
+                            handleInsertNotebookBlock("richtext", {
+                              preset: "write",
+                              dropClientPoint: {
+                                clientX: contextMenuState.clientX,
+                                clientY: contextMenuState.clientY,
+                              },
+                            }),
+                        },
+                        {
+                          id: "canvas-array",
+                          label: "Insert array here",
+                          onSelect: () =>
+                            insertComponent(
+                              "create_array",
+                              { values: [1, 2, 3, 4, 5], label: "nums" },
+                              {
+                                clientX: contextMenuState.clientX,
+                                clientY: contextMenuState.clientY,
+                              },
+                            ),
+                        },
+                        {
+                          id: "canvas-code",
+                          label: "Insert code block here",
+                          onSelect: () =>
+                            handleInsertNotebookBlock("code", {
+                              dropClientPoint: {
+                                clientX: contextMenuState.clientX,
+                                clientY: contextMenuState.clientY,
+                              },
+                            }),
+                        },
+                        {
+                          id: "canvas-section",
+                          label: "Add section here",
+                          shortcut: "S",
+                          onSelect: () =>
+                            handleInsertNotebookBlock("section", {
+                              dropClientPoint: {
+                                clientX: contextMenuState.clientX,
+                                clientY: contextMenuState.clientY,
+                              },
+                            }),
+                        },
+                        {
+                          id: "canvas-grid",
+                          label: gridModeEnabled ? "Hide grid" : "Show grid",
+                          separatorBefore: true,
+                          onSelect: () => setGridModeEnabled((g) => !g),
+                        },
+                        {
+                          id: "canvas-theme",
+                          label: appTheme === "dark" ? "Light mode" : "Dark mode",
+                          onSelect: () => setAppTheme((t) => (t === "dark" ? "light" : "dark")),
+                        },
+                      ];
+                    })()}
+                  />
+
+                  <UnifiedCommandPalette
+                    isOpen={isCommandPaletteOpen}
+                    onClose={() => setIsCommandPaletteOpen(false)}
+                    ownerDocument={doc}
+                    commands={(() => {
+                      const list: StudioCommandItem[] = [
+                        { id: "ins-array", label: "Array", group: "Insert DSA", keywords: "list nums", onExecute: () => insertComponent("create_array", { values: [2, 7, 11, 15], label: "nums" }) },
+                        { id: "ins-ll", label: "Linked list", group: "Insert DSA", keywords: "node singly", onExecute: () => insertComponent("create_linked_list", { values: [1, 2, 3, 4], label: "list" }) },
+                        { id: "ins-dll", label: "Doubly linked list", group: "Insert DSA", keywords: "prev next", onExecute: () => insertComponent("create_linked_list", { values: [1, 2, 3], doubly: true, label: "dll" }) },
+                        { id: "ins-stack", label: "Stack", group: "Insert DSA", keywords: "lifo push pop", onExecute: () => insertComponent("create_stack", { values: [10, 20, 30], label: "stack" }) },
+                        { id: "ins-queue", label: "Queue", group: "Insert DSA", keywords: "fifo bfs", onExecute: () => insertComponent("create_queue", { values: [10, 20, 30], label: "queue" }) },
+                        { id: "ins-tree", label: "Binary tree", group: "Insert DSA", keywords: "bst root node", onExecute: () => insertComponent("create_tree", { values: [10, 5, 15, 2, 7], label: "tree" }) },
+                        { id: "ins-graph", label: "Graph", group: "Insert DSA", keywords: "vertex edge bfs dfs", onExecute: () => insertComponent("create_graph", { nodes: ["A", "B", "C", "D"], edges: [{ from: "A", to: "B" }, { from: "A", to: "C" }, { from: "B", to: "D" }], label: "graph" }) },
+                        { id: "ins-dp", label: "DP table", group: "Insert DSA", keywords: "dynamic programming matrix grid", onExecute: () => insertComponent("create_dp_table", { rows: 4, cols: 4, label: "dp" }) },
+                        { id: "ins-hashmap", label: "Hash map", group: "Insert DSA", keywords: "dict map count", onExecute: () => insertComponent("create_hashmap", { entries: [{ key: "a", value: 1 }, { key: "b", value: 2 }], label: "map" }) },
+                        { id: "pat-two-ptr", label: "Pattern: Two pointers", group: "Insert DSA", keywords: "pattern template", onExecute: () => insertComponent("load_pattern", { pattern: "two_pointers" }) },
+                        { id: "pat-bsearch", label: "Pattern: Binary search", group: "Insert DSA", keywords: "pattern low mid high", onExecute: () => insertComponent("load_pattern", { pattern: "binary_search" }) },
+                        { id: "pat-window", label: "Pattern: Sliding window", group: "Insert DSA", keywords: "pattern subarray", onExecute: () => insertComponent("load_pattern", { pattern: "sliding_window" }) },
+                        { id: "note-write", label: "Write note", group: "Notes & templates", shortcut: "T", onExecute: startWriting },
+                        { id: "note-problem", label: "Problem statement", group: "Notes & templates", keywords: "leetcode prompt", onExecute: () => handleInsertNotebookBlock("problem") },
+                        { id: "note-code", label: "Code block", group: "Notes & templates", keywords: "python java cpp js", onExecute: () => handleInsertNotebookBlock("code") },
+                        { id: "note-section", label: "Section frame", group: "Notes & templates", shortcut: "S", keywords: "approach group", onExecute: () => handleInsertNotebookBlock("section") },
+                        { id: "note-mistake", label: "Mistake note", group: "Notes & templates", keywords: "bug sticky error", onExecute: () => handleInsertNotebookBlock("sticky", { preset: "mistake" }) },
+                        { id: "note-checklist", label: "Checklist", group: "Notes & templates", keywords: "todo edge cases", onExecute: () => handleInsertNotebookBlock("checklist") },
+                        { id: "tpl-problem", label: "Template: Problem sheet", group: "Notes & templates", onExecute: () => handleInsertNotebookTemplate("problem_sheet") },
+                      ];
+                      for (const p of activeNotebook.pages) {
+                        list.push({
+                          id: `page-${p.id}`,
+                          label: `Page: ${p.name}`,
+                          group: "Navigate",
+                          meta: p.id === activePageId ? "Current" : "Switch",
+                          onExecute: () => switchPageRef.current?.(p.id),
+                        });
+                      }
+                      for (const s of Object.values(dsaMcpStatus.dsaState?.structures ?? {})) {
+                        list.push({
+                          id: `struct-${s.id}`,
+                          label: `Focus ${s.label || s.id}`,
+                          group: "Navigate",
+                          meta: s.kind.replace("_", " "),
+                          onExecute: () => {
+                            if (!standaloneApi) return;
+                            const els = standaloneApi
+                              .getSceneElements()
+                              .filter((el) => !el.isDeleted && el.customData?.dsaStructureId === s.id);
+                            if (!els.length) return;
+                            const minX = Math.min(...els.map((e) => e.x));
+                            const minY = Math.min(...els.map((e) => e.y));
+                            const maxX = Math.max(...els.map((e) => e.x + e.width));
+                            const maxY = Math.max(...els.map((e) => e.y + e.height));
+                            revealNotebookArea(
+                              standaloneApi,
+                              { x: minX, y: minY, width: Math.max(40, maxX - minX), height: Math.max(40, maxY - minY) },
+                              { force: true, outline: isOutlineOpen, panel: isPaletteOpen || isVarPanelOpen },
+                            );
+                          },
+                        });
+                      }
+                      list.push(
+                        { id: "app-theme", label: appTheme === "dark" ? "Switch to light mode" : "Switch to dark mode", group: "Canvas & app", keywords: "theme dark light", onExecute: () => setAppTheme((t) => (t === "dark" ? "light" : "dark")) },
+                        { id: "app-grid", label: gridModeEnabled ? "Hide grid" : "Show grid", group: "Canvas & app", onExecute: () => setGridModeEnabled((g) => !g) },
+                        { id: "app-snap", label: objectsSnapModeEnabled ? "Disable object snapping" : "Enable object snapping", group: "Canvas & app", onExecute: () => setObjectsSnapModeEnabled((s) => !s) },
+                        { id: "app-trace", label: "Toggle variables & trace panel", group: "Canvas & app", shortcut: "F", onExecute: () => setIsVarPanelOpen((v) => !v) },
+                        { id: "app-outline", label: "Toggle pages & outline sidebar", group: "Canvas & app", onExecute: () => setIsOutlineOpen((v) => !v) },
+                        { id: "app-insert", label: "Toggle insert palette", group: "Canvas & app", shortcut: "D", onExecute: () => setIsPaletteOpen((v) => !v) },
+                        { id: "app-shortcuts", label: "Keyboard shortcuts", group: "Canvas & app", shortcut: "?", onExecute: () => setIsShortcutsOpen(true) },
+                      );
+                      return list;
+                    })()}
+                  />
+
+                  <UnifiedShortcutsModal
+                    isOpen={isShortcutsOpen}
+                    onClose={() => setIsShortcutsOpen(false)}
+                    ownerDocument={doc}
+                    ownerWindow={win}
+                  />
+
                   <DsaDeveloperInspector
                     isOpen={isDevInspectorOpen}
                     onClose={() => setIsDevInspectorOpen(false)}
                     status={dsaMcpStatus}
                   />
 
-                  {/* Whiteboard Pages Manager (Bottom-Left Drawer, clear of Excalidraw Zoom Bar) */}
+                  {/* Headless Whiteboard Pages State Manager (rendered inside Left Navigator) */}
                   <WhiteboardPagesBar
                     key={`pages-${activeNotebook.id}`}
+                    headless={true}
+                    pageActionsRef={pageActionsRef}
                     initialPageId={activePageId}
                     initialPages={activeNotebook.pages}
                     currentState={dsaMcpStatus.dsaState}
@@ -2276,7 +3034,7 @@ const NotebookShell: React.FC<AppShellProps> = ({
                     <div className="notebook-lesson-restore"
                       style={{
                         position: "absolute",
-                        bottom: "22px",
+                        bottom: "68px",
                         left: "50%",
                         transform: "translateX(-50%)",
                         zIndex: SZ_LAYERS.FLOATING_CONTROLS,
@@ -2299,17 +3057,17 @@ const NotebookShell: React.FC<AppShellProps> = ({
                           height: "30px",
                           padding: "0 12px",
                           borderRadius: "9999px",
-                          border: "1px solid #bfdbfe",
-                          background: "rgba(255, 255, 255, 0.96)",
-                          color: "#2563eb",
+                          border: "1px solid var(--studio-accent-border, #bfdbfe)",
+                          background: "var(--studio-surface, rgba(255, 255, 255, 0.96))",
+                          color: "var(--studio-accent-text, #2563eb)",
                           fontSize: "12px",
                           fontWeight: 600,
-                          boxShadow: "0 2px 10px rgba(9, 9, 11, 0.08)",
+                          boxShadow: "var(--studio-shadow-md, 0 2px 10px rgba(9, 9, 11, 0.08))",
                           cursor: "pointer",
                         }}
                       >
                         <span>{isLessonDismissed ? "Show timeline" : "Find lesson"}</span>
-                        <span style={{ color: "#71717a", fontWeight: 500 }}>
+                        <span style={{ color: "var(--studio-text-muted, #71717a)", fontWeight: 500 }}>
                           ({Math.max(1, dsaMcpStatus.learningSession.currentStepIndex + 1)}/
                           {dsaMcpStatus.learningSession.steps.length})
                         </span>
@@ -2323,7 +3081,7 @@ const NotebookShell: React.FC<AppShellProps> = ({
                       data-testid="dsa-empty-state"
                       style={{
                         position: "absolute",
-                        bottom: "28px",
+                        bottom: "70px",
                         left: "50%",
                         transform: "translateX(-50%)",
                         pointerEvents: "none",

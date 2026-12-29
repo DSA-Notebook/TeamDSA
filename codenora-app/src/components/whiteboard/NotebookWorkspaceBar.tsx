@@ -54,6 +54,14 @@ export interface NotebookWorkspaceBarProps {
   managerRef?: React.Ref<() => void>;
   onOpenClassroom?: () => void;
   onToggleDevInspector?: () => void;
+  theme?: "light" | "dark";
+  onToggleTheme?: () => void;
+  gridModeEnabled?: boolean;
+  onToggleGrid?: () => void;
+  objectsSnapModeEnabled?: boolean;
+  onToggleSnap?: () => void;
+  onClearPage?: () => void;
+  onOpenShortcuts?: () => void;
   ownerDocument?: Document;
   ownerWindow?: Window;
 }
@@ -72,9 +80,18 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
   managerRef,
   onOpenClassroom,
   onToggleDevInspector,
+  theme = "light",
+  onToggleTheme,
+  gridModeEnabled = false,
+  onToggleGrid,
+  objectsSnapModeEnabled = false,
+  onToggleSnap,
+  onClearPage,
+  onOpenShortcuts,
   ownerDocument,
   ownerWindow,
 }) => {
+  const [confirmClear, setConfirmClear] = useState(false);
   const win = ownerWindow || (typeof window !== "undefined" ? window : undefined);
   const doc = ownerDocument || (typeof document !== "undefined" ? document : undefined);
 
@@ -101,6 +118,12 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
   const [editingName, setEditingName] = useState("");
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [guestPendingCount, setGuestPendingCount] = useState<number>(0);
+
+  useEffect(() => {
+    if (!isMenuOpen) {
+      setConfirmClear(false);
+    }
+  }, [isMenuOpen]);
 
   useEffect(() => {
     if (!isMenuOpen || !doc) return;
@@ -338,7 +361,7 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
                 borderRadius: "6px",
                 fontSize: "12.5px",
                 fontWeight: 500,
-                color: "#18181b",
+                color: "var(--studio-text, #18181b)",
                 cursor: "pointer",
                 maxWidth: "150px",
                 overflow: "hidden",
@@ -389,8 +412,8 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
               padding: "0 6px",
               borderRadius: "6px",
               border: "1px solid transparent",
-              background: isMenuOpen && !settings ? "#f4f4f5" : "transparent",
-              color: "#52525b",
+              background: isMenuOpen && !settings ? "var(--studio-hover, #f4f4f5)" : "transparent",
+              color: "var(--studio-text-secondary, #52525b)",
               fontSize: "14px",
               fontWeight: 600,
               cursor: "pointer",
@@ -566,13 +589,168 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
                   Classroom
                 </button>
               )}
-              {onToggleDevInspector && (
+                {onToggleDevInspector && (
                 <>
+                  {(onToggleTheme || onToggleGrid || onToggleSnap || onOpenShortcuts || onClearPage) && (
+                    <>
+                      <hr
+                        aria-hidden="true"
+                        style={{
+                          border: "none",
+                          borderTop: "1px solid var(--studio-border, #f4f4f5)",
+                          margin: "3px 0",
+                        }}
+                      />
+                      <small className="nb-menu-label">Canvas &amp; view</small>
+                      {onToggleTheme && (
+                        <button
+                          type="button"
+                          role="menuitemcheckbox"
+                          aria-checked={theme === "dark"}
+                          data-testid="menu-toggle-theme-btn"
+                          onClick={() => {
+                            setIsMenuOpen(false);
+                            onToggleTheme();
+                          }}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            textAlign: "left",
+                            padding: "7px 10px",
+                            borderRadius: "6px",
+                            border: "none",
+                            background: "transparent",
+                            color: "var(--studio-text, #18181b)",
+                            fontSize: "12.5px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span>Dark mode</span>
+                          {theme === "dark" && (
+                            <span style={{ color: "var(--studio-accent, #2563eb)", fontWeight: 700 }}>✓</span>
+                          )}
+                        </button>
+                      )}
+                      {onToggleGrid && (
+                        <button
+                          type="button"
+                          role="menuitemcheckbox"
+                          aria-checked={gridModeEnabled}
+                          data-testid="menu-toggle-grid-btn"
+                          onClick={() => {
+                            setIsMenuOpen(false);
+                            onToggleGrid();
+                          }}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            textAlign: "left",
+                            padding: "7px 10px",
+                            borderRadius: "6px",
+                            border: "none",
+                            background: "transparent",
+                            color: "var(--studio-text, #18181b)",
+                            fontSize: "12.5px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span>Show grid</span>
+                          {gridModeEnabled && (
+                            <span style={{ color: "var(--studio-accent, #2563eb)", fontWeight: 700 }}>✓</span>
+                          )}
+                        </button>
+                      )}
+                      {onToggleSnap && (
+                        <button
+                          type="button"
+                          role="menuitemcheckbox"
+                          aria-checked={objectsSnapModeEnabled}
+                          data-testid="menu-toggle-snap-btn"
+                          onClick={() => {
+                            setIsMenuOpen(false);
+                            onToggleSnap();
+                          }}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            textAlign: "left",
+                            padding: "7px 10px",
+                            borderRadius: "6px",
+                            border: "none",
+                            background: "transparent",
+                            color: "var(--studio-text, #18181b)",
+                            fontSize: "12.5px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span>Snap to objects</span>
+                          {objectsSnapModeEnabled && (
+                            <span style={{ color: "var(--studio-accent, #2563eb)", fontWeight: 700 }}>✓</span>
+                          )}
+                        </button>
+                      )}
+                      {onOpenShortcuts && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="menu-shortcuts-btn"
+                          onClick={() => {
+                            setIsMenuOpen(false);
+                            onOpenShortcuts();
+                          }}
+                          style={{
+                            textAlign: "left",
+                            padding: "7px 10px",
+                            borderRadius: "6px",
+                            border: "none",
+                            background: "transparent",
+                            color: "var(--studio-text, #18181b)",
+                            fontSize: "12.5px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Keyboard shortcuts
+                        </button>
+                      )}
+                      {onClearPage && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="menu-clear-page-btn"
+                          onClick={() => {
+                            if (!confirmClear) {
+                              setConfirmClear(true);
+                              return;
+                            }
+                            setConfirmClear(false);
+                            setIsMenuOpen(false);
+                            onClearPage();
+                          }}
+                          style={{
+                            textAlign: "left",
+                            padding: "7px 10px",
+                            borderRadius: "6px",
+                            border: "none",
+                            background: confirmClear ? "var(--studio-danger-soft, #fef2f2)" : "transparent",
+                            color: "var(--studio-danger, #dc2626)",
+                            fontSize: "12.5px",
+                            fontWeight: confirmClear ? 600 : 400,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {confirmClear ? "Confirm clear page" : "Clear page"}
+                        </button>
+                      )}
+                    </>
+                  )}
                   <hr
                     aria-hidden="true"
                     style={{
                       border: "none",
-                      borderTop: "1px solid #f4f4f5",
+                      borderTop: "1px solid var(--studio-border, #f4f4f5)",
                       margin: "3px 0",
                     }}
                   />
@@ -594,14 +772,14 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
                       borderRadius: "6px",
                       border: "none",
                       background: "transparent",
-                      color: "#52525b",
+                      color: "var(--studio-text-secondary, #52525b)",
                       fontSize: "12.5px",
                       cursor: "pointer",
                     }}
                   >
                     <span>Developer inspector</span>
                     {isDevInspectorOpen && (
-                      <span style={{ color: "#2563eb", fontWeight: 700 }}>✓</span>
+                      <span style={{ color: "var(--studio-accent, #2563eb)", fontWeight: 700 }}>✓</span>
                     )}
                   </button>
                 </>

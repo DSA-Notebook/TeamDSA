@@ -957,6 +957,14 @@ export interface ExcalidrawProps {
     pointerDownState: PointerDownState,
   ) => void;
   onScrollChange?: (scrollX: number, scrollY: number, zoom: Zoom) => void;
+  onCanvasContextMenu?: (info: {
+    clientX: number;
+    clientY: number;
+    sceneX: number;
+    sceneY: number;
+    hitElement: NonDeletedExcalidrawElement | null;
+    selectedElements: readonly NonDeletedExcalidrawElement[];
+  }) => boolean | void;
   onUserFollow?: (payload: OnUserFollowedPayload) => void;
   children?: React.ReactNode;
   validateEmbeddable?:

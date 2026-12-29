@@ -96,6 +96,7 @@ export function ProblemBlockView({
           <button
             type="button"
             data-testid={`nb-problem-diff-${block.id}`}
+            data-difficulty={block.difficulty}
             className="nb-difficulty-pill"
             style={{
               background: diff.bg,
@@ -220,7 +221,7 @@ export function ProblemBlockView({
                 className="nb-textarea"
                 rows={3}
                 style={{
-                  border: "1px solid #e4e4e7",
+                  border: "1px solid var(--studio-border-strong, #e4e4e7)",
                   borderRadius: 6,
                   padding: "6px 8px",
                   fontSize: 12.5,
@@ -272,7 +273,7 @@ export function ProblemBlockView({
                 rows={2}
                 placeholder="Constraints (one per line)"
                 style={{
-                  border: "1px solid #e4e4e7",
+                  border: "1px solid var(--studio-border-strong, #e4e4e7)",
                   borderRadius: 6,
                   padding: "6px 8px",
                   fontSize: 11.5,
@@ -332,19 +333,19 @@ export function ProblemBlockView({
                     Example {idx + 1}
                   </div>
                   <div className="nb-problem-example-row">
-                    <span style={{ color: "#71717a", fontWeight: 600 }}>
+                    <span className="nb-problem-example-key">
                       Input
                     </span>
                     <code>{ex.input}</code>
                   </div>
                   <div className="nb-problem-example-row">
-                    <span style={{ color: "#71717a", fontWeight: 600 }}>
+                    <span className="nb-problem-example-key">
                       Output
                     </span>
                     <code>{ex.output}</code>
                   </div>
                   {ex.explanation && (
-                    <div style={{ fontSize: 11, color: "#52525b" }}>
+                    <div className="nb-problem-example-explanation">
                       {ex.explanation}
                     </div>
                   )}

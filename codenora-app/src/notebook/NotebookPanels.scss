@@ -1,15 +1,15 @@
 .book-trigger,
 .book-panel {
-  --ink: #202b3c;
-  --muted: #617087;
-  --line: #e4e9f0;
-  --hover: #f3f6fa;
-  --accent: #2459c7;
-  --selected: #eaf2ff;
+  --ink: var(--studio-text, #202b3c);
+  --muted: var(--studio-text-muted, #617087);
+  --line: var(--studio-border, #e4e9f0);
+  --hover: var(--studio-hover, #f3f6fa);
+  --accent: var(--studio-accent, #2459c7);
+  --selected: var(--studio-accent-soft, #eaf2ff);
   box-sizing: border-box;
   position: absolute;
   pointer-events: auto;
-  background: white;
+  background: var(--studio-surface-solid, white);
   color: var(--ink);
   border: 1px solid var(--line);
   font: 13px/1.45 Inter, system-ui, sans-serif;
@@ -57,15 +57,15 @@
 }
 .book-panel {
   z-index: 33;
-  top: 76px;
-  right: 62px;
+  top: 12px;
+  right: 12px;
+  max-height: calc(100% - 80px);
   width: 348px;
-  max-height: calc(100% - 152px);
   display: flex;
   flex-direction: column;
-  border-radius: 15px;
+  border-radius: 14px;
   overflow: hidden;
-  box-shadow: 0 12px 36px #1b335815, 0 2px 6px #1b33580a;
+  box-shadow: var(--studio-shadow-lg, 0 12px 36px #1b335815, 0 2px 6px #1b33580a);
   *,
   *::before,
   *::after {
@@ -264,11 +264,11 @@
   }
 }
 .book-outline {
-  top: 110px;
-  left: 60px;
+  top: 12px;
+  left: 12px;
   right: auto;
-  width: 312px;
-  max-height: calc(100% - 196px);
+  width: 296px;
+  max-height: calc(100% - 80px);
   h3 {
     padding-left: 6px;
   }

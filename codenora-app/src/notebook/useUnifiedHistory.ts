@@ -20,7 +20,31 @@ export type UnifiedHistoryEntry =
       after: NotebookBlock[];
       idsKey: string;
       timestamp: number;
+    }
+  | {
+      kind: "compound";
+      canvas?: boolean;
+      dsa?: {
+        before: DsaNotebookState;
+        after: DsaNotebookState;
+        beforeLayout: DsaLayoutOverrides;
+        afterLayout: DsaLayoutOverrides;
+      };
+      blocks?: {
+        before: NotebookBlock[];
+        after: NotebookBlock[];
+      };
+      timestamp: number;
     };
+
+export interface CompoundHistoryRecordInput {
+  canvas?: boolean;
+  dsa?: DsaHistoryRecordInput;
+  blocks?: {
+    before: readonly NotebookBlock[];
+    after: readonly NotebookBlock[];
+  };
+}
 
 export interface DsaHistoryRecordInput {
   before: DsaNotebookState;
@@ -166,6 +190,41 @@ export class UnifiedHistoryManager {
     });
   };
 
+  public recordCompound = (
+    input: CompoundHistoryRecordInput,
+    applyFn?: () => void,
+  ) => {
+    if (this.isApplying) return;
+    if (!input.canvas && !input.dsa && !input.blocks) return;
+    this.pushUndo({
+      kind: "compound",
+      canvas: input.canvas,
+      dsa: input.dsa
+        ? {
+            before: cloneValue(input.dsa.before),
+            after: cloneValue(input.dsa.after),
+            beforeLayout: cloneValue(input.dsa.beforeLayout),
+            afterLayout: cloneValue(input.dsa.afterLayout),
+          }
+        : undefined,
+      blocks: input.blocks
+        ? {
+            before: cloneValue([...input.blocks.before]),
+            after: cloneValue([...input.blocks.after]),
+          }
+        : undefined,
+      timestamp: this.now(),
+    });
+    if (applyFn) {
+      this.isApplying = true;
+      try {
+        applyFn();
+      } finally {
+        this.isApplying = false;
+      }
+    }
+  };
+
   public undo = (): boolean => {
     if (this.isApplying || this.undoStack.length === 0) return false;
     this.isApplying = true;
@@ -177,6 +236,28 @@ export class UnifiedHistoryManager {
           if (!applied) {
             continue;
           }
+          this.redoStack.push(entry);
+          this.emit();
+          return true;
+        }
+        if (entry.kind === "compound") {
+          let applied = false;
+          if (entry.dsa) {
+            this.callbacks.applyDsa(
+              cloneValue(entry.dsa.before),
+              cloneValue(entry.dsa.beforeLayout),
+            );
+            applied = true;
+          }
+          if (entry.blocks) {
+            this.callbacks.applyBlocks(cloneValue(entry.blocks.before));
+            applied = true;
+          }
+          if (entry.canvas) {
+            const canvasOk = this.callbacks.undoCanvas();
+            applied = applied || canvasOk;
+          }
+          if (!applied) continue;
           this.redoStack.push(entry);
           this.emit();
           return true;
@@ -213,6 +294,28 @@ export class UnifiedHistoryManager {
           if (!applied) {
             continue;
           }
+          this.undoStack.push(entry);
+          this.emit();
+          return true;
+        }
+        if (entry.kind === "compound") {
+          let applied = false;
+          if (entry.dsa) {
+            this.callbacks.applyDsa(
+              cloneValue(entry.dsa.after),
+              cloneValue(entry.dsa.afterLayout),
+            );
+            applied = true;
+          }
+          if (entry.blocks) {
+            this.callbacks.applyBlocks(cloneValue(entry.blocks.after));
+            applied = true;
+          }
+          if (entry.canvas) {
+            const canvasOk = this.callbacks.redoCanvas();
+            applied = applied || canvasOk;
+          }
+          if (!applied) continue;
           this.undoStack.push(entry);
           this.emit();
           return true;
@@ -361,6 +464,11 @@ export function useUnifiedHistory({
       manager.recordBlocks(before, after),
     [manager],
   );
+  const recordCompound = useCallback(
+    (input: CompoundHistoryRecordInput, applyFn?: () => void) =>
+      manager.recordCompound(input, applyFn),
+    [manager],
+  );
 
   return {
     canUndo: flags.canUndo,
@@ -370,5 +478,6 @@ export function useUnifiedHistory({
     clear,
     recordDsa,
     recordBlocks,
+    recordCompound,
   };
 }

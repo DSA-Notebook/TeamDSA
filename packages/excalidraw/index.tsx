@@ -89,6 +89,7 @@ const ExcalidrawBase = (props: ExcalidrawProps) => {
     activeTool,
     zenModeEnabled,
     gridModeEnabled,
+    objectsSnapModeEnabled,
     libraryReturnUrl,
     theme,
     name,
@@ -104,6 +105,7 @@ const ExcalidrawBase = (props: ExcalidrawProps) => {
     onPointerDown,
     onPointerUp,
     onScrollChange,
+    onCanvasContextMenu,
     onUserFollow,
     userToFollow,
     onDuplicate,
@@ -247,6 +249,7 @@ const ExcalidrawBase = (props: ExcalidrawProps) => {
           onPointerDown={onPointerDown}
           onPointerUp={onPointerUp}
           onScrollChange={onScrollChange}
+          onCanvasContextMenu={onCanvasContextMenu}
           onUserFollow={onUserFollow}
           userToFollow={userToFollow}
           onDuplicate={onDuplicate}

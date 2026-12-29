@@ -25,6 +25,7 @@ import {
   COLOR_PALETTE,
   LINE_POLYGON_POINT_MERGE_DISTANCE,
   applyDarkModeFilter,
+  applyDsaDarkModeColor,
   DEFAULT_STROKE_STREAMLINE,
 } from "@excalidraw/common";
 
@@ -196,6 +197,16 @@ export const generateRoughOptions = (
   continuousPath = false,
   isDarkMode: boolean = false,
 ): Options => {
+  const isDsaManaged = Boolean(element.customData?.isDsaMcp);
+  const resolveStroke = (c: string) =>
+    isDsaManaged
+      ? applyDsaDarkModeColor(c, "stroke", isDarkMode)
+      : applyDarkModeFilter(c, isDarkMode);
+  const resolveFill = (c: string) =>
+    isDsaManaged
+      ? applyDsaDarkModeColor(c, "fill", isDarkMode)
+      : applyDarkModeFilter(c, isDarkMode);
+
   const options: Options = {
     seed: element.seed,
     strokeLineDash:
@@ -219,7 +230,7 @@ export const generateRoughOptions = (
     fillWeight: element.strokeWidth / 2,
     hachureGap: element.strokeWidth * 4,
     roughness: adjustRoughness(element),
-    stroke: applyDarkModeFilter(element.strokeColor, isDarkMode),
+    stroke: resolveStroke(element.strokeColor),
     preserveVertices:
       continuousPath || element.roughness < ROUGHNESS.cartoonist,
   };
@@ -233,7 +244,7 @@ export const generateRoughOptions = (
       options.fillStyle = element.fillStyle;
       options.fill = isTransparent(element.backgroundColor)
         ? undefined
-        : applyDarkModeFilter(element.backgroundColor, isDarkMode);
+        : resolveFill(element.backgroundColor);
       if (element.type === "ellipse") {
         options.curveFitting = 1;
       }
@@ -246,7 +257,7 @@ export const generateRoughOptions = (
         options.fill =
           element.backgroundColor === "transparent"
             ? undefined
-            : applyDarkModeFilter(element.backgroundColor, isDarkMode);
+            : resolveFill(element.backgroundColor);
       }
       return options;
     }
@@ -381,7 +392,9 @@ const getArrowheadShapes = (
     return [];
   }
 
-  const strokeColor = applyDarkModeFilter(element.strokeColor, isDarkMode);
+  const strokeColor = element.customData?.isDsaMcp
+    ? applyDsaDarkModeColor(element.strokeColor, "stroke", isDarkMode)
+    : applyDarkModeFilter(element.strokeColor, isDarkMode);
   const backgroundFillColor = applyDarkModeFilter(
     canvasBackgroundColor,
     isDarkMode,

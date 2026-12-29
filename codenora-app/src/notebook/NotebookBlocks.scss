@@ -235,13 +235,12 @@
   border: 1px solid transparent;
   padding: 4px 6px;
   background: transparent;
-  transition: border-color 0.12s ease, background-color 0.12s ease;
 }
 
 .nb-block--heading:hover,
 .nb-block--richtext:hover {
-  border-color: #e4e4e7;
-  background: rgba(255, 255, 255, 0.48);
+  border-color: var(--studio-border, #e4e4e7);
+  background: var(--studio-hover, rgba(255, 255, 255, 0.48));
   cursor: grab;
 }
 
@@ -352,7 +351,7 @@
 .nb-rt-root {
   font-size: 13.5px;
   line-height: 1.56;
-  color: #18181b;
+  color: var(--studio-text, #18181b);
   user-select: text;
   word-break: break-word;
 }
@@ -386,7 +385,7 @@
 .nb-rt-h3 {
   font-size: 14px;
   font-weight: 700;
-  color: #27272a;
+  color: var(--studio-text, #27272a);
   margin: 2px 0 4px;
 }
 
@@ -501,6 +500,7 @@
   border-radius: 5px;
   font-size: 11px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -1229,6 +1229,17 @@
   font-size: 11px;
   color: #18181b;
   word-break: break-word;
+}
+
+.nb-problem-example-key {
+  color: #71717a;
+  font-weight: 600;
+}
+
+.nb-problem-example-explanation {
+  font-size: 11px;
+  line-height: 1.45;
+  color: #52525b;
 }
 
 .nb-problem-create-btn {

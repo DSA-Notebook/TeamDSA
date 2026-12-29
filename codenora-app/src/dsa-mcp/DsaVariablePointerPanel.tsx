@@ -27,6 +27,7 @@ export interface DsaVariablePointerPanelProps {
   codeRequest?: number;
   isOpen: boolean;
   onToggleOpen: (open: boolean) => void;
+  hideFloatingTrigger?: boolean;
   dsaState: DsaNotebookState | null;
   learningSession?: LearningSessionState | null;
   onExecuteAction: (
@@ -156,6 +157,7 @@ export const DsaVariablePointerPanel: React.FC<
   codeRequest,
   isOpen,
   onToggleOpen,
+  hideFloatingTrigger = false,
   dsaState,
   learningSession,
   onExecuteAction,
@@ -711,21 +713,23 @@ export const DsaVariablePointerPanel: React.FC<
 
   return (
     <div>
-      <button
-        type="button"
-        className="book-trigger book-fx"
-        data-testid="dsa-var-ptr-toggle"
-        aria-label={
-          isOpen
-            ? "Close variables and pointers"
-            : "Open variables and pointers"
-        }
-        aria-expanded={isOpen}
-        title="Variables, invariants, pointers, trace & code sync"
-        onClick={() => onToggleOpen(!isOpen)}
-      >
-        <NotebookIcon name="variable" size={20} />
-      </button>
+      {!hideFloatingTrigger && (
+        <button
+          type="button"
+          className="book-trigger book-fx"
+          data-testid="dsa-var-ptr-toggle"
+          aria-label={
+            isOpen
+              ? "Close variables and pointers"
+              : "Open variables and pointers"
+          }
+          aria-expanded={isOpen}
+          title="Variables, invariants, pointers, trace & code sync"
+          onClick={() => onToggleOpen(!isOpen)}
+        >
+          <NotebookIcon name="variable" size={20} />
+        </button>
+      )}
       {isOpen && (
         <aside
           className="book-panel book-inspector"

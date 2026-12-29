@@ -51,6 +51,13 @@ export interface AddPageOptions {
   notebookBlocks?: PageNotebookBlock[];
 }
 
+export interface WhiteboardPageActions {
+  renamePage: (pageId: string, name: string) => void;
+  duplicatePage: (pageId: string) => void;
+  deletePage: (pageId: string) => void;
+  reorderPage: (pageId: string, direction: -1 | 1) => void;
+}
+
 export interface WhiteboardPagesBarProps {
   excalidrawAPI: ExcalidrawImperativeAPI | null;
   lessonId?: string;
@@ -61,6 +68,8 @@ export interface WhiteboardPagesBarProps {
   currentNotebookBlocks?: readonly PageNotebookBlock[];
   addPageRef?: React.Ref<(input?: PageState | AddPageOptions) => void>;
   switchPageRef?: React.Ref<(pageId: string) => void>;
+  pageActionsRef?: React.Ref<WhiteboardPageActions>;
+  headless?: boolean;
   role?: "teacher" | "student" | "admin";
   canEditPages?: boolean;
   onActivePageChange?: (page: WhiteboardPage) => void;
@@ -126,6 +135,8 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
   currentNotebookBlocks,
   addPageRef,
   switchPageRef,
+  pageActionsRef,
+  headless = false,
   role = "teacher",
   canEditPages,
   onActivePageChange,
@@ -418,6 +429,41 @@ export const WhiteboardPagesBar: React.FC<WhiteboardPagesBarProps> = ({
     );
     setEditingPageId(null);
   };
+
+  React.useImperativeHandle(pageActionsRef, () => ({
+    renamePage: (pageId: string, name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      setPages((prev) =>
+        prev.map((p) =>
+          p.id === pageId
+            ? {
+                ...p,
+                name: trimmed,
+                approachLabel: p.approachLabel ? trimmed : undefined,
+                updatedAt: Date.now(),
+              }
+            : p,
+        ),
+      );
+    },
+    duplicatePage: (pageId: string) => {
+      const target = pages.find((p) => p.id === pageId);
+      if (!target) return;
+      handleDuplicatePage(target, { stopPropagation: () => {} } as React.MouseEvent);
+    },
+    deletePage: (pageId: string) => {
+      if (pages.length <= 1) return;
+      handleConfirmDelete(pageId, { stopPropagation: () => {} } as React.MouseEvent);
+    },
+    reorderPage: (pageId: string, direction: -1 | 1) => {
+      handleMovePage(pageId, direction, { stopPropagation: () => {} } as React.MouseEvent);
+    },
+  }));
+
+  if (headless) {
+    return null;
+  }
 
   return (
     <div
