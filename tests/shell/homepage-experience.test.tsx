@@ -96,7 +96,7 @@ describe("SMART ZERO Immersive Homepage Experience", () => {
     const heroSection = screen.getByTestId("home-opening-hero");
     const demoSection = screen.getByTestId("home-product-demo-section");
     const experiencesSection = screen.getByTestId("home-product-experiences");
-    const workspaceSection = screen.getByTestId("home-notebook-library");
+    expect(screen.queryByTestId("home-notebook-library")).toBeNull();
 
     expect(heroSection).toBeInTheDocument();
     expect(
@@ -137,10 +137,6 @@ describe("SMART ZERO Immersive Homepage Experience", () => {
         '[data-reactbits-component="Topography"]',
       ),
     ).toBeNull();
-    expect(
-      workspaceSection.querySelector('[data-reactbits-component="ShapeGrid"]'),
-    ).toBeNull();
-
     // Visual Notebook uses Shuffle; Interactive Classroom uses WarpText
     expect(
       experiencesSection.querySelectorAll(
@@ -158,12 +154,26 @@ describe("SMART ZERO Immersive Homepage Experience", () => {
   it("keeps the target and trace step when opening a demo and passes the chosen template", () => {
     const onStart = vi.fn();
     renderHomePage({ onStart });
-    fireEvent.change(screen.getByLabelText("Search target"), {
-      target: { value: "38" },
-    });
-    fireEvent.click(
-      within(screen.getByTestId("algorithm-playground")).getByRole("button", {
-        name: "Next step",
+    fireEvent.click(screen.getByText("Next step →"));
+    const board = screen
+      .getByTestId("algorithm-playground")
+      .querySelector(".landing-board");
+    fireEvent.click(screen.getByText("See code →"));
+    expect(board).toHaveAttribute("data-view", "Code");
+    fireEvent.click(screen.getByTestId("home-explore-demo-btn"));
+    expect(board).toHaveAttribute("data-view", "Visualization");
+    expect(
+      within(screen.getByTestId("algorithm-playground")).getByText(
+        "Step 2 / 3",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Edge cases"));
+    fireEvent.click(screen.getByText("Trace"));
+    fireEvent.click(screen.getByText("Try this notebook →"));
+    expect(onStart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        example: expect.objectContaining({ task: "Find 2 in a sorted array" }),
+        step: 1,
       }),
     );
     fireEvent.click(screen.getByText("Open in my notebook →"));
@@ -229,7 +239,7 @@ describe("SMART ZERO Immersive Homepage Experience", () => {
   });
 
   it("renders lazy-loaded Intelligence and Final Invitation sections cleanly", async () => {
-    const { props } = renderHomePage();
+    const { props } = renderHomePage({ path: "/gallery" });
 
     await waitFor(() => {
       const intelSection = screen.getByTestId("home-intelligence-section");
@@ -265,7 +275,7 @@ describe("SMART ZERO Immersive Homepage Experience", () => {
   });
 
   it("shows guest sample demos without fake personal data when unauthenticated, and real notebooks when authenticated", () => {
-    const { rerender, props } = renderHomePage();
+    const { rerender, props } = renderHomePage({ path: "/library" });
 
     expect(screen.getByTestId("home-notebook-empty-state")).toBeInTheDocument();
     expect(

@@ -565,8 +565,8 @@ export const IntelligenceSection: React.FC<IntelligenceSectionProps> = ({
               color: "#CBD5E1",
             }}
           >
-            Connect an AI assistant to your notebook to ask questions about the
-            canvas. Try these sample explanations without an AI connection.
+            These examples are prewritten. To ask questions about your own
+            notebook, connect an external AI assistant.
           </p>
         </div>
 
@@ -580,6 +580,24 @@ export const IntelligenceSection: React.FC<IntelligenceSectionProps> = ({
             padding: "clamp(20px, 3vw, 32px)",
           }}
         >
+          <details className="ai-setup">
+            <summary>How AI works</summary>
+            <ol>
+              <li>
+                Open a notebook and select Connect AI. Follow the setup
+                instructions for an assistant that supports MCP, the protocol
+                that connects it to your canvas.
+              </li>
+              <li>
+                In your assistant, ask a question about the current page or
+                request a diagram.
+              </li>
+              <li>
+                Return to the canvas to explore the result, edit the diagram and
+                add notes.
+              </li>
+            </ol>
+          </details>
           <div className="landing-tabs">
             {questions.map(([title], i) => (
               <button
@@ -649,161 +667,169 @@ export const IntelligenceSection: React.FC<IntelligenceSectionProps> = ({
               )}
             </div>
           </div>
-          <details open={!!selectedDomainId}>
-            <summary>Explore more visual explanations</summary>
-            {/* Domain Selector Chips */}
-            <div
-              role="tablist"
-              aria-label="Supported visual learning domains"
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "10px",
-                marginBottom: "24px",
-              }}
-            >
-              {LEARNING_DOMAINS.map((domain) => {
-                const active = domain.id === activeDomain.id;
-                return (
-                  <button
-                    key={domain.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    data-testid={`intel-domain-${domain.id}`}
-                    onClick={() => setActiveDomainId(domain.id)}
-                    className={`sz-intel-domain-chip ${
-                      active ? "is-active" : ""
-                    }`}
-                  >
-                    {domain.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Active Domain Spatial View */}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns:
-                  "repeat(auto-fit, minmax(min(280px, 100%), 1fr))",
-                gap: "24px",
-                alignItems: "center",
-              }}
-            >
+          {!selectedDomainId ? (
+            <a className="gallery-link" href="/gallery">
+              Explore the visual gallery, including science examples →
+            </a>
+          ) : (
+            <details open>
+              <summary>Explore more visual explanations</summary>
+              {/* Domain Selector Chips */}
               <div
+                role="tablist"
+                aria-label="Supported visual learning domains"
                 style={{
                   display: "flex",
-                  flexDirection: "column",
-                  gap: "12px",
+                  flexWrap: "wrap",
+                  gap: "10px",
+                  marginBottom: "24px",
                 }}
               >
-                <span
-                  style={{
-                    fontSize: "12px",
-                    fontWeight: 700,
-                    color: activeDomain.accentColor,
-                    fontFamily: "var(--sz-font-mono)",
-                  }}
-                >
-                  {activeDomain.label}
-                </span>
-
-                <AnimatedHeading
-                  key={activeDomain.id}
-                  as="h3"
-                  variant="fade-rise"
-                  theme="dark"
-                  text={activeDomain.headline}
-                  active={hasEntered}
-                  interactiveHover={true}
-                  style={{
-                    margin: 0,
-                    fontSize: "24px",
-                    fontWeight: 800,
-                    letterSpacing: "-0.025em",
-                    color: "#F8FAFC",
-                  }}
-                />
-
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: "14.5px",
-                    lineHeight: 1.62,
-                    color: "#CBD5E1",
-                  }}
-                >
-                  {activeDomain.description}
-                </p>
-
-                <code
-                  style={{
-                    alignSelf: "flex-start",
-                    marginTop: "6px",
-                    padding: "8px 12px",
-                    borderRadius: "10px",
-                    background: "rgba(15, 23, 42, 0.72)",
-                    border: "1px solid rgba(148, 163, 184, 0.25)",
-                    fontFamily: "var(--sz-font-mono)",
-                    fontSize: "12px",
-                    color: "#7DD3FC",
-                  }}
-                >
-                  {activeDomain.notation}
-                </code>
+                {LEARNING_DOMAINS.map((domain) => {
+                  const active = domain.id === activeDomain.id;
+                  return (
+                    <button
+                      key={domain.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      data-testid={`intel-domain-${domain.id}`}
+                      onClick={() => setActiveDomainId(domain.id)}
+                      className={`sz-intel-domain-chip ${
+                        active ? "is-active" : ""
+                      }`}
+                    >
+                      {domain.label}
+                    </button>
+                  );
+                })}
               </div>
 
+              {/* Active Domain Spatial View */}
               <div
                 style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "12px",
+                  display: "grid",
+                  gridTemplateColumns:
+                    "repeat(auto-fit, minmax(min(280px, 100%), 1fr))",
+                  gap: "24px",
+                  alignItems: "center",
                 }}
               >
                 <div
                   style={{
-                    borderRadius: "20px",
-                    padding: "14px",
-                    background: "rgba(7, 13, 31, 0.68)",
-                    border: "1px solid rgba(148, 163, 184, 0.2)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "12px",
                   }}
                 >
-                  <DomainVisualCanvas domain={activeDomain} />
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      color: activeDomain.accentColor,
+                      fontFamily: "var(--sz-font-mono)",
+                    }}
+                  >
+                    {activeDomain.label}
+                  </span>
+
+                  <AnimatedHeading
+                    key={activeDomain.id}
+                    as="h3"
+                    variant="fade-rise"
+                    theme="dark"
+                    text={activeDomain.headline}
+                    active={hasEntered}
+                    interactiveHover={true}
+                    style={{
+                      margin: 0,
+                      fontSize: "24px",
+                      fontWeight: 800,
+                      letterSpacing: "-0.025em",
+                      color: "#F8FAFC",
+                    }}
+                  />
+
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: "14.5px",
+                      lineHeight: 1.62,
+                      color: "#CBD5E1",
+                    }}
+                  >
+                    {activeDomain.description}
+                  </p>
+
+                  <code
+                    style={{
+                      alignSelf: "flex-start",
+                      marginTop: "6px",
+                      padding: "8px 12px",
+                      borderRadius: "10px",
+                      background: "rgba(15, 23, 42, 0.72)",
+                      border: "1px solid rgba(148, 163, 184, 0.25)",
+                      fontFamily: "var(--sz-font-mono)",
+                      fontSize: "12px",
+                      color: "#7DD3FC",
+                    }}
+                  >
+                    {activeDomain.notation}
+                  </code>
                 </div>
 
-                {/* React Bits DitherVeil Optical Lens Specimen */}
-                <div className="sz-intel-dither-card">
-                  <div className="sz-intel-dither-stage">
-                    <DitherVeil
-                      src={getDitherArtworkForDomain(activeDomain.id)}
-                      alt={`${activeDomain.label} dither optical veil`}
-                      fit="cover"
-                      pattern="bayer"
-                      pixelSize={3}
-                      levels={3}
-                      inkColor="#070d1f"
-                      paperColor={activeDomain.accentColor}
-                      rimColor="#a78bfa"
-                      rim={0.18}
-                      revealRadius={145}
-                      softness={0.62}
-                      linger={1.1}
-                      wander={false}
-                      clickBurst={true}
-                      paused={!isInView || reducedMotion}
-                      style={{ width: "100%", height: "100%" }}
-                    />
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "12px",
+                  }}
+                >
+                  <div
+                    style={{
+                      borderRadius: "20px",
+                      padding: "14px",
+                      background: "rgba(7, 13, 31, 0.68)",
+                      border: "1px solid rgba(148, 163, 184, 0.2)",
+                    }}
+                  >
+                    <DomainVisualCanvas domain={activeDomain} />
                   </div>
-                  <div className="sz-intel-dither-caption">
-                    <span>Halftone Discovery Veil · {activeDomain.label}</span>
-                    <span>Move cursor or click to unveil full structure</span>
+
+                  {/* React Bits DitherVeil Optical Lens Specimen */}
+                  <div className="sz-intel-dither-card">
+                    <div className="sz-intel-dither-stage">
+                      <DitherVeil
+                        src={getDitherArtworkForDomain(activeDomain.id)}
+                        alt={`${activeDomain.label} dither optical veil`}
+                        fit="cover"
+                        pattern="bayer"
+                        pixelSize={3}
+                        levels={3}
+                        inkColor="#070d1f"
+                        paperColor={activeDomain.accentColor}
+                        rimColor="#a78bfa"
+                        rim={0.18}
+                        revealRadius={145}
+                        softness={0.62}
+                        linger={1.1}
+                        wander={false}
+                        clickBurst={true}
+                        paused={!isInView || reducedMotion}
+                        style={{ width: "100%", height: "100%" }}
+                      />
+                    </div>
+                    <div className="sz-intel-dither-caption">
+                      <span>
+                        Halftone Discovery Veil · {activeDomain.label}
+                      </span>
+                      <span>Move cursor or click to unveil full structure</span>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          </details>
+            </details>
+          )}
         </div>
       </div>
     </section>

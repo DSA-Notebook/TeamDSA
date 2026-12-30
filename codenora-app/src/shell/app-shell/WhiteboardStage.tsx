@@ -285,6 +285,15 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
       }
     }}
   >
+    {currentPage?.starterView && standaloneApi && currentPage.elements?.some(
+      (element) => !element.isDeleted && element.customData?.isDsaMcp,
+    ) && (
+      <StarterFocus
+        api={standaloneApi}
+        blocks={notebookBlocks}
+        overview={currentPage.starterView}
+      />
+    )}
     <SharedWhiteboardCanvas
       key={activeNotebook.id}
       role="teacher"
@@ -801,3 +810,28 @@ export const WhiteboardStage: React.FC<WhiteboardStageProps> = ({
     />
   </div>
 );
+
+function StarterFocus({ api, blocks, overview }: {
+  api: ExcalidrawImperativeAPI;
+  blocks: NotebookBlock[];
+  overview: NonNullable<NotebookPageRecord["starterView"]>;
+}) {
+  const code = blocks.find((block) => block.kind === "code");
+  if (!code) {
+    return null;
+  }
+  const focusDiagram = () => {
+    const elements = api.getSceneElements().filter((el) => el.customData?.isDsaMcp);
+    if (elements.length) {
+      const [x, y, right, bottom] = getCommonBounds(elements);
+      revealNotebookArea(api, { x, y, width: right - x, height: bottom - y }, { force: true });
+    }
+  };
+  return (
+    <div className="starter-focus" role="group" aria-label="Focus notebook view">
+      <button onClick={focusDiagram}>Diagram</button>
+      <button onClick={() => revealNotebookArea(api, blockBounds(code), { force: true })}>Code</button>
+      <button onClick={() => revealNotebookArea(api, overview, { force: true })}>Overview</button>
+    </div>
+  );
+}

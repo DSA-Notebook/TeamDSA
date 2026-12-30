@@ -53,7 +53,13 @@ export const drawScanLine = (
   gatherStart: number,
   introMode: ParticleTextIntro,
   reducedMotion: boolean,
-  scan: { from: number; to: number; top: number; bottom: number; duration: number },
+  scan: {
+    from: number;
+    to: number;
+    top: number;
+    bottom: number;
+    duration: number;
+  },
   accent: { r: number; g: number; b: number },
   glowColor: string,
   dpr: number,
@@ -92,6 +98,7 @@ export interface SampleParticleResult {
   dpr: number;
   bounds: { left: number; right: number; top: number; bottom: number };
   particles: Particle[];
+  label: { font: string; text: string; x: number; y: number };
 }
 
 export const sampleParticleTargets = async (
@@ -204,7 +211,9 @@ export const sampleParticleTargets = async (
     900,
     Math.min(5200, Math.floor((nextWidth * nextHeight) / 90)),
   );
-  const stride = Math.max(1, Math.ceil(targets.length / maxParticles));
+  const stride = s.revealColor
+    ? 1
+    : Math.max(1, Math.ceil(targets.length / maxParticles));
   const selected = targets.filter((_, index) => index % stride === 0);
 
   const bounds = {
@@ -257,5 +266,19 @@ export const sampleParticleTargets = async (
     };
   });
 
-  return { width: nextWidth, height: nextHeight, dpr: nextDpr, bounds, particles };
+  // Reuse the sampling baseline so filling the glyphs never shifts the text.
+  const label = {
+    font,
+    text: content,
+    x: offsetX + padding - left,
+    y: offsetY + padding + ascent,
+  };
+  return {
+    width: nextWidth,
+    height: nextHeight,
+    dpr: nextDpr,
+    bounds,
+    particles,
+    label,
+  };
 };

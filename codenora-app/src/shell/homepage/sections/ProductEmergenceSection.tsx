@@ -38,12 +38,12 @@ export interface ProductEmergenceSectionProps {
   scrollRootRef: React.RefObject<HTMLElement | null>;
   sectionDomRef?: React.RefObject<HTMLElement | null>;
   onStart: (starter: Starter) => void;
-  autoStartToken?: number;
+  demoRequest?: { step: number; showCode: boolean };
 }
 
 export const ProductEmergenceSection: React.FC<
   ProductEmergenceSectionProps
-> = ({ scrollRootRef, sectionDomRef, onStart, autoStartToken = 0 }) => {
+> = ({ scrollRootRef, sectionDomRef, onStart, demoRequest }) => {
   const internalRef = useRef<HTMLElement>(null);
   const activeSectionRef = sectionDomRef || internalRef;
   const reducedMotion = usePrefersReducedMotion(activeSectionRef);
@@ -226,9 +226,8 @@ export const ProductEmergenceSection: React.FC<
           </div>
         </div>
         <AlgorithmPlayground
-          token={autoStartToken}
+          request={demoRequest}
           inView={isInView}
-          reduced={reducedMotion}
           onStart={onStart}
         />
         <details

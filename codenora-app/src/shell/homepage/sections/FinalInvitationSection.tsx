@@ -25,6 +25,7 @@ import Topography from "../reactbits/Topography";
 
 export interface FinalInvitationSectionProps {
   scrollRootRef: React.RefObject<HTMLElement | null>;
+  returning?: boolean;
   onCreateNotebook: () => void;
   onEnterTeacher: () => void;
   onEnterStudent: () => void;
@@ -33,6 +34,7 @@ export interface FinalInvitationSectionProps {
 
 export const FinalInvitationSection: React.FC<FinalInvitationSectionProps> = ({
   scrollRootRef,
+  returning,
   onCreateNotebook,
   onEnterTeacher,
   onEnterStudent,
@@ -164,7 +166,9 @@ export const FinalInvitationSection: React.FC<FinalInvitationSectionProps> = ({
             }}
           >
             <IconPlus size={16} color="#ffffff" />
-            <span>Create your first notebook</span>
+            <span>
+              {returning ? "New notebook" : "Create your first notebook"}
+            </span>
           </button>
 
           <button

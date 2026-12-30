@@ -1,4 +1,6 @@
 import { resolveDomOwnership } from "../../../../platform/utils/domOwnership";
+
+import { createBubbleReveal } from "./bubbleReveal";
 import {
   drawParticleGroup,
   drawScanLine,
@@ -71,6 +73,7 @@ export const mountParticleTextEngine = ({
   let sampledText = "";
   let requestedSize = "";
   let gathering = false;
+  let reveal: ReturnType<typeof createBubbleReveal> | undefined;
   let gatherStart = 0;
   let introMode: ParticleTextIntro = "gather";
   let bursting = false;
@@ -278,9 +281,10 @@ export const mountParticleTextEngine = ({
     if (!s) {
       return false;
     }
-    const dt = last
-      ? Math.min(0.05, Math.max(0, (now - last) / 1000))
-      : 1 / 60;
+    if (reveal) {
+      return reveal.draw(ctx, now, reducedMotion);
+    }
+    const dt = last ? Math.min(0.05, Math.max(0, (now - last) / 1000)) : 1 / 60;
     last = now;
     ensureColors(s);
 
@@ -338,7 +342,9 @@ export const mountParticleTextEngine = ({
           baseY = swirl.y + (Math.sin(angle) * radius) / swirl.aspect;
         } else {
           const eased =
-            introMode === "rain" ? easeInFall(progress) : easeOutCubic(progress);
+            introMode === "rain"
+              ? easeInFall(progress)
+              : easeOutCubic(progress);
           baseX =
             particle.startX + (particle.targetX - particle.startX) * eased;
           baseY =
@@ -587,6 +593,13 @@ export const mountParticleTextEngine = ({
     bounds.right = result.bounds.right;
     bounds.top = result.bounds.top;
     bounds.bottom = result.bounds.bottom;
+    ensureColors(s);
+    reveal = s.revealColor
+      ? createBubbleReveal(result, s.revealColor, palette)
+      : undefined;
+    if (pointer.active) {
+      reveal?.paint(pointer.x, win.performance.now());
+    }
     particles = result.particles;
     bursting = false;
 
@@ -597,7 +610,7 @@ export const mountParticleTextEngine = ({
       pointer.smoothY = pointer.y;
     }
 
-    if (shouldIntro) {
+    if (shouldIntro && !reveal) {
       startIntro(true);
     } else {
       gathering = false;
@@ -628,6 +641,7 @@ export const mountParticleTextEngine = ({
 
   const handlePointerMove = (event: PointerEvent) => {
     locate(event);
+    reveal?.paint(pointer.x, win.performance.now());
     if (!pointer.active) {
       pointer.smoothX = pointer.x;
       pointer.smoothY = pointer.y;
@@ -638,6 +652,7 @@ export const mountParticleTextEngine = ({
 
   const handlePointerLeave = () => {
     pointer.active = false;
+    reveal?.leave(win.performance.now());
     wake();
   };
 
@@ -684,6 +699,7 @@ export const mountParticleTextEngine = ({
   canvas.addEventListener("pointerenter", handlePointerEnter);
   canvas.addEventListener("pointermove", handlePointerMove);
   canvas.addEventListener("pointerleave", handlePointerLeave);
+  canvas.addEventListener("pointercancel", handlePointerLeave);
   canvas.addEventListener("pointerdown", handlePointerDown);
   canvas.addEventListener("click", handleClick);
 
@@ -735,6 +751,7 @@ export const mountParticleTextEngine = ({
     canvas.removeEventListener("pointerenter", handlePointerEnter);
     canvas.removeEventListener("pointermove", handlePointerMove);
     canvas.removeEventListener("pointerleave", handlePointerLeave);
+    canvas.removeEventListener("pointercancel", handlePointerLeave);
     canvas.removeEventListener("pointerdown", handlePointerDown);
     canvas.removeEventListener("click", handleClick);
     win.cancelAnimationFrame?.(raf);

@@ -38,6 +38,7 @@ import {
   syncNotebookPages,
   exportNotebookJsonPayload,
 } from "../platform/storage/notebookStore";
+import { Welcome } from "./homepage/sections/Welcome";
 import { HomePage } from "./HomePage";
 import type { DsaNotebookState } from "../../../server/dsa/dsaStateModel";
 import { useDsaMcpBridge } from "../dsa-mcp/useDsaMcpBridge";
@@ -269,6 +270,22 @@ const NotebookShell: React.FC<AppShellProps> = ({
     setActiveNotebook(created);
     setNotebooksVersion((v) => v + 1);
     handleSwitchMode("whiteboard");
+  };
+
+  const [showWelcome, setShowWelcome] = useState(false);
+  const welcomeKey = `dsa:welcome:${effectiveUser?.id ?? "guest"}`;
+  const startFromLanding = () => {
+    let completed = false;
+    try {
+      completed = win?.localStorage.getItem(welcomeKey) === "1";
+    } catch {
+      // Private browsing can disable persistent storage.
+    }
+    if (!recentNotebooks.length && !completed) {
+      setShowWelcome(true);
+    } else {
+      handleCreateNotebookAndOpen();
+    }
   };
 
   const handleResumeNotebook = (notebookId: string) => {
@@ -569,6 +586,30 @@ const NotebookShell: React.FC<AppShellProps> = ({
         fontFamily: SZ_GLASS.fontSans,
       }}
     >
+      {mode === "home" && showWelcome && (
+        <Welcome
+          doc={doc}
+          win={win}
+          onClose={() => setShowWelcome(false)}
+          onChoose={(choice) => {
+            setShowWelcome(false);
+            try {
+              win?.localStorage.setItem(welcomeKey, "1");
+            } catch {
+              // The choice still works without storage.
+            }
+            if (choice === "playground") {
+              if (path === "/playground") {
+                repeatLandingRequest();
+              } else {
+                router.navigate("/playground");
+              }
+            } else {
+              handleCreateNotebookAndOpen(choice);
+            }
+          }}
+        />
+      )}
       {/* Header: Floating Liquid Glass pills on Homepage (zero strip); full bar inside workspaces */}
       <AppShellHeader
         navigate={(url) => {
@@ -578,6 +619,7 @@ const NotebookShell: React.FC<AppShellProps> = ({
             router.navigate(url);
           }
         }}
+        onGetStarted={startFromLanding}
         mode={mode}
         effectiveUser={effectiveUser}
         activeNotebook={activeNotebook}
@@ -647,8 +689,11 @@ const NotebookShell: React.FC<AppShellProps> = ({
           {mode === "home" ? (
             <HomePage
               notebooks={recentNotebooks}
-              onCreateNotebook={() => handleCreateNotebookAndOpen()}
+              onCreateNotebook={startFromLanding}
+              onShowWelcome={() => setShowWelcome(true)}
               onStart={handleCreateNotebookAndOpen}
+              activeNotebookId={activeNotebook?.id}
+              onNavigate={router.navigate}
               landingRequest={landingRequest}
               path={missingNotebook ? "/library" : path}
               missingNotebook={missingNotebook}

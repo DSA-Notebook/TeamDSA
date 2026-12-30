@@ -39,7 +39,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
     window.history.replaceState({}, "", "/");
   });
 
-  it("opens the landing page before creating a first notebook on '/' with MCP status and keeps legacy library at '/classroom'", async () => {
+  it("opens the landing page before creating a first notebook on '/' with MCP status and opens the library from '/classroom'", async () => {
     window.localStorage.clear();
     window.history.replaceState({}, "", "/");
 
@@ -51,6 +51,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
 
     expect(await screen.findByText("DSA Notebook")).toBeInTheDocument();
     fireEvent.click(await screen.findByTestId("home-create-notebook-btn"));
+    fireEvent.click(screen.getByText("Blank canvas"));
     expect(screen.getByTestId("mock-standalone-canvas")).toBeInTheDocument();
     expect(screen.getByTestId("notebook-workspace-bar")).toBeInTheDocument();
     expect(screen.getByTestId("mcp-status-btn")).toBeInTheDocument();
@@ -66,8 +67,27 @@ describe("SMART ZERO AppShell Experience Router", () => {
     fireEvent.click(screen.getByRole("button", { name: "Workspace actions" }));
     fireEvent.click(screen.getByText("Classroom"));
     expect(screen.getByTestId("smart-zero-homepage")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("My notebooks"));
     expect(screen.getByTestId("home-notebook-grid")).toBeInTheDocument();
     expect(screen.getByText("Notebook 1")).toBeInTheDocument();
+  });
+
+  it("lets a new visitor explore before creating a notebook and remembers the choice", async () => {
+    const { container, rerender } = render(<div />);
+    const win = container.ownerDocument.defaultView!;
+    win.localStorage.clear();
+    saveAllNotebooks([], win);
+    rerender(
+      <Router ownerWindow={win} ownerDocument={container.ownerDocument}>
+        <AppShell currentUser={null} />
+      </Router>,
+    );
+    fireEvent.click(await screen.findByTestId("home-create-notebook-btn"));
+    fireEvent.click(screen.getByText("Visualize an algorithm"));
+    expect(win.location.pathname).toBe("/playground");
+    expect(screen.queryByText("Recently opened")).toBeNull();
+    fireEvent.click(screen.getByTestId("home-create-notebook-btn"));
+    expect(win.location.pathname).toBe("/notebook");
   });
 
   it("restores the landing page with Back after creating a first notebook", async () => {
@@ -80,6 +100,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
       </Router>,
     );
     fireEvent.click(await screen.findByTestId("home-create-notebook-btn"));
+    fireEvent.click(screen.getByText("Skip and open a blank notebook"));
     expect(win.location.pathname).toBe("/notebook");
     win.history.back();
     expect(await screen.findByTestId("home-create-notebook-btn")).toBeInTheDocument();

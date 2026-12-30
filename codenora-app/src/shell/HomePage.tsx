@@ -3,6 +3,7 @@ import React, { Suspense, useCallback, useRef, useState } from "react";
 import { SZ_GLASS } from "../platform/constants/liquidGlass";
 
 import "./homepage/landing.scss";
+import "./homepage/gettingStarted.scss";
 
 import { StudioPreview, Templates } from "./homepage/sections/StudySections";
 
@@ -39,6 +40,9 @@ export interface HomePageProps {
   path?: string;
   landingRequest?: number;
   missingNotebook?: boolean;
+  activeNotebookId?: string;
+  onNavigate?: (path: string) => void;
+  onShowWelcome?: () => void;
   onStart?: (starter: Starter) => void;
   notebooks: NotebookRecord[];
   onCreateNotebook: () => void;
@@ -62,8 +66,11 @@ export interface HomePageProps {
 
 export const HomePage: React.FC<HomePageProps> = ({
   path = "/",
+  activeNotebookId,
+  onNavigate,
   landingRequest,
   missingNotebook,
+  onShowWelcome,
   onStart,
   notebooks,
   onCreateNotebook,
@@ -90,7 +97,13 @@ export const HomePage: React.FC<HomePageProps> = ({
   const reducedMotion = usePrefersReducedMotion(scrollRootRef);
   useHomepageAtmosphereSync(scrollRootRef, intelligenceSectionRef);
 
-  const [autoStartDemoToken, setAutoStartDemoToken] = useState<number>(0);
+  const [miniStep, setMiniStep] = useState(0);
+  const [demoRequest, setDemoRequest] = useState<{
+    step: number;
+    showCode: boolean;
+  }>();
+  const resume =
+    notebooks.find((n) => n.id === activeNotebookId) ?? notebooks[0];
   const [selectedIntelDomain, setSelectedIntelDomain] = useState<
     LearningDomainSpec["id"] | undefined
   >(undefined);
@@ -112,8 +125,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const ready = useCallback(() => setIntelligenceReady(true), []);
   const start = onStart ?? (() => onCreateNotebook());
   const waitForLayout =
-    !intelligenceReady &&
-    ["/classroom", "/templates", "/library"].includes(path);
+    !intelligenceReady && ["/classroom", "/gallery"].includes(path);
   React.useLayoutEffect(() => {
     if (waitForLayout) {
       return;
@@ -125,7 +137,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     const destinations: Record<string, string> = {
       "/features": "features",
       "/classroom": "sz-product-experiences",
-      "/library": "sz-workspace",
+      "/gallery": "sz-visual-intelligence",
       "/playground": "sz-product-demo",
       "/templates": "templates",
     };
@@ -143,10 +155,13 @@ export const HomePage: React.FC<HomePageProps> = ({
     }
   }, [path, waitForLayout, landingRequest]);
 
-  const handleExploreDemo = useCallback(() => {
-    setAutoStartDemoToken((t) => t + 1);
-    scrollToElement(demoSectionRef.current);
-  }, [scrollToElement]);
+  const handleExploreDemo = useCallback(
+    (showCode = false) => {
+      setDemoRequest({ step: miniStep, showCode });
+      scrollToElement(demoSectionRef.current);
+    },
+    [scrollToElement, miniStep],
+  );
 
   const handleExploreClassroom = useCallback(() => {
     if (onExploreClassroom) {
@@ -162,6 +177,16 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const handleOpenSampleDemo = useCallback(
     (sample: GuestSampleItem) => {
+      if (onNavigate) {
+        onNavigate(
+          {
+            demo: "/playground",
+            experiences: "/features",
+            intelligence: "/gallery",
+          }[sample.targetSection],
+        );
+        return;
+      }
       if (sample.targetSection === "demo") {
         handleExploreDemo();
       } else if (sample.targetSection === "experiences") {
@@ -173,7 +198,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         scrollToElement(intelligenceSectionRef.current);
       }
     },
-    [handleExploreDemo, scrollToElement],
+    [handleExploreDemo, scrollToElement, onNavigate],
   );
 
   return (
@@ -186,92 +211,115 @@ export const HomePage: React.FC<HomePageProps> = ({
         color: SZ_GLASS.textPrimary,
       }}
     >
-      {/* 01. Opening Hero (Scoped MicroSlats + TechText) */}
-      <OpeningHero
-        scrollRootRef={scrollRootRef}
-        onCreateNotebook={onCreateNotebook}
-        onExploreDemo={handleExploreDemo}
-      />
-
-      {/* 02. The Product Emerges (Interactive algorithm trace + ShapeGrid) */}
-      <ProductEmergenceSection
-        scrollRootRef={scrollRootRef}
-        sectionDomRef={demoSectionRef}
-        onStart={start}
-        autoStartToken={autoStartDemoToken}
-      />
-
-      <StudioPreview scrollRootRef={scrollRootRef} onStart={start} />
-      {/* 04. Visual Intelligence Section (Lazy Loaded dark chapter + DitherVeil + Glyph backdrop) */}
-      <Suspense
-        fallback={
-          <div
-            aria-hidden="true"
-            style={{
-              minHeight: "420px",
-              background: "#070d1f",
-            }}
-          />
-        }
-      >
-        <IntelligenceSection
-          onReady={ready}
+      {path === "/library" ? (
+        <WorkspaceSection
+          missingNotebook={missingNotebook}
           scrollRootRef={scrollRootRef}
-          sectionDomRef={intelligenceSectionRef}
-          selectedDomainId={selectedIntelDomain}
-        />
-      </Suspense>
-
-      <Templates onStart={start} />
-      <ProductExperienceSection
-        classroom={path === "/classroom"}
-        scrollRootRef={scrollRootRef}
-        sectionDomRef={experiencesSectionRef}
-        onCreateNotebook={onCreateNotebook}
-        onExploreClassroom={handleExploreClassroom}
-      />
-
-      {/* 05. Personalized Workspace (Quiet Pure Liquid Glass Library & Portals) */}
-      <WorkspaceSection
-        missingNotebook={missingNotebook}
-        scrollRootRef={scrollRootRef}
-        notebooks={notebooks}
-        onCreateNotebook={onCreateNotebook}
-        onOpenNotebook={onOpenNotebook}
-        onRenameNotebook={onRenameNotebook}
-        onDeleteNotebook={onDeleteNotebook}
-        onShareNotebook={onShareNotebook}
-        onDownloadNotebook={onDownloadNotebook}
-        onEnterTeacher={onEnterTeacher}
-        onEnterStudent={onEnterStudent}
-        onEnterPersonal={onEnterPersonal}
-        onOpenSignIn={onOpenSignIn}
-        onOpenSampleDemo={handleOpenSampleDemo}
-        userName={userName}
-        userRole={userRole}
-        userToken={userToken}
-      />
-
-      {/* 06. Final Invitation & Minimal Footer (Scoped Topography + StrokeText) */}
-      <Suspense
-        fallback={
-          <div
-            aria-hidden="true"
-            style={{
-              minHeight: "320px",
-              background: "#f4f8ff",
-            }}
-          />
-        }
-      >
-        <FinalInvitationSection
-          scrollRootRef={scrollRootRef}
+          notebooks={notebooks}
           onCreateNotebook={onCreateNotebook}
+          onOpenNotebook={onOpenNotebook}
+          onRenameNotebook={onRenameNotebook}
+          onDeleteNotebook={onDeleteNotebook}
+          onShareNotebook={onShareNotebook}
+          onDownloadNotebook={onDownloadNotebook}
           onEnterTeacher={onEnterTeacher}
           onEnterStudent={onEnterStudent}
-          onAbout={onAbout}
+          onEnterPersonal={onEnterPersonal}
+          onOpenSignIn={onOpenSignIn}
+          onOpenSampleDemo={handleOpenSampleDemo}
+          userName={userName}
+          userRole={userRole}
+          userToken={userToken}
         />
-      </Suspense>
+      ) : (
+        <>
+          {/* 01. Opening Hero (Scoped MicroSlats + TechText) */}
+          <OpeningHero
+            scrollRootRef={scrollRootRef}
+            onCreateNotebook={onCreateNotebook}
+            miniStep={miniStep}
+            setMiniStep={setMiniStep}
+            resume={resume ? () => onOpenNotebook(resume.id) : undefined}
+            onExploreDemo={handleExploreDemo}
+          />
+
+          {resume && (
+            <section
+              className="sz-home-inner recent-strip"
+              aria-label="Recent notebooks"
+            >
+              <strong>Recently opened</strong>
+              {notebooks.slice(0, 3).map((n) => (
+                <button key={n.id} onClick={() => onOpenNotebook(n.id)}>
+                  {n.title}
+                </button>
+              ))}
+              <a href="/library">View library →</a>
+            </section>
+          )}
+          {/* 02. The Product Emerges (Interactive algorithm trace + ShapeGrid) */}
+          <ProductEmergenceSection
+            scrollRootRef={scrollRootRef}
+            sectionDomRef={demoSectionRef}
+            onStart={start}
+            demoRequest={demoRequest}
+          />
+
+          <StudioPreview scrollRootRef={scrollRootRef} onStart={start} />
+          <Templates onStart={start} onShowWelcome={onShowWelcome} />
+          {/* 04. Visual Intelligence Section (Lazy Loaded dark chapter + DitherVeil + Glyph backdrop) */}
+          <Suspense
+            fallback={
+              <div
+                aria-hidden="true"
+                style={{
+                  minHeight: "420px",
+                  background: "#070d1f",
+                }}
+              />
+            }
+          >
+            <IntelligenceSection
+              onReady={ready}
+              scrollRootRef={scrollRootRef}
+              sectionDomRef={intelligenceSectionRef}
+              selectedDomainId={
+                path === "/gallery" ? "algorithms" : selectedIntelDomain
+              }
+            />
+          </Suspense>
+
+          <ProductExperienceSection
+            classroom={path === "/classroom"}
+            scrollRootRef={scrollRootRef}
+            sectionDomRef={experiencesSectionRef}
+            onCreateNotebook={onCreateNotebook}
+            onExploreClassroom={handleExploreClassroom}
+          />
+
+          {/* 06. Final Invitation & Minimal Footer (Scoped Topography + StrokeText) */}
+          <Suspense
+            fallback={
+              <div
+                aria-hidden="true"
+                style={{
+                  minHeight: "320px",
+                  background: "#f4f8ff",
+                }}
+              />
+            }
+          >
+            <FinalInvitationSection
+              scrollRootRef={scrollRootRef}
+              onCreateNotebook={onCreateNotebook}
+              onEnterTeacher={onEnterTeacher}
+              onEnterStudent={onEnterStudent}
+              returning={!!resume}
+              onAbout={onAbout}
+            />
+          </Suspense>
+        </>
+      )}
     </div>
   );
 };

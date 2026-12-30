@@ -10,6 +10,7 @@ export interface ParticleTextProps {
   particleSize?: number;
   density?: number;
   color?: string;
+  revealColor?: string;
   highlightColor?: string;
   highlightMode?: ParticleTextHighlightMode;
   shape?: ParticleTextShape;
@@ -62,6 +63,7 @@ export interface ResolvedSettings {
   particleSize: number;
   density: number;
   color: string;
+  revealColor?: string;
   highlightColor: string;
   highlightMode: ParticleTextHighlightMode;
   shape: ParticleTextShape;

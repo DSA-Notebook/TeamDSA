@@ -17,12 +17,18 @@ import { MiniSearch } from "./AlgorithmPlayground";
 
 export interface OpeningHeroProps {
   scrollRootRef: React.RefObject<HTMLElement | null>;
+  miniStep: number;
+  setMiniStep: (step: number) => void;
+  resume?: () => void;
   onCreateNotebook: () => void;
-  onExploreDemo: () => void;
+  onExploreDemo: (showCode?: boolean) => void;
 }
 
 export const OpeningHero: React.FC<OpeningHeroProps> = ({
   scrollRootRef,
+  miniStep,
+  setMiniStep,
+  resume,
   onCreateNotebook,
   onExploreDemo,
 }) => {
@@ -102,20 +108,24 @@ export const OpeningHero: React.FC<OpeningHeroProps> = ({
                 THEY SHOULD COME ALIVE.
               </strong>
             ) : (
-              <AnimatedHeading
-                as="div"
-                variant="particle"
-                text="THEY SHOULD COME ALIVE."
-                active={entered}
-                particleProps={{
-                  align: "left",
-                  color: "#101828",
-                  highlightColor: "#2563EB",
-                  density: 3,
-                  paused: !isInView || reducedMotion,
-                  fontSize: "clamp(2.25rem, 4.3vw, 3.85rem)",
-                }}
-              />
+              <div className="title-particles">
+                <AnimatedHeading
+                  as="div"
+                  variant="particle"
+                  text="THEY SHOULD COME ALIVE."
+                  active={entered}
+                  particleProps={{
+                    align: "left",
+                    color: "#172f62",
+                    highlightColor: "#3885ff",
+                    revealColor: "#214ec8",
+                    clickBurst: false,
+                    density: 3,
+                    paused: !isInView || reducedMotion,
+                    fontSize: "clamp(26px, 3.1vw, 42px)",
+                  }}
+                />
+              </div>
             )}
           </div>
 
@@ -130,44 +140,37 @@ export const OpeningHero: React.FC<OpeningHeroProps> = ({
             <button
               type="button"
               data-testid="home-create-notebook-btn"
-              onClick={onCreateNotebook}
+              onClick={resume ?? onCreateNotebook}
               className="sz-glass-button sz-glass-button--primary sz-hero__cta-btn"
             >
               <IconPlus size={17} color="#ffffff" />
-              <span>Create a Notebook</span>
+              <span>
+                {resume ? "Continue last notebook" : "Start learning free"}
+              </span>
             </button>
 
             <button
               type="button"
               data-testid="home-explore-demo-btn"
-              onClick={onExploreDemo}
+              onClick={resume ? onCreateNotebook : () => onExploreDemo()}
               className="sz-glass-button sz-hero__cta-btn"
             >
-              <span>Try Interactive Demo</span>
+              <span>{resume ? "New notebook" : "Explore playground"}</span>
               <IconArrowRight size={15} color="#2563EB" />
             </button>
           </div>
+          {!resume && (
+            <small className="guest-caption">
+              No account required · Saved automatically in this browser
+            </small>
+          )}
         </div>
 
-        <MiniSearch />
-      </div>
-
-      {/* Scroll Indicator */}
-      <div className="sz-home-inner sz-hero__scroll-row">
-        <button
-          type="button"
-          onClick={onExploreDemo}
-          className="sz-hero__scroll-cue"
-        >
-          <span className="sz-hero__scroll-dot" />
-          <span>Scroll to step inside the board</span>
-          <span
-            aria-hidden="true"
-            style={{ display: "inline-flex", transform: "rotate(90deg)" }}
-          >
-            <IconArrowRight size={13} color="#2563EB" />
-          </span>
-        </button>
+        <MiniSearch
+          step={miniStep}
+          setStep={setMiniStep}
+          onExplore={() => onExploreDemo(true)}
+        />
       </div>
     </section>
   );

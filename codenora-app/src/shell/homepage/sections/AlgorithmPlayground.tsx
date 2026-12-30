@@ -7,6 +7,10 @@ import {
   type Example,
 } from "../data/algorithmExamples";
 
+import { guides } from "../data/studyGuides";
+
+import { CodePreview } from "./CodePreview";
+
 import type { Starter } from "../data/notebookStarters";
 
 export function Diagram({ example, step }: { example: Example; step: number }) {
@@ -107,9 +111,17 @@ export function Diagram({ example, step }: { example: Example; step: number }) {
   );
 }
 
-export function MiniSearch() {
+export function MiniSearch({
+  step,
+  setStep,
+  onExplore,
+}: {
+  step: number;
+  setStep: (step: number) => void;
+  onExplore: () => void;
+}) {
   const example = binarySearch(38);
-  const [step, setStep] = useState(0);
+
   return (
     <aside className="sz-home-glass-shell sz-hero__aside-note mini-search">
       <div>
@@ -121,37 +133,41 @@ export function MiniSearch() {
       <button onClick={() => setStep((step + 1) % example.frames.length)}>
         {step === example.frames.length - 1 ? "Start over ↺" : "Next step →"}
       </button>
+      <button className="see-code" onClick={onExplore}>
+        See code →
+      </button>
     </aside>
   );
 }
 
 export function AlgorithmPlayground({
   onStart,
-  token,
+  request,
   inView,
-  reduced,
 }: {
   onStart: (s: Starter) => void;
-  token: number;
+  request?: { step: number; showCode: boolean };
   inView: boolean;
-  reduced: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
-  const [example, setExample] = useState(examples[0]);
+  const [example, setExample] = useState(() => binarySearch(38));
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [view, setView] = useState("Visualization");
   const last = example.frames.length - 1;
   const frame = example.frames[step];
+  const guide = guides[example.id];
   function seek(index: number) {
     setPlaying(false);
     setStep(index);
   }
   useEffect(() => {
-    if (token) {
-      setStep(0);
-      setPlaying(!reduced);
+    if (request) {
+      setExample(binarySearch(38));
+      seek(request.step);
+      setView(request.showCode ? "Code" : "Visualization");
     }
-  }, [token, reduced]);
+  }, [request]);
   useEffect(() => {
     const win = root.current?.ownerDocument.defaultView;
     if (!win || !playing || !inView) {
@@ -166,7 +182,36 @@ export function AlgorithmPlayground({
   }, [step, last, playing, inView]);
   return (
     <div ref={root} className="landing-play" data-testid="algorithm-playground">
-      <div className="landing-tabs">
+      <select
+        className="mobile-algorithm"
+        aria-label="Algorithm"
+        value={example.id}
+        onChange={(event) => {
+          const next = examples.find((item) => item.id === event.target.value);
+          if (next) {
+            seek(0);
+            setExample(next);
+          }
+        }}
+      >
+        {examples.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.title}
+          </option>
+        ))}
+      </select>
+      <div className="landing-tabs mobile-views">
+        {["Visualization", "Code", "Explanation"].map((name) => (
+          <button
+            key={name}
+            aria-pressed={view === name}
+            onClick={() => setView(name)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <div className="landing-tabs desktop-algorithms">
         {examples.map((item) => (
           <button
             key={item.id}
@@ -180,9 +225,15 @@ export function AlgorithmPlayground({
           </button>
         ))}
       </div>
-      <div className="landing-board">
+      <div className="landing-board" data-view={view}>
         <div className="landing-trace">
           <h3>{example.task}</h3>
+          <div className="algorithm-guide">
+            {guide.summary}
+            <small>
+              {guide.level} · Time {guide.time} · Space {guide.space}
+            </small>
+          </div>
           {example.id === "binary" && (
             <label>
               Target{" "}
@@ -240,14 +291,7 @@ export function AlgorithmPlayground({
         </div>
         <div className="landing-source">
           <strong>solution.py</strong>
-          <pre>
-            {example.code.split("\n").map((line, i) => (
-              <code key={i} data-active={i + 1 === frame.line}>
-                {line}
-                {"\n"}
-              </code>
-            ))}
-          </pre>
+          <CodePreview code={example.code} line={example.frames[step].line} />
           <button
             className="sz-glass-button sz-glass-button--primary"
             onClick={() => onStart({ example, step })}

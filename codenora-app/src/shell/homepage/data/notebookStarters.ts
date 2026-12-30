@@ -218,7 +218,7 @@ export function seedNotebook(
       ...code,
       code: example.code,
       highlightedLines: [frame.line],
-      width,
+      width: compact ? code.width : width,
       height: 318,
     },
     note(

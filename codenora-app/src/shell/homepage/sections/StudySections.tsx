@@ -3,10 +3,17 @@ import React, { useRef, useState } from "react";
 import { templates, type Starter } from "../data/notebookStarters";
 import { useSectionChoreography } from "../motion/scrollMotionEngine";
 
-import { examples } from "../data/algorithmExamples";
+import { binarySearch } from "../data/algorithmExamples";
 
 import { Diagram } from "./AlgorithmPlayground";
 
+import { CodePreview } from "./CodePreview";
+
+const pages = [
+  ["Binary search", 23, "The values must be sorted before searching."],
+  ["Edge cases", 2, "Check that the first element stays in the search range."],
+  ["Revision", 38, "Why does the next range exclude the midpoint?"],
+] as const;
 const features = [
   ["Draw", "Circle the part of the array you still need to search."],
   ["Build", "Insert an editable array, tree, graph, stack or queue."],
@@ -28,7 +35,15 @@ export function StudioPreview({
   });
   const [index, setIndex] = useState(0);
   const [step, setStep] = useState(0);
-  const example = examples[0];
+  const [page, setPage] = useState(0);
+  const example = binarySearch(pages[page][1]);
+  const frame = example.frames[step];
+  const { low, high } = frame.pointers!;
+  const advance = () => setStep((step + 1) % example.frames.length);
+  function selectPage(next: number) {
+    setPage(next);
+    setStep(0);
+  }
   return (
     <section ref={ref} id="features" className="study-section">
       <div className="sz-home-inner">
@@ -41,7 +56,9 @@ export function StudioPreview({
               onClick={() => {
                 setIndex(i);
                 if (i === 4) {
-                  setStep(1);
+                  advance();
+                } else if (i === 5) {
+                  selectPage((page + 1) % pages.length);
                 }
               }}
             >
@@ -54,37 +71,45 @@ export function StudioPreview({
           data-feature={index}
         >
           <div>
-            <strong>Search patterns　 /　 Binary search</strong>
-            <div className="sample-drawing">
+            <strong>
+              {pages[page][0]} · Target {pages[page][1]}
+            </strong>
+            <div className="sample-drawing" key={index}>
               <Diagram example={example} step={step} />
               <svg viewBox="0 0 400 90" aria-hidden="true">
-                <path
-                  d={
-                    step
-                      ? "M232 13 Q409 -10 394 51 Q391 82 274 76 Q213 72 232 13"
-                      : "M21 10 Q390 -9 395 35 Q412 89 80 78 Q-22 72 13 14 Q20 5 58 9"
-                  }
+                <ellipse
+                  pathLength="1"
+                  cx={((low + high + 1) * 200) / 7}
+                  cy="45"
+                  rx={((high - low + 1) * 195) / 7}
+                  ry="38"
                   fill="none"
                   stroke="#3673ed"
                   strokeWidth="2"
                 />
               </svg>
             </div>
-            <p>{example.frames[step].note}</p>
-            <button onClick={() => setStep(1 - step)}>
-              {step ? "Reset trace" : "Trace next step"} →
+            <p aria-live="polite">
+              {frame.note} {index === 2 && <em>{pages[page][2]}</em>}
+            </p>
+            <button onClick={advance}>
+              {step === example.frames.length - 1
+                ? "Reset trace"
+                : "Trace next step"}{" "}
+              →
             </button>
           </div>
-          <pre>
-            {example.code.split("\n").map((line, i) => (
-              <code data-active={example.frames[step].line === i + 1} key={i}>
-                {line}
-                {"\n"}
-              </code>
-            ))}
-          </pre>
+          <CodePreview code={example.code} line={example.frames[step].line} />
           <div className="sample-pages">
-            01　Binary search　　　 02　Edge cases　　　 03　Revision
+            {pages.map(([title], i) => (
+              <button
+                key={title}
+                aria-pressed={page === i}
+                onClick={() => selectPage(i)}
+              >
+                {title}
+              </button>
+            ))}
           </div>
         </div>
         <div className="study-caption">
@@ -101,12 +126,25 @@ export function StudioPreview({
   );
 }
 
-export function Templates({ onStart }: { onStart: (s: Starter) => void }) {
+export function Templates({
+  onStart,
+  onShowWelcome,
+}: {
+  onShowWelcome?: () => void;
+  onStart: (s: Starter) => void;
+}) {
   return (
     <section id="templates" className="study-section">
       <div className="sz-home-inner">
         <h2>Start with a template.</h2>
-        <p>Choose a starting point. Everything on the canvas is editable.</p>
+        <p>
+          Everything on the canvas is editable.{" "}
+          {onShowWelcome && (
+            <button className="welcome-link" onClick={onShowWelcome}>
+              Help me choose →
+            </button>
+          )}
+        </p>
         <div className="starter-list">
           {templates.map(([id, name, detail]) => (
             <button key={id} onClick={() => onStart({ template: id })}>

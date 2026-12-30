@@ -37,6 +37,7 @@ import type { StudentPreferences } from "../../../../server/dsa/studentPreferenc
 import type { AppExperienceMode, AppUserProfile } from "../types";
 
 export interface AppShellHeaderProps {
+  onGetStarted: () => void;
   navigate: (path: string) => void;
   mode: AppExperienceMode;
   effectiveUser: AppUserProfile | null;
@@ -106,26 +107,74 @@ export interface AppShellHeaderProps {
   };
 }
 
-function LandingNav({navigate,open}:{navigate:(path:string)=>void;open:()=>void}){
-  const [expanded,setExpanded]=React.useState(false);
-  return <nav className="landing-nav sz-home-glass-pill" aria-label="Explore DSA Notebook"
-    onKeyDown={event=>{if(event.key==="Escape")setExpanded(false)}}
-    onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setExpanded(false)}}>
-    <button className="landing-menu" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>Menu ⌄</button>
-    <div className="landing-links" data-open={expanded}>
-      {landingLinks.map(([url,label]) => <a key={url} href={url} onClick={event=>{
-        if(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        setExpanded(false);
-        navigate(url);
-      }}>{label}</a>)}
-      <button onClick={open}>Open notebook</button>
-    </div>
-  </nav>
+function LandingNav({
+  navigate,
+  open,
+  returning,
+}: {
+  navigate: (path: string) => void;
+  open: () => void;
+  returning: boolean;
+}) {
+  const [expanded, setExpanded] = React.useState(false);
+  return (
+    <nav
+      className="landing-nav sz-home-glass-pill"
+      aria-label="Explore DSA Notebook"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") setExpanded(false);
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget))
+          setExpanded(false);
+      }}
+    >
+      <button
+        className="landing-menu"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        Menu ⌄
+      </button>
+      <div className="landing-links" data-open={expanded}>
+        {landingLinks
+          .filter(([url]) => !returning || url !== "/library")
+          .map(([url, label]) => (
+            <a
+              key={url}
+              href={url}
+              onClick={(event) => {
+                if (
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return;
+                event.preventDefault();
+                setExpanded(false);
+                navigate(url);
+              }}
+            >
+              {label}
+            </a>
+          ))}
+        <button
+          onClick={() => {
+            setExpanded(false);
+            open();
+          }}
+        >
+          {returning ? "My notebooks" : "Get started"}
+        </button>
+      </div>
+    </nav>
+  );
 }
 
 export const AppShellHeader: React.FC<AppShellHeaderProps> = ({
   navigate,
+  onGetStarted,
   mode,
   effectiveUser,
   activeNotebook,
@@ -417,7 +466,13 @@ export const AppShellHeader: React.FC<AppShellHeaderProps> = ({
       )}
     </div>
 
-    {mode === "home" && <LandingNav navigate={navigate} open={()=>handleSwitchMode("whiteboard")} />}
+    {mode === "home" && (
+      <LandingNav
+        navigate={navigate}
+        returning={!!activeNotebook}
+        open={activeNotebook ? () => navigate("/library") : onGetStarted}
+      />
+    )}
     {/* Center Navigation (Unified Modeless Workspace — no Teach/Practice/Collaborate switcher) */}
     {mode !== "home" && (
       <nav

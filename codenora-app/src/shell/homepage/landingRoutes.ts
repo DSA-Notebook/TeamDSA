@@ -23,6 +23,9 @@ export function entryMode(
   if (path === "/notebook" || path === "/whiteboard") {
     return "whiteboard";
   }
+  if (path === "/gallery") {
+    return "home";
+  }
   if (landingLinks.some(([url]) => path === url)) {
     return "home";
   }
