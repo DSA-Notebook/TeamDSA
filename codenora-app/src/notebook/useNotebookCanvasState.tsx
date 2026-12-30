@@ -294,7 +294,6 @@ export function useNotebookCanvasState({
 
   useExcalidrawViewportSync({
     excalidrawAPI,
-    getDocWin,
     zoomRef,
     panRef,
     stageRef,

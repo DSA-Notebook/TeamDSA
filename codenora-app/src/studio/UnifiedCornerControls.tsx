@@ -20,7 +20,7 @@ export interface UnifiedCornerControlsProps {
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetZoom: () => void;
-  onFitToContent: () => void;
+  onFitToContent: React.MouseEventHandler<HTMLButtonElement>;
   onOpenShortcuts: () => void;
 }
 

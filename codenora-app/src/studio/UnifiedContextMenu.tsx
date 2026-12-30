@@ -7,6 +7,7 @@
  */
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+
 import type { DsaHighlightStyle } from "../../../server/dsa/dsaStateModel";
 
 export type StudioContextMenuKind = "canvas" | "shape" | "dsa";
@@ -57,30 +58,41 @@ export const UnifiedContextMenu: React.FC<UnifiedContextMenuProps> = ({
   const [focusedIndex, setFocusedIndex] = useState(0);
 
   useEffect(() => {
-    setPos({ left: clientX, top: clientY });
     setFocusedIndex(0);
   }, [clientX, clientY, open]);
 
   // Viewport clamping so the menu never clips past the right or bottom edge
   useLayoutEffect(() => {
-    if (!open || !menuRef.current) return;
+    if (!open || !menuRef.current) {
+      return;
+    }
     const win =
       ownerWindow ?? menuRef.current.ownerDocument?.defaultView ?? undefined;
-    if (!win) return;
+    if (!win) {
+      return;
+    }
     const rect = menuRef.current.getBoundingClientRect();
     const pad = 8;
     const maxLeft = Math.max(pad, win.innerWidth - rect.width - pad);
     const maxTop = Math.max(pad, win.innerHeight - rect.height - pad);
     const clampedLeft = Math.min(Math.max(pad, clientX), maxLeft);
     const clampedTop = Math.min(Math.max(pad, clientY), maxTop);
-    if (clampedLeft !== pos.left || clampedTop !== pos.top) {
-      setPos({ left: clampedLeft, top: clampedTop });
-    }
+    setPos({ left: clampedLeft, top: clampedTop });
   }, [open, clientX, clientY, items.length, ownerWindow]);
 
   useEffect(() => {
+    if (open) {
+      menuRef.current
+        ?.querySelector(".is-focused")
+        ?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [open, focusedIndex]);
+
+  useEffect(() => {
     const doc = ownerDocument ?? menuRef.current?.ownerDocument;
-    if (!open || !doc) return;
+    if (!open || !doc) {
+      return;
+    }
     const onPointerDown = (e: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         onClose();
@@ -114,7 +126,9 @@ export const UnifiedContextMenu: React.FC<UnifiedContextMenuProps> = ({
     };
   }, [open, ownerDocument, onClose, items, focusedIndex]);
 
-  if (!open || items.length === 0) return null;
+  if (!open || items.length === 0) {
+    return null;
+  }
 
   return (
     <div
@@ -146,7 +160,13 @@ export const UnifiedContextMenu: React.FC<UnifiedContextMenuProps> = ({
               item.onSelect();
             }}
           >
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "8px",
+              }}
+            >
               {item.dotColor && (
                 <span
                   className="studio-highlight-dot"

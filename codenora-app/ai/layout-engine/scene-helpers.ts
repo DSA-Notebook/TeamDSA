@@ -198,4 +198,3 @@ export function positionPointerEntities(
     placedPointerBounds.push({ x: candX, y: candY, width: ptrW, height: ptrH });
   }
 }
-

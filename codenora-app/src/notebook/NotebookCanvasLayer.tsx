@@ -25,6 +25,7 @@ import { CodeBlockView } from "./CodeBlockView";
 import { ChecklistBlockView } from "./ChecklistBlockView";
 import { CheckpointBlockView } from "./CheckpointBlockView";
 import { DividerBlockView } from "./DividerBlockView";
+import { listenForNotebookZoom } from "./canvas-state/notebookWheel";
 import "./NotebookBlocks.scss";
 export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
   props,
@@ -127,6 +128,13 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
     } catch {}
   };
 
+  React.useEffect(() => {
+    const layer = layerRef.current;
+    if (layer) {
+      return listenForNotebookZoom(layer);
+    }
+  }, [layerRef]);
+
   const lesson = lessonCard && (
     <div onWheel={handleWheelPassThrough}>{lessonCard}</div>
   );
@@ -137,7 +145,7 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
         data-testid="notebook-canvas-layer"
         className="nb-layer"
       >
-        <div ref={panRef} className="nb-pan">
+        <div key="pan" ref={panRef} className="nb-pan">
           <div ref={stageRef} className="nb-stage">
             {lesson}
           </div>
@@ -293,7 +301,7 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
           ))}
         </div>
       )}
-      <div ref={panRef} className="nb-pan">
+      <div key="pan" ref={panRef} className="nb-pan">
         <div ref={stageRef} className="nb-stage">
           {lesson}
           <svg className="nb-attachments-svg" aria-hidden="true">

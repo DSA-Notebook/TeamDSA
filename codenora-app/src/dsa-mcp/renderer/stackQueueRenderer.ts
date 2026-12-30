@@ -586,4 +586,3 @@ export function renderQueueStructure(
 
   return elements;
 }
-

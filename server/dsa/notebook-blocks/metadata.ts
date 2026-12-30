@@ -247,4 +247,3 @@ export const PROBLEM_DIFFICULTY_META: Record<
     color: "#b91c1c",
   },
 };
-

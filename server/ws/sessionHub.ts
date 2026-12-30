@@ -292,7 +292,9 @@ export class SessionHub {
     }
 
     const hasElements = modifiedElements.length > 0;
-    const hasAppState = Boolean(payload.appState && client.user.role === "teacher");
+    const hasAppState = Boolean(
+      payload.appState && client.user.role === "teacher",
+    );
 
     if (hasElements || hasAppState) {
       if (hasElements) {
@@ -600,6 +602,8 @@ export class SessionHub {
         }
       }
     }, 20000);
+    // A live server owns the process lifetime. Importing the hub during a build must not.
+    this.heartbeatInterval.unref();
   }
 
   public close(): void {

@@ -718,4 +718,3 @@ function _computeSceneGraphLayoutUncached(
     bounds: safeBounds,
   };
 }
-

@@ -9,7 +9,9 @@ export function cloneBlocks<T>(value: T): T {
 }
 
 export function makeNotebookBlockId(prefix: string): string {
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  return `${prefix}_${Date.now().toString(36)}_${Math.random()
+    .toString(36)
+    .slice(2, 7)}`;
 }
 
 export interface NotebookPlacementContext {
@@ -33,16 +35,27 @@ export function estimateWrappedLines(
 ): number {
   const usable = Math.max(80, width - horizontalPadding);
   const charsPerLine = Math.max(12, Math.floor(usable / charWidth));
-  if (!text) return 1;
+  if (!text) {
+    return 1;
+  }
   return text
     .split("\n")
-    .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / charsPerLine)), 0);
+    .reduce(
+      (sum, line) => sum + Math.max(1, Math.ceil(line.length / charsPerLine)),
+      0,
+    );
 }
 
 export function estimateNotebookBlockHeight(block: NotebookBlock): number {
-  if (block.collapsed) return 44;
-  if (block.kind === "section") return Math.max(120, block.height);
-  if (block.height && block.height > 0) return block.height;
+  if (block.collapsed) {
+    return 44;
+  }
+  if (block.kind === "section") {
+    return Math.max(120, block.height);
+  }
+  if (block.height && block.height > 0) {
+    return block.height;
+  }
   switch (block.kind) {
     case "heading": {
       const charW = block.level === 1 ? 15.5 : block.level === 2 ? 12 : 9.5;
@@ -52,11 +65,11 @@ export function estimateNotebookBlockHeight(block: NotebookBlock): number {
     }
     case "richtext": {
       const rows = estimateWrappedLines(block.content, block.width, 7.4, 16);
-      return Math.max(64, rows * 22 + 28);
+      return Math.max(64, rows * 24 + 28);
     }
     case "sticky": {
       const rows = estimateWrappedLines(block.content, block.width, 7.0, 22);
-      return Math.max(164, rows * 20 + 56);
+      return Math.max(168, rows * 20 + 56);
     }
     case "code": {
       const lines = block.code.split("\n").length;
@@ -64,22 +77,39 @@ export function estimateNotebookBlockHeight(block: NotebookBlock): number {
     }
     case "checklist": {
       const rows = block.items.reduce(
-        (sum, it) => sum + estimateWrappedLines(it.text, block.width - 54, 7.0, 0),
+        (sum, it) =>
+          sum + estimateWrappedLines(it.text, block.width - 54, 7.0, 0),
         0,
       );
-      return Math.max(96, 56 + rows * 26 + 40);
+      return Math.max(96, 56 + rows * 30 + 40);
     }
     case "divider":
       return 28;
     case "problem": {
-      const stmtRows = estimateWrappedLines(block.statement, block.width, 6.8, 28);
+      const stmtRows = estimateWrappedLines(
+        block.statement,
+        block.width,
+        6.8,
+        28,
+      );
       const tagRows =
         block.tags.length > 0
-          ? Math.max(1, Math.ceil(block.tags.join("   ").length / Math.max(24, (block.width - 28) / 7)))
+          ? Math.max(
+              1,
+              Math.ceil(
+                block.tags.join("   ").length /
+                  Math.max(24, (block.width - 28) / 7),
+              ),
+            )
           : 0;
       const examplesH = block.examples.reduce((sum, ex) => {
         const inRows = estimateWrappedLines(ex.input, block.width - 96, 6.8, 0);
-        const outRows = estimateWrappedLines(ex.output, block.width - 96, 6.8, 0);
+        const outRows = estimateWrappedLines(
+          ex.output,
+          block.width - 96,
+          6.8,
+          0,
+        );
         const expRows = ex.explanation
           ? estimateWrappedLines(ex.explanation, block.width - 48, 6.6, 0)
           : 0;
@@ -89,13 +119,21 @@ export function estimateNotebookBlockHeight(block: NotebookBlock): number {
         ? 30
         : 34 +
           block.constraints.reduce(
-            (sum, c) => sum + estimateWrappedLines(c, block.width - 48, 6.8, 0) * 19,
+            (sum, c) =>
+              sum + estimateWrappedLines(c, block.width - 48, 6.8, 0) * 19,
             0,
           );
-      return 92 + tagRows * 24 + stmtRows * 20 + examplesH + constraintsH;
+      return Math.max(
+        212 +
+          block.examples.length * 104 +
+          (block.constraintsCollapsed
+            ? 32
+            : block.constraints.length * 24 + 36),
+        92 + tagRows * 24 + stmtRows * 20 + examplesH + constraintsH,
+      );
     }
     case "comparison":
-      return 420;
+      return 462;
     case "checkpoint":
       return 320;
   }
@@ -128,10 +166,19 @@ export function findOpenNotebookPosition(
       x: b.x,
       y: b.y,
       w: b.width,
-      h: Math.max(estimateNotebookBlockHeight(b), context?.measured?.[b.id] ?? 0),
+      h: Math.max(
+        estimateNotebookBlockHeight(b),
+        context?.measured?.[b.id] ?? 0,
+      ),
     }));
 
-  const extraObstacles: Array<{ id?: string; x: number; y: number; w: number; h: number }> = [
+  const extraObstacles: Array<{
+    id?: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  }> = [
     ...(context?.obstacles ?? []).map((o) => ({
       x: o.x,
       y: o.y,
@@ -152,7 +199,9 @@ export function findOpenNotebookPosition(
 
   const isFree = (x: number, y: number, ignoreSectionIds?: Set<string>) =>
     !obstacles.some((o) => {
-      if (o.id && ignoreSectionIds?.has(o.id)) return false;
+      if (o.id && ignoreSectionIds?.has(o.id)) {
+        return false;
+      }
       return rectsOverlap({ x, y, w: width, h: height }, o, 24);
     });
 
@@ -196,7 +245,12 @@ export function findOpenNotebookPosition(
     const leftX = Math.min(...leftBlocks.map((b) => b.x));
     const maxColBottom = Math.max(
       ...leftBlocks.map(
-        (b) => b.y + Math.max(estimateNotebookBlockHeight(b), context?.measured?.[b.id] ?? 0),
+        (b) =>
+          b.y +
+          Math.max(
+            estimateNotebookBlockHeight(b),
+            context?.measured?.[b.id] ?? 0,
+          ),
       ),
     );
     const stackedY = Math.round(maxColBottom + 28);
@@ -206,23 +260,28 @@ export function findOpenNotebookPosition(
     let tryY = stackedY;
     for (let i = 0; i < 12; i++) {
       tryY += 60;
-      if (isFree(leftX, tryY)) return { x: Math.round(leftX), y: Math.round(tryY) };
+      if (isFree(leftX, tryY)) {
+        return { x: Math.round(leftX), y: Math.round(tryY) };
+      }
     }
   }
 
   const startX = context?.reserveDiagramZone ? -480 : 100;
   let y = 100;
-  if (obstacles.length === 0) return { x: startX, y };
+  if (obstacles.length === 0) {
+    return { x: startX, y };
+  }
 
   const maxRight = obstacles.reduce((m, o) => Math.max(m, o.x + o.w), 100);
   const candidateXs = [startX, Math.round(maxRight + 48)];
   for (let row = 0; row < 20; row++) {
     for (const cx of candidateXs) {
-      if (isFree(cx, y)) return { x: cx, y };
+      if (isFree(cx, y)) {
+        return { x: cx, y };
+      }
     }
     y += 120;
   }
   const maxBottom = obstacles.reduce((m, o) => Math.max(m, o.y + o.h), 100);
   return { x: startX, y: Math.round(maxBottom + 48) };
 }
-

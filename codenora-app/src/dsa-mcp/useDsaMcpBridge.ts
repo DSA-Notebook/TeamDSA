@@ -8,6 +8,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { CaptureUpdateAction } from "@excalidraw/element";
+
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 
 import {
@@ -18,7 +19,7 @@ import {
   LearningSessionEngine,
   type LearningSessionState,
 } from "../../../server/dsa/learningSessionModel";
-import type { NotebookBlock } from "../../../server/dsa/notebookBlockModel";
+
 import {
   reconcileDsaCanvas,
   type DsaLayoutOverrides,
@@ -36,6 +37,8 @@ import {
 } from "./bridge/types";
 import { useDsaBridgeSocketEffects } from "./bridge/useDsaBridgeSocket";
 import { useDsaBridgeActions } from "./bridge/useDsaBridgeActions";
+
+import type { NotebookBlock } from "../../../server/dsa/notebookBlockModel";
 
 export type {
   UseDsaMcpBridgeOptions,
@@ -72,7 +75,7 @@ export function useDsaMcpBridge(
   const [dsaState, setDsaState] = useState<DsaNotebookState | null>(null);
   const [learningSession, setLearningSession] =
     useState<LearningSessionState | null>(null);
-  const [batchNotice,setBatchNotice]=useState<BatchNotice>();
+  const [batchNotice, setBatchNotice] = useState<BatchNotice>();
   const [aiWritesPaused, setAiWritesPausedState] = useState(false);
 
   const [replayFlashVersion, setReplayFlashVersion] = useState(0);
@@ -117,7 +120,6 @@ export function useDsaMcpBridge(
   const isApplyingRemoteRef = useRef(false);
   const prevElementsRef = useRef<readonly ExcalidrawElement[]>([]);
 
-
   const recordToolActivity = useCallback(
     (event: { tool: string; timestamp: number }) => {
       setLastToolEvent(event);
@@ -149,7 +151,9 @@ export function useDsaMcpBridge(
         setReplayFlashVersion((v) => v + 1);
       }
 
-      if (!excalidrawAPI) return;
+      if (!excalidrawAPI) {
+        return;
+      }
       const currentElements = excalidrawAPI.getSceneElementsIncludingDeleted();
       const nextElements = reconcileDsaCanvas(
         nextState,
@@ -228,7 +232,9 @@ export function useDsaMcpBridge(
 
   const convertClientToScenePoint = useCallback(
     (clientX: number, clientY: number) => {
-      if (!excalidrawAPI) return null;
+      if (!excalidrawAPI) {
+        return null;
+      }
       const appState = excalidrawAPI.getAppState?.() as
         | {
             offsetLeft?: number;
@@ -259,7 +265,9 @@ export function useDsaMcpBridge(
   }, []);
 
   const clearSelection = useCallback(() => {
-    if (!excalidrawAPI) return;
+    if (!excalidrawAPI) {
+      return;
+    }
     try {
       isApplyingRemoteRef.current = true;
       excalidrawAPI.updateScene({
@@ -310,10 +318,12 @@ export function useDsaMcpBridge(
     saveStatus,
     aiWritesPaused,
     batchNotice,
-    dismissBatch:()=>setBatchNotice(undefined),
-    undoBatch:()=>{
-      const ws=wsRef.current;
-      if(batchNotice&&ws?.readyState===1)ws.send(JSON.stringify({type:"undo_ai_batch",id:batchNotice.id}));
+    dismissBatch: () => setBatchNotice(undefined),
+    undoBatch: () => {
+      const ws = wsRef.current;
+      if (batchNotice && ws?.readyState === 1) {
+        ws.send(JSON.stringify({ type: "undo_ai_batch", id: batchNotice.id }));
+      }
     },
     canUndo,
     canRedo,
@@ -323,6 +333,7 @@ export function useDsaMcpBridge(
     undoDsa,
     redoDsa,
     restoreDsaSnapshot,
+    getLayoutOverrides: () => ({ ...layoutOverridesRef.current }),
     applyHistorySnapshot,
     clearSelection,
     navigateLearning,

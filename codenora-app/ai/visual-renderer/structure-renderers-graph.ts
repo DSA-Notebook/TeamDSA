@@ -576,4 +576,3 @@ function renderCreateMatrix(
 
   return elements;
 }
-

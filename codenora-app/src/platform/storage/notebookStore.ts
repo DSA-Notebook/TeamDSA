@@ -1,4 +1,3 @@
-import { library, stageLibrary } from "./notebookDatabase";
 /**
  * SMART ZERO Platform — Multi-Notebook Local Persistence & Account Association
  *
@@ -9,6 +8,8 @@ import { library, stageLibrary } from "./notebookDatabase";
 
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { AppState } from "@excalidraw/excalidraw/types";
+
+import { library, stageLibrary } from "./notebookDatabase";
 
 export interface NotebookPageRecord {
   problemGroupId?: string;
@@ -51,8 +52,12 @@ export const ACTIVE_NOTEBOOK_STORAGE_KEY = "smart_zero_active_notebook_id";
 
 function getStorage(win?: Window | null): Storage | null {
   try {
-    if (win?.localStorage) return win.localStorage;
-    if (typeof window !== "undefined" && window.localStorage) return window.localStorage;
+    if (win?.localStorage) {
+      return win.localStorage;
+    }
+    if (typeof window !== "undefined" && window.localStorage) {
+      return window.localStorage;
+    }
   } catch {
     // ignore storage access errors
   }
@@ -63,7 +68,11 @@ function generateId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function createDefaultPage(notebookId: string, name = "Page 1", orderIndex = 0): NotebookPageRecord {
+export function createDefaultPage(
+  notebookId: string,
+  name = "Page 1",
+  orderIndex = 0,
+): NotebookPageRecord {
   const now = Date.now();
   return {
     id: generateId("page"),
@@ -79,26 +88,41 @@ export function createDefaultPage(notebookId: string, name = "Page 1", orderInde
 
 export function loadAllNotebooks(win?: Window | null): NotebookRecord[] {
   const db = library(win);
-  if (db) return [...db.books].sort((a,b) => b.updatedAt - a.updatedAt);
+  if (db) {
+    return [...db.books].sort((a, b) => b.updatedAt - a.updatedAt);
+  }
   const storage = getStorage(win);
-  if (!storage) return [];
+  if (!storage) {
+    return [];
+  }
   try {
     const raw = storage.getItem(NOTEBOOKS_STORAGE_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      return [];
+    }
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
     return parsed.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   } catch {
     return [];
   }
 }
 
-export function saveAllNotebooks(notebooks: NotebookRecord[], win?: Window | null): void {
+export function saveAllNotebooks(
+  notebooks: NotebookRecord[],
+  win?: Window | null,
+): void {
   const db = library(win);
-  if (db) return stageLibrary(db, notebooks);
+  if (db) {
+    return stageLibrary(db, notebooks);
+  }
   // Legacy callers without a browser database (including the test harness).
   const storage = getStorage(win);
-  if (!storage) throw new Error("Notebook storage unavailable");
+  if (!storage) {
+    throw new Error("Notebook storage unavailable");
+  }
   storage.setItem(NOTEBOOKS_STORAGE_KEY, JSON.stringify(notebooks));
 }
 
@@ -111,7 +135,9 @@ export function listNotebooksForOwner(
     return all.filter((n) => n.ownerType === "guest");
   }
   return all.filter(
-    (n) => (n.ownerType === "user" && n.ownerId === ownerId) || n.ownerType === "guest",
+    (n) =>
+      (n.ownerType === "user" && n.ownerId === ownerId) ||
+      n.ownerType === "guest",
   );
 }
 
@@ -121,7 +147,9 @@ export function listGuestNotebooks(win?: Window | null): NotebookRecord[] {
 
 export function getActiveNotebookId(win?: Window | null): string | null {
   const storage = getStorage(win);
-  if (!storage) return null;
+  if (!storage) {
+    return null;
+  }
   try {
     return storage.getItem(ACTIVE_NOTEBOOK_STORAGE_KEY);
   } catch {
@@ -129,9 +157,14 @@ export function getActiveNotebookId(win?: Window | null): string | null {
   }
 }
 
-export function setActiveNotebookId(notebookId: string, win?: Window | null): void {
+export function setActiveNotebookId(
+  notebookId: string,
+  win?: Window | null,
+): void {
   const storage = getStorage(win);
-  if (!storage) return;
+  if (!storage) {
+    return;
+  }
   try {
     storage.setItem(ACTIVE_NOTEBOOK_STORAGE_KEY, notebookId);
   } catch {
@@ -139,7 +172,10 @@ export function setActiveNotebookId(notebookId: string, win?: Window | null): vo
   }
 }
 
-export function getNotebookById(id: string, win?: Window | null): NotebookRecord | null {
+export function getNotebookById(
+  id: string,
+  win?: Window | null,
+): NotebookRecord | null {
   return loadAllNotebooks(win).find((n) => n.id === id) || null;
 }
 
@@ -158,6 +194,7 @@ export function createNotebook(
     title?: string;
     ownerId?: string | null;
     initialElements?: readonly ExcalidrawElement[];
+    initialFiles?: NotebookPageRecord["files"];
   },
   win?: Window | null,
 ): NotebookRecord {
@@ -167,10 +204,12 @@ export function createNotebook(
   const firstPage = createDefaultPage(id, "Page 1", 0);
   if (options?.initialElements?.length) {
     firstPage.elements = options.initialElements;
+    if (options.initialFiles) {
+      firstPage.files = options.initialFiles;
+    }
   }
 
-  const defaultTitle =
-    options?.title?.trim() || getNextNotebookTitle(win);
+  const defaultTitle = options?.title?.trim() || getNextNotebookTitle(win);
 
   const notebook: NotebookRecord = {
     id,
@@ -195,11 +234,15 @@ export function renameNotebook(
   win?: Window | null,
 ): NotebookRecord | null {
   const trimmed = newTitle.trim();
-  if (!trimmed) return null;
+  if (!trimmed) {
+    return null;
+  }
   const all = loadAllNotebooks(win);
   let updated: NotebookRecord | null = null;
   const next = all.map((nb) => {
-    if (nb.id !== id) return nb;
+    if (nb.id !== id) {
+      return nb;
+    }
     updated = { ...nb, title: trimmed, updatedAt: Date.now() };
     return updated;
   });
@@ -209,7 +252,10 @@ export function renameNotebook(
   return updated;
 }
 
-export function deleteNotebook(id: string, win?: Window | null): NotebookRecord[] {
+export function deleteNotebook(
+  id: string,
+  win?: Window | null,
+): NotebookRecord[] {
   const all = loadAllNotebooks(win);
   const remaining = all.filter((nb) => nb.id !== id);
   saveAllNotebooks(remaining, win);
@@ -238,10 +284,14 @@ export function syncNotebookPages(
 ): void {
   const all = loadAllNotebooks(win);
   const exists = all.some((nb) => nb.id === id);
-  if (!exists) return;
+  if (!exists) {
+    return;
+  }
 
   const next = all.map((nb) => {
-    if (nb.id !== id) return nb;
+    if (nb.id !== id) {
+      return nb;
+    }
     return {
       ...nb,
       pages,
@@ -262,11 +312,15 @@ export function associateGuestNotebooksWithUser(
   apiBaseUrl = "",
   win?: Window | null,
 ): number {
-  if (!userId) return 0;
+  if (!userId) {
+    return 0;
+  }
   const all = loadAllNotebooks(win);
   let count = 0;
   const updated = all.map((nb) => {
-    if (nb.ownerType !== "guest") return nb;
+    if (nb.ownerType !== "guest") {
+      return nb;
+    }
     count += 1;
     return {
       ...nb,
@@ -285,20 +339,25 @@ export function associateGuestNotebooksWithUser(
         if (nb.ownerId === userId) {
           const activePage =
             nb.pages.find((p) => p.id === nb.activePageId) || nb.pages[0];
-          fetch(`${apiBaseUrl}/api/whiteboard/snapshot/lesson/${encodeURIComponent(nb.id)}`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              elements: activePage?.elements || [],
-              appState: {
-                notebookTitle: nb.title,
-                pagesCount: nb.pages.length,
+          fetch(
+            `${apiBaseUrl}/api/whiteboard/snapshot/lesson/${encodeURIComponent(
+              nb.id,
+            )}`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
               },
-            }),
-          }).catch(() => {
+              body: JSON.stringify({
+                elements: activePage?.elements || [],
+                appState: {
+                  notebookTitle: nb.title,
+                  pagesCount: nb.pages.length,
+                },
+              }),
+            },
+          ).catch(() => {
             // Local persistence already succeeded; ignore offline sync errors
           });
         }
@@ -311,7 +370,8 @@ export function associateGuestNotebooksWithUser(
 
 export function exportNotebookJsonPayload(notebook: NotebookRecord): string {
   const activePage =
-    notebook.pages.find((p) => p.id === notebook.activePageId) || notebook.pages[0];
+    notebook.pages.find((p) => p.id === notebook.activePageId) ||
+    notebook.pages[0];
   return JSON.stringify(
     {
       type: "excalidraw",
@@ -325,7 +385,7 @@ export function exportNotebookJsonPayload(notebook: NotebookRecord): string {
       },
       elements: activePage?.elements || [],
       appState: activePage?.appState || {},
-      files: {},
+      files: activePage?.files ?? {},
     },
     null,
     2,

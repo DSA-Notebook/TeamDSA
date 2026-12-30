@@ -5,6 +5,7 @@
  */
 
 import React, { useEffect, useRef, useState } from "react";
+
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 export type StudioShapeTool =
@@ -13,6 +14,7 @@ export type StudioShapeTool =
   | "diamond"
   | "arrow"
   | "line"
+  | "text"
   | "image";
 
 export interface UnifiedBottomDockProps {
@@ -38,11 +40,12 @@ const INK_SWATCHES = [
   { color: "#7c3aed", label: "Violet" },
 ];
 
-const INK_WIDTHS: Array<{ width: "thin" | "medium" | "bold"; label: string }> = [
-  { width: "thin", label: "Thin" },
-  { width: "medium", label: "Medium" },
-  { width: "bold", label: "Bold" },
-];
+const INK_WIDTHS: Array<{ width: "thin" | "medium" | "bold"; label: string }> =
+  [
+    { width: "thin", label: "Thin" },
+    { width: "medium", label: "Medium" },
+    { width: "bold", label: "Bold" },
+  ];
 
 const SHAPE_OPTIONS: Array<{
   type: StudioShapeTool;
@@ -54,6 +57,7 @@ const SHAPE_OPTIONS: Array<{
   { type: "diamond", label: "Diamond", shortcut: "" },
   { type: "arrow", label: "Arrow", shortcut: "A" },
   { type: "line", label: "Line", shortcut: "L" },
+  { type: "text", label: "Canvas text", shortcut: "" },
   { type: "image", label: "Image", shortcut: "" },
 ];
 
@@ -61,32 +65,80 @@ const ShapeIcon: React.FC<{ type: StudioShapeTool }> = ({ type }) => {
   switch (type) {
     case "ellipse":
       return (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          aria-hidden="true"
+        >
           <circle cx="12" cy="12" r="8" />
         </svg>
       );
     case "diamond":
       return (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
           <polygon points="12 3 21 12 12 21 3 12" />
         </svg>
       );
     case "arrow":
       return (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
           <line x1="5" y1="19" x2="19" y2="5" />
           <polyline points="10 5 19 5 19 14" />
         </svg>
       );
     case "line":
       return (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
           <line x1="5" y1="19" x2="19" y2="5" />
         </svg>
       );
+    case "text":
+      return <strong aria-hidden="true">T</strong>;
     case "image":
       return (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
           <rect x="3" y="4" width="18" height="16" rx="2" />
           <circle cx="8.5" cy="9.5" r="1.5" />
           <path d="M21 15l-5-5L5 20" />
@@ -94,7 +146,16 @@ const ShapeIcon: React.FC<{ type: StudioShapeTool }> = ({ type }) => {
       );
     default:
       return (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
           <rect x="4" y="5" width="16" height="14" rx="2" />
         </svg>
       );
@@ -102,7 +163,17 @@ const ShapeIcon: React.FC<{ type: StudioShapeTool }> = ({ type }) => {
 };
 
 const CaretUp = () => (
-  <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg
+    width="11"
+    height="11"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
     <path d="M4 10l4-4 4 4" />
   </svg>
 );
@@ -120,16 +191,25 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
   ownerDocument,
 }) => {
   const wrapRef = useRef<HTMLDivElement>(null);
-  const [openFlyout, setOpenFlyout] = useState<"none" | "ink" | "shapes">("none");
+  const [openFlyout, setOpenFlyout] = useState<"none" | "ink" | "shapes">(
+    "none",
+  );
   const [lastShape, setLastShape] = useState<StudioShapeTool>("rectangle");
   const [inkColor, setInkColor] = useState<string>("#2563eb");
-  const [inkWidth, setInkWidth] = useState<"thin" | "medium" | "bold">("medium");
+  const [inkWidth, setInkWidth] = useState<"thin" | "medium" | "bold">(
+    "medium",
+  );
 
-  const isInkActive = activeToolType === "freedraw" || activeToolType === "eraser";
+  const isInkActive =
+    activeToolType === "freedraw" || activeToolType === "eraser";
   const isShapeActive = SHAPE_OPTIONS.some((o) => o.type === activeToolType);
 
-  const setTool = (type: string) => {
-    if (!excalidrawAPI || excalidrawAPI.isDestroyed) return;
+  const setTool = (
+    type: StudioShapeTool | "selection" | "hand" | "freedraw" | "eraser",
+  ) => {
+    if (!excalidrawAPI || excalidrawAPI.isDestroyed) {
+      return;
+    }
     if (type === "freedraw") {
       excalidrawAPI.updateScene({
         appState: {
@@ -138,13 +218,15 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
         },
       });
     }
-    excalidrawAPI.setActiveTool({ type: type as any });
+    excalidrawAPI.setActiveTool({ type });
   };
 
   // Dismiss open flyout on outside click or Escape
   useEffect(() => {
     const doc = ownerDocument ?? wrapRef.current?.ownerDocument;
-    if (openFlyout === "none" || !doc) return;
+    if (openFlyout === "none" || !doc) {
+      return;
+    }
     const onPointerDown = (e: PointerEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setOpenFlyout("none");
@@ -166,7 +248,9 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
   // Unified single-key studio shortcuts
   useEffect(() => {
     const doc = ownerDocument ?? wrapRef.current?.ownerDocument;
-    if (!doc) return;
+    if (!doc) {
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         e.defaultPrevented ||
@@ -217,20 +301,19 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
         setTool("line");
         setOpenFlyout("none");
       } else if (key === "t") {
-        e.preventDefault();
-        e.stopPropagation();
         onStartWriting();
       } else if (key === "s") {
-        e.preventDefault();
-        e.stopPropagation();
         onInsertSection();
       } else if (key === "d") {
-        e.preventDefault();
         onTogglePalette(!isPaletteOpen);
       } else if (key === "f") {
-        e.preventDefault();
         onToggleVarPanel(!isVarPanelOpen);
+      } else {
+        return;
       }
+      // Consume studio shortcuts before the editor maps the same key to a tool.
+      e.preventDefault();
+      e.stopPropagation();
     };
     doc.addEventListener("keydown", onKeyDown, true);
     return () => doc.removeEventListener("keydown", onKeyDown, true);
@@ -314,7 +397,11 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
               <kbd>E</kbd>
             </button>
           </div>
-          <div className="studio-flyout-row" role="group" aria-label="Ink color">
+          <div
+            className="studio-flyout-row"
+            role="group"
+            aria-label="Ink color"
+          >
             {INK_SWATCHES.map((s) => (
               <button
                 key={s.color}
@@ -327,7 +414,11 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
               />
             ))}
           </div>
-          <div className="studio-flyout-row" role="group" aria-label="Stroke width">
+          <div
+            className="studio-flyout-row"
+            role="group"
+            aria-label="Stroke width"
+          >
             {INK_WIDTHS.map((w) => (
               <button
                 key={w.width}
@@ -392,7 +483,16 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
             setOpenFlyout("none");
           }}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
             <path d="M5 3l14 9-6.5 1.5L9 20z" />
           </svg>
         </button>
@@ -409,7 +509,17 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
             setOpenFlyout("none");
           }}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
             <path d="M18 11V6a2 2 0 0 0-4 0v5" />
             <path d="M14 10V4a2 2 0 0 0-4 0v6" />
             <path d="M10 10.5V6a2 2 0 0 0-4 0v8" />
@@ -417,7 +527,11 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
           </svg>
         </button>
 
-        <span className="studio-dock-sep" role="separator" aria-orientation="vertical" />
+        <span
+          className="studio-dock-sep"
+          role="separator"
+          aria-orientation="vertical"
+        />
 
         <button
           type="button"
@@ -430,7 +544,17 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
             onStartWriting();
           }}
         >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
             <path d="M4 7V5h16v2" />
             <path d="M12 5v14" />
             <path d="M9 19h6" />
@@ -455,12 +579,32 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
             }}
           >
             {activeToolType === "eraser" ? (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
                 <path d="M7 21h12" />
                 <path d="M5.5 14.5l7.8-7.8a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12.5 19.5a2 2 0 0 1-1.4.6H8.3a2 2 0 0 1-1.4-.6l-1.4-1.4a2 2 0 0 1 0-2.8z" />
               </svg>
             ) : (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
                 <path d="M12 20h9" />
                 <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
               </svg>
@@ -494,7 +638,11 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
               }
             }}
           >
-            <ShapeIcon type={isShapeActive ? (activeToolType as StudioShapeTool) : lastShape} />
+            <ShapeIcon
+              type={
+                isShapeActive ? (activeToolType as StudioShapeTool) : lastShape
+              }
+            />
           </button>
           <button
             type="button"
@@ -502,7 +650,9 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
             data-testid="studio-shapes-menu-trigger"
             aria-label="Shape options"
             aria-expanded={openFlyout === "shapes"}
-            onClick={() => setOpenFlyout((v) => (v === "shapes" ? "none" : "shapes"))}
+            onClick={() =>
+              setOpenFlyout((v) => (v === "shapes" ? "none" : "shapes"))
+            }
           >
             <CaretUp />
           </button>
@@ -519,19 +669,42 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
             onInsertSection();
           }}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="16" rx="3" strokeDasharray="3.5 2.5" />
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect
+              x="3"
+              y="4"
+              width="18"
+              height="16"
+              rx="3"
+              strokeDasharray="3.5 2.5"
+            />
             <line x1="3" y1="9" x2="21" y2="9" />
           </svg>
         </button>
 
-        <span className="studio-dock-sep" role="separator" aria-orientation="vertical" />
+        <span
+          className="studio-dock-sep"
+          role="separator"
+          aria-orientation="vertical"
+        />
 
         <button
           type="button"
           className="studio-dock-btn is-primary"
           data-testid="dsa-palette-toggle"
-          aria-label={isPaletteOpen ? "Close insert menu" : "Insert DSA component (D)"}
+          aria-label={
+            isPaletteOpen ? "Close insert menu" : "Insert DSA component (D)"
+          }
           title="Insert DSA structures, notes & patterns (D)"
           aria-expanded={isPaletteOpen}
           onClick={() => {
@@ -539,7 +712,16 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
             onTogglePalette(!isPaletteOpen);
           }}
         >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
             <line x1="12" y1="5" x2="12" y2="19" />
             <line x1="5" y1="12" x2="19" y2="12" />
           </svg>
@@ -550,7 +732,9 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
           type="button"
           className="studio-dock-btn"
           data-testid="dsa-var-panel-toggle"
-          aria-label={isVarPanelOpen ? "Close trace panel" : "Open trace & variables (F)"}
+          aria-label={
+            isVarPanelOpen ? "Close trace panel" : "Open trace & variables (F)"
+          }
           title="Variables, pointers & trace timeline (F)"
           aria-expanded={isVarPanelOpen}
           onClick={() => {
@@ -558,7 +742,17 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
             onToggleVarPanel(!isVarPanelOpen);
           }}
         >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
             <path d="M5 19c1.5 0 2.5-1 3-3.5L10.5 7c.5-2.5 1.5-3.5 3-3.5" />
             <path d="M6 11h6" />
             <path d="M14 13l5 6" />
@@ -578,7 +772,17 @@ export const UnifiedBottomDock: React.FC<UnifiedBottomDockProps> = ({
             onOpenCommandPalette();
           }}
         >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
             <circle cx="11" cy="11" r="7" />
             <line x1="20" y1="20" x2="16.2" y2="16.2" />
           </svg>

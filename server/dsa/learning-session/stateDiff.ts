@@ -547,4 +547,3 @@ export function mergeSnapshotPreservingAnnotations(
   dsaEngine.loadSnapshot(merged);
   return dsaEngine.getSnapshot();
 }
-

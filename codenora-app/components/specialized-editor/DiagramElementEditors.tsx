@@ -87,7 +87,7 @@ export const MindMapElementEditor: React.FC<SpecializedSectionEditorProps> = ({
       ))}
     </div>
   );
-    
+
 };
 
 export const TimelineElementEditor: React.FC<SpecializedSectionEditorProps> = ({
@@ -187,7 +187,7 @@ export const TimelineElementEditor: React.FC<SpecializedSectionEditorProps> = ({
       ))}
     </div>
   );
-    
+
 };
 
 export const SwimlaneElementEditor: React.FC<SpecializedSectionEditorProps> = ({
@@ -237,7 +237,7 @@ export const SwimlaneElementEditor: React.FC<SpecializedSectionEditorProps> = ({
       ))}
     </div>
   );
-    
+
 };
 
 export const ComparisonDecisionElementEditor: React.FC<SpecializedSectionEditorProps> = ({
@@ -350,7 +350,7 @@ export const ComparisonDecisionElementEditor: React.FC<SpecializedSectionEditorP
       ))}
     </div>
   );
-    
+
 };
 
 export const CycleElementEditor: React.FC<SpecializedSectionEditorProps> = ({
@@ -397,7 +397,7 @@ export const CycleElementEditor: React.FC<SpecializedSectionEditorProps> = ({
       ))}
     </div>
   );
-    
+
 };
 
 export const RelationshipElementEditor: React.FC<SpecializedSectionEditorProps> = ({
@@ -445,7 +445,7 @@ export const RelationshipElementEditor: React.FC<SpecializedSectionEditorProps> 
       ))}
     </div>
   );
-    
+
 };
 
 export const GenericElementEditor: React.FC<SpecializedSectionEditorProps> = ({

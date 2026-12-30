@@ -307,5 +307,5 @@ export const MathElementEditor: React.FC<SpecializedSectionEditorProps> = ({
       )}
     </div>
   );
-    
+
 };

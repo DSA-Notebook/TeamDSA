@@ -64,4 +64,3 @@ export function nextVariableName(dsaState: DsaNotebookState | null): string {
   while (existing.has(`var${idx}`)) idx += 1;
   return `var${idx}`;
 }
-

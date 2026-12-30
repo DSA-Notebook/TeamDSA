@@ -1,4 +1,4 @@
-import {CODE_FILENAMES} from "./notebookTypes";
+import { CODE_FILENAMES, estimateNotebookBlockHeight } from "./notebookTypes";
 /**
  * DSA Notebook — Pure Notebook Block Helpers, Outline Builder & Syntax Tokenizer
  */
@@ -18,12 +18,20 @@ import type {
 import type { NotebookPageRecord } from "../platform/storage/notebookStore";
 
 export function generateNotebookBlockId(prefix: string): string {
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  return `${prefix}_${Date.now().toString(36)}_${Math.random()
+    .toString(36)
+    .slice(2, 7)}`;
 }
 
 export function createNotebookBlock(
   kind: NotebookBlockKind,
-  opts: { language?: CodeLanguage; x?: number; y?: number; preset?: string; orderIndex?: number } = {},
+  opts: {
+    language?: CodeLanguage;
+    x?: number;
+    y?: number;
+    preset?: string;
+    orderIndex?: number;
+  } = {},
 ): NotebookBlock {
   const now = Date.now();
   const x = Math.round(opts.x ?? 120);
@@ -78,7 +86,9 @@ export function createNotebookBlock(
         "question",
         "blank",
       ];
-      const category: StickyCategory = validCats.includes(cat) ? cat : "general";
+      const category: StickyCategory = validCats.includes(cat)
+        ? cat
+        : "general";
       return {
         id: generateNotebookBlockId("stk"),
         kind: "sticky",
@@ -87,12 +97,12 @@ export function createNotebookBlock(
           category === "mistake"
             ? "**Counterexample:** \n\n**Why it failed:** Document what went wrong."
             : category === "insight"
-              ? "Key idea that unlocks the optimal solution."
-              : category === "observation"
-                ? "Pattern or relationship noticed during exploration."
-                : category === "question"
-                  ? "What is still unclear here?"
-                  : "Capture a quick thought or observation.",
+            ? "Key idea that unlocks the optimal solution."
+            : category === "observation"
+            ? "Pattern or relationship noticed during exploration."
+            : category === "question"
+            ? "What is still unclear here?"
+            : "Capture a quick thought or observation.",
         x,
         y,
         width: 248,
@@ -107,13 +117,16 @@ export function createNotebookBlock(
         kind: "code",
         language: opts.language ?? "python",
         title: CODE_FILENAMES[opts.language ?? "python"],
-        code: opts.language && opts.language!=="python" ? "" : [
-          "def solve(nums):",
-          "    # Write your approach here",
-          "    for i, x in enumerate(nums):",
-          "        pass",
-          "    return nums",
-        ].join("\n"),
+        code:
+          opts.language && opts.language !== "python"
+            ? ""
+            : [
+                "def solve(nums):",
+                "    # Write your approach here",
+                "    for i, x in enumerate(nums):",
+                "        pass",
+                "    return nums",
+              ].join("\n"),
         highlightedLines: [],
         x,
         y,
@@ -128,9 +141,21 @@ export function createNotebookBlock(
         kind: "checklist",
         title: "Edge cases",
         items: [
-          { id: generateNotebookBlockId("ci"), text: "Empty input", checked: false },
-          { id: generateNotebookBlockId("ci"), text: "Single element", checked: false },
-          { id: generateNotebookBlockId("ci"), text: "Duplicates / negatives", checked: false },
+          {
+            id: generateNotebookBlockId("ci"),
+            text: "Empty input",
+            checked: false,
+          },
+          {
+            id: generateNotebookBlockId("ci"),
+            text: "Single element",
+            checked: false,
+          },
+          {
+            id: generateNotebookBlockId("ci"),
+            text: "Duplicates / negatives",
+            checked: false,
+          },
         ],
         x,
         y,
@@ -189,7 +214,18 @@ export function createNotebookBlock(
         updatedAt: now,
       };
     case "comparison":
-      return {id:generateNotebookBlockId("comparison"),kind:"comparison",pageIds:[],title:"Approach comparison",x,y,width:740,height:462,createdAt:now,updatedAt:now};
+      return {
+        id: generateNotebookBlockId("comparison"),
+        kind: "comparison",
+        pageIds: [],
+        title: "Approach comparison",
+        x,
+        y,
+        width: 740,
+        height: 462,
+        createdAt: now,
+        updatedAt: now,
+      };
     case "checkpoint":
       return {
         id: generateNotebookBlockId("chkpt"),
@@ -206,46 +242,17 @@ export function createNotebookBlock(
   }
 }
 
-export function getEstimatedBlockHeight(block: NotebookBlock): number {
-  if (block.collapsed) return 44;
-  if (block.kind === "section") return Math.max(120, block.height);
-  if (block.height && block.height > 0) return block.height;
-  switch (block.kind) {
-    case "heading":
-      return block.level === 1 ? 48 : block.level === 2 ? 40 : 34;
-    case "richtext": {
-      const lines = block.content.split("\n").length;
-      return Math.max(64, lines * 24 + 28);
-    }
-    case "sticky":
-      return 168;
-    case "code": {
-      const lines = block.code.split("\n").length;
-      return Math.max(130, lines * 21 + 56);
-    }
-    case "checklist":
-      return 56 + block.items.length * 30 + 36;
-    case "divider":
-      return 28;
-    case "problem":
-      return (
-        212 +
-        block.examples.length * 104 +
-        (block.constraintsCollapsed ? 32 : block.constraints.length * 24 + 36)
-      );
-    case "comparison":return 462;
-    case "checkpoint":
-      return 320;
-  }
-}
+export { estimateNotebookBlockHeight as getEstimatedBlockHeight };
 
 export function isBlockInsideSection(
   block: NotebookBlock,
   section: SectionBlock,
 ): boolean {
-  if (block.kind === "section" || block.id === section.id) return false;
+  if (block.kind === "section" || block.id === section.id) {
+    return false;
+  }
   const cx = block.x + block.width / 2;
-  const cy = block.y + getEstimatedBlockHeight(block) / 2;
+  const cy = block.y + estimateNotebookBlockHeight(block) / 2;
   return (
     cx >= section.x &&
     cx <= section.x + section.width &&
@@ -261,7 +268,9 @@ export function getBlocksInsideSection(
   const section = blocks.find(
     (b): b is SectionBlock => b.kind === "section" && b.id === sectionId,
   );
-  if (!section) return [];
+  if (!section) {
+    return [];
+  }
   return blocks.filter((b) => isBlockInsideSection(b, section));
 }
 
@@ -282,7 +291,9 @@ export interface PageOutline {
   notableBlocks: Array<StickyNoteBlock | CodeCanvasBlock | CheckpointBlock>;
 }
 
-export function buildPageOutline(blocks: readonly NotebookBlock[]): PageOutline {
+export function buildPageOutline(
+  blocks: readonly NotebookBlock[],
+): PageOutline {
   const problems = blocks
     .filter((b): b is ProblemBlock => b.kind === "problem")
     .sort((a, b) => a.y - b.y || a.x - b.x);
@@ -292,16 +303,22 @@ export function buildPageOutline(blocks: readonly NotebookBlock[]): PageOutline 
     .sort((a, b) => {
       const oa = a.orderIndex ?? Number.POSITIVE_INFINITY;
       const ob = b.orderIndex ?? Number.POSITIVE_INFINITY;
-      if (oa !== ob) return oa - ob;
+      if (oa !== ob) {
+        return oa - ob;
+      }
       return a.y !== b.y ? a.y - b.y : a.x - b.x;
     });
 
   const claimedIds = new Set<string>();
   const sections: OutlineSectionEntry[] = sectionBlocks.map((section) => {
     const inside = blocks.filter((b) => {
-      if (claimedIds.has(b.id)) return false;
+      if (claimedIds.has(b.id)) {
+        return false;
+      }
       const match = isBlockInsideSection(b, section);
-      if (match) claimedIds.add(b.id);
+      if (match) {
+        claimedIds.add(b.id);
+      }
       return match;
     });
     const headings = inside
@@ -315,7 +332,9 @@ export function buildPageOutline(blocks: readonly NotebookBlock[]): PageOutline 
     ).length;
     return {
       section,
-      children: inside.filter(b => b.kind !== "divider").sort((a, b) => a.y - b.y || a.x - b.x),
+      children: inside
+        .filter((b) => b.kind !== "divider")
+        .sort((a, b) => a.y - b.y || a.x - b.x),
       headings,
       itemCount: inside.length,
       mistakeCount,
@@ -339,19 +358,38 @@ export function buildPageOutline(blocks: readonly NotebookBlock[]): PageOutline 
     .sort((a, b) => a.y - b.y || a.x - b.x);
 
   const loose = blocks
-    .filter(b => b.kind !== "section" && b.kind !== "divider" && !claimedIds.has(b.id))
-    .sort((a,b) => a.y - b.y || a.x - b.x);
+    .filter(
+      (b) =>
+        b.kind !== "section" && b.kind !== "divider" && !claimedIds.has(b.id),
+    )
+    .sort((a, b) => a.y - b.y || a.x - b.x);
   return { loose, problems, sections, standaloneHeadings, notableBlocks };
 }
 
-export type OutlineFilter = "all" | "mistakes" | "insights" | "questions" | "code" | "bookmarks" | "problems";
+export type OutlineFilter =
+  | "all"
+  | "mistakes"
+  | "insights"
+  | "questions"
+  | "code"
+  | "bookmarks"
+  | "problems";
 
 export interface NotebookSearchHit {
   key: string;
   pageId: string;
   pageName: string;
   blockId?: string;
-  kind: "page" | "problem" | "section" | "heading" | "mistake" | "insight" | "question" | "code" | "note";
+  kind:
+    | "page"
+    | "problem"
+    | "section"
+    | "heading"
+    | "mistake"
+    | "insight"
+    | "question"
+    | "code"
+    | "note";
   label: string;
   snippet?: string;
   badge?: string;
@@ -394,25 +432,57 @@ export function searchNotebookAcrossPages(
 
     for (const block of blocks) {
       if (filter === "bookmarks") {
-        if (!block.bookmarked) continue;
-        const label = (block.kind==="divider" ? block.label : block.kind==="heading" ? block.text :
-          block.kind==="richtext" ? block.content : block.title || (block.kind==="sticky"?block.content:block.kind)) || block.kind;
-        if(!q || label.toLowerCase().includes(q)) hits.push({key:`b:${page.id}:${block.id}`,pageId:page.id,pageName:page.name,blockId:block.id,kind:"note",label,badge:"★"});
+        if (!block.bookmarked) {
+          continue;
+        }
+        const label =
+          (block.kind === "divider"
+            ? block.label
+            : block.kind === "heading"
+            ? block.text
+            : block.kind === "richtext"
+            ? block.content
+            : block.title ||
+              (block.kind === "sticky" ? block.content : block.kind)) ||
+          block.kind;
+        if (!q || label.toLowerCase().includes(q)) {
+          hits.push({
+            key: `b:${page.id}:${block.id}`,
+            pageId: page.id,
+            pageName: page.name,
+            blockId: block.id,
+            kind: "note",
+            label,
+            badge: "★",
+          });
+        }
         continue;
       }
-      if(filter==="problems" && block.kind!=="problem") continue;
+      if (filter === "problems" && block.kind !== "problem") {
+        continue;
+      }
       if (filter === "mistakes") {
-        if (block.kind !== "sticky" || block.category !== "mistake") continue;
+        if (block.kind !== "sticky" || block.category !== "mistake") {
+          continue;
+        }
       } else if (filter === "insights") {
-        if (block.kind !== "sticky" || block.category !== "insight") continue;
+        if (block.kind !== "sticky" || block.category !== "insight") {
+          continue;
+        }
       } else if (filter === "questions") {
-        if (block.kind !== "sticky" || block.category !== "question") continue;
+        if (block.kind !== "sticky" || block.category !== "question") {
+          continue;
+        }
       } else if (filter === "code") {
-        if (block.kind !== "code") continue;
+        if (block.kind !== "code") {
+          continue;
+        }
       }
 
       if (block.kind === "problem") {
-        const hay = `${block.title} ${block.statement} ${block.tags.join(" ")}`.toLowerCase();
+        const hay = `${block.title} ${block.statement} ${block.tags.join(
+          " ",
+        )}`.toLowerCase();
         if (!q || hay.includes(q)) {
           hits.push({
             key: `b:${page.id}:${block.id}`,
@@ -425,7 +495,9 @@ export function searchNotebookAcrossPages(
           });
         }
       } else if (block.kind === "section") {
-        const hay = `${block.title} ${block.status ?? ""} ${block.timeComplexity ?? ""}`.toLowerCase();
+        const hay = `${block.title} ${block.status ?? ""} ${
+          block.timeComplexity ?? ""
+        }`.toLowerCase();
         if (!q || hay.includes(q)) {
           hits.push({
             key: `b:${page.id}:${block.id}`,
@@ -434,7 +506,8 @@ export function searchNotebookAcrossPages(
             blockId: block.id,
             kind: "section",
             label: block.title,
-            badge: block.status === "failed" ? "Did not work" : block.timeComplexity,
+            badge:
+              block.status === "failed" ? "Did not work" : block.timeComplexity,
           });
         }
       } else if (block.kind === "heading") {
@@ -449,16 +522,18 @@ export function searchNotebookAcrossPages(
           });
         }
       } else if (block.kind === "sticky") {
-        const hay = `${block.title ?? ""} ${block.category} ${block.content}`.toLowerCase();
+        const hay = `${block.title ?? ""} ${block.category} ${
+          block.content
+        }`.toLowerCase();
         if (!q || hay.includes(q)) {
           const kind =
             block.category === "mistake"
               ? "mistake"
               : block.category === "insight"
-                ? "insight"
-                : block.category === "question"
-                  ? "question"
-                  : "note";
+              ? "insight"
+              : block.category === "question"
+              ? "question"
+              : "note";
           hits.push({
             key: `b:${page.id}:${block.id}`,
             pageId: page.id,
@@ -470,7 +545,9 @@ export function searchNotebookAcrossPages(
           });
         }
       } else if (block.kind === "code") {
-        const hay = `${block.title ?? ""} ${block.language} ${block.code}`.toLowerCase();
+        const hay = `${block.title ?? ""} ${block.language} ${
+          block.code
+        }`.toLowerCase();
         if (!q || hay.includes(q)) {
           hits.push({
             key: `b:${page.id}:${block.id}`,
@@ -483,10 +560,19 @@ export function searchNotebookAcrossPages(
           });
         }
       } else if (block.kind === "checklist" && q) {
-        const hay = [block.title, ...block.items.map(item => item.text)].join(" ");
+        const hay = [block.title, ...block.items.map((item) => item.text)].join(
+          " ",
+        );
         if (hay.toLowerCase().includes(q)) {
-          hits.push({key: `b:${page.id}:${block.id}`, pageId: page.id, pageName: page.name,
-            blockId: block.id, kind: "note", label: block.title || "Checklist", badge: "checklist"});
+          hits.push({
+            key: `b:${page.id}:${block.id}`,
+            pageId: page.id,
+            pageName: page.name,
+            blockId: block.id,
+            kind: "note",
+            label: block.title || "Checklist",
+            badge: "checklist",
+          });
         }
       } else if (block.kind === "richtext" && q) {
         if (block.content.toLowerCase().includes(q)) {
@@ -509,7 +595,7 @@ export function searchNotebookAcrossPages(
             blockId: block.id,
             kind: "note",
             label,
-            badge: block.kind==="comparison"?"comparison":"steps",
+            badge: block.kind === "comparison" ? "comparison" : "steps",
           });
         }
       }
@@ -534,51 +620,225 @@ export interface CodeToken {
 
 const KEYWORDS_BY_LANG: Record<CodeLanguage, Set<string>> = {
   python: new Set([
-    "def", "return", "if", "elif", "else", "for", "while", "in", "not", "and",
-    "or", "break", "continue", "pass", "import", "from", "as", "class", "True",
-    "False", "None", "lambda", "with", "try", "except", "yield", "is",
+    "def",
+    "return",
+    "if",
+    "elif",
+    "else",
+    "for",
+    "while",
+    "in",
+    "not",
+    "and",
+    "or",
+    "break",
+    "continue",
+    "pass",
+    "import",
+    "from",
+    "as",
+    "class",
+    "True",
+    "False",
+    "None",
+    "lambda",
+    "with",
+    "try",
+    "except",
+    "yield",
+    "is",
   ]),
   javascript: new Set([
-    "function", "const", "let", "var", "return", "if", "else", "for", "while",
-    "of", "in", "break", "continue", "class", "new", "true", "false", "null",
-    "undefined", "import", "export", "from", "try", "catch", "switch", "case",
+    "function",
+    "const",
+    "let",
+    "var",
+    "return",
+    "if",
+    "else",
+    "for",
+    "while",
+    "of",
+    "in",
+    "break",
+    "continue",
+    "class",
+    "new",
+    "true",
+    "false",
+    "null",
+    "undefined",
+    "import",
+    "export",
+    "from",
+    "try",
+    "catch",
+    "switch",
+    "case",
   ]),
   typescript: new Set([
-    "function", "const", "let", "var", "return", "if", "else", "for", "while",
-    "of", "in", "break", "continue", "class", "new", "true", "false", "null",
-    "undefined", "import", "export", "from", "interface", "type", "as", "enum",
+    "function",
+    "const",
+    "let",
+    "var",
+    "return",
+    "if",
+    "else",
+    "for",
+    "while",
+    "of",
+    "in",
+    "break",
+    "continue",
+    "class",
+    "new",
+    "true",
+    "false",
+    "null",
+    "undefined",
+    "import",
+    "export",
+    "from",
+    "interface",
+    "type",
+    "as",
+    "enum",
   ]),
   cpp: new Set([
-    "int", "long", "double", "float", "bool", "char", "void", "auto", "const",
-    "return", "if", "else", "for", "while", "break", "continue", "class",
-    "struct", "public", "private", "true", "false", "nullptr", "vector", "string",
-    "using", "namespace", "include", "new", "delete",
+    "int",
+    "long",
+    "double",
+    "float",
+    "bool",
+    "char",
+    "void",
+    "auto",
+    "const",
+    "return",
+    "if",
+    "else",
+    "for",
+    "while",
+    "break",
+    "continue",
+    "class",
+    "struct",
+    "public",
+    "private",
+    "true",
+    "false",
+    "nullptr",
+    "vector",
+    "string",
+    "using",
+    "namespace",
+    "include",
+    "new",
+    "delete",
   ]),
   java: new Set([
-    "int", "long", "double", "float", "boolean", "char", "void", "final",
-    "return", "if", "else", "for", "while", "break", "continue", "class",
-    "public", "private", "protected", "static", "new", "true", "false", "null",
-    "import", "interface", "extends", "implements",
+    "int",
+    "long",
+    "double",
+    "float",
+    "boolean",
+    "char",
+    "void",
+    "final",
+    "return",
+    "if",
+    "else",
+    "for",
+    "while",
+    "break",
+    "continue",
+    "class",
+    "public",
+    "private",
+    "protected",
+    "static",
+    "new",
+    "true",
+    "false",
+    "null",
+    "import",
+    "interface",
+    "extends",
+    "implements",
   ]),
   pseudocode: new Set([
-    "function", "procedure", "return", "if", "then", "elif", "else", "for",
-    "to", "downto", "while", "do", "end", "and", "or", "not", "true", "false",
-    "null", "repeat", "until", "each", "in", "swap",
+    "function",
+    "procedure",
+    "return",
+    "if",
+    "then",
+    "elif",
+    "else",
+    "for",
+    "to",
+    "downto",
+    "while",
+    "do",
+    "end",
+    "and",
+    "or",
+    "not",
+    "true",
+    "false",
+    "null",
+    "repeat",
+    "until",
+    "each",
+    "in",
+    "swap",
   ]),
 };
 
 const BUILTINS = new Set([
-  "len", "range", "max", "min", "sum", "abs", "enumerate", "zip", "sorted",
-  "list", "dict", "set", "map", "int", "str", "float", "print", "append", "pop",
-  "Math", "Array", "Object", "Map", "Set", "console", "push", "shift", "length",
-  "std", "cout", "sort", "max_element", "min_element", "HashMap", "HashSet",
+  "len",
+  "range",
+  "max",
+  "min",
+  "sum",
+  "abs",
+  "enumerate",
+  "zip",
+  "sorted",
+  "list",
+  "dict",
+  "set",
+  "map",
+  "int",
+  "str",
+  "float",
+  "print",
+  "append",
+  "pop",
+  "Math",
+  "Array",
+  "Object",
+  "Map",
+  "Set",
+  "console",
+  "push",
+  "shift",
+  "length",
+  "std",
+  "cout",
+  "sort",
+  "max_element",
+  "min_element",
+  "HashMap",
+  "HashSet",
 ]);
 
 export function tokenizeCodeLine(
   line: string,
   language: CodeLanguage,
 ): CodeToken[] {
-  if (!line) return [{ type: "plain", text: "" }];
+  if (!line) {
+    return [{ type: "plain", text: "" }];
+  }
   const tokens: CodeToken[] = [];
   const keywords = KEYWORDS_BY_LANG[language] ?? KEYWORDS_BY_LANG.pseudocode;
   const usesHashComment = language === "python" || language === "pseudocode";
@@ -631,8 +891,8 @@ export function tokenizeCodeLine(
       const type: CodeTokenType = keywords.has(word)
         ? "keyword"
         : BUILTINS.has(word)
-          ? "builtin"
-          : "plain";
+        ? "builtin"
+        : "plain";
       tokens.push({ type, text: word });
       i += word.length;
       continue;
@@ -647,14 +907,25 @@ export function tokenizeCodeLine(
   return tokens;
 }
 
-
 export function maskApproaches(blocks: NotebookBlock[]): NotebookBlock[] {
   const masked = blocks.map((section) => {
-    if (section.kind !== "section" || section.solutionHidden) return section;
-    const approach = section.groupRole ? section.groupRole==="approach" : section.status || section.timeComplexity || section.spaceComplexity ||
-      /approach|solution/i.test(section.title) || blocks.some((child) =>
-        (child.kind === "code" || child.kind === "checkpoint") && isBlockInsideSection(child, section));
-    return approach ? { ...section, solutionHidden: true, collapsed: false } : section;
+    if (section.kind !== "section" || section.solutionHidden) {
+      return section;
+    }
+    const approach = section.groupRole
+      ? section.groupRole === "approach"
+      : section.status ||
+        section.timeComplexity ||
+        section.spaceComplexity ||
+        /approach|solution/i.test(section.title) ||
+        blocks.some(
+          (child) =>
+            (child.kind === "code" || child.kind === "checkpoint") &&
+            isBlockInsideSection(child, section),
+        );
+    return approach
+      ? { ...section, solutionHidden: true, collapsed: false }
+      : section;
   });
-  return masked.some((b,i) => b !== blocks[i]) ? masked : blocks;
+  return masked.some((b, i) => b !== blocks[i]) ? masked : blocks;
 }

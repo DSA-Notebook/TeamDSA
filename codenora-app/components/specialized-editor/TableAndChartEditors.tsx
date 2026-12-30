@@ -170,7 +170,7 @@ export const TableElementEditor: React.FC<SpecializedSectionEditorProps> = ({
       </div>
     </div>
   );
-    
+
 };
 
 export const ChartElementEditor: React.FC<SpecializedSectionEditorProps> = ({
@@ -319,5 +319,5 @@ export const ChartElementEditor: React.FC<SpecializedSectionEditorProps> = ({
       ))}
     </div>
   );
-    
+
 };

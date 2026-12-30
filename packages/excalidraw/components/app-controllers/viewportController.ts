@@ -163,36 +163,30 @@ export function updateMultiTouchGestureImpl(this: AppControllerCtx, event: React
         ? getNormalizedZoom(initialScale * scaleFactor)
         : this.state.zoom.value;
 
-      this.setState((state) => {
-        // Preserve any existing screen-space overscroll through the zoom,
-        // then apply this frame's pan delta on top. `viewport.translate`
-        // rubberband-clamps the combined result against the scroll lock.
-        const zoomedViewport = getViewportForZoomWithScrollConstraints(
-          {
-            viewportX: center.x,
-            viewportY: center.y,
-            nextZoom,
-          },
-          state,
-        );
-        const zoomValue = zoomedViewport.zoom.value;
-
-        this.viewport.translate(
-          {
+      const didTranslate = this.viewport.translate(
+        (state) => {
+          // Resolve pan and zoom together so a pinch never queues another
+          // viewport update from inside a React state updater.
+          const zoomedViewport = getViewportForZoomWithScrollConstraints(
+            {
+              viewportX: center.x,
+              viewportY: center.y,
+              nextZoom,
+            },
+            state,
+          );
+          const zoomValue = zoomedViewport.zoom.value;
+          return {
             zoom: zoomedViewport.zoom,
-            // 2x multiplier is just a magic number that makes this work correctly
-            // on touchscreen devices (note: if we get report that panning is slower/faster
-            // than actual movement, consider swapping with devicePixelRatio)
+            // Preserve the existing touch panning sensitivity.
             scrollX: zoomedViewport.scrollX + (2 * deltaX) / zoomValue,
             scrollY: zoomedViewport.scrollY + (2 * deltaY) / zoomValue,
             shouldCacheIgnoreZoom: true,
-          },
-          { zoomPreConstrained: true },
-        );
-
-        return null;
-      });
-      if (!this.viewport.isLockedTransitionPending) {
+          };
+        },
+        { zoomPreConstrained: true },
+      );
+      if (didTranslate) {
         this.resetShouldCacheIgnoreZoomDebounced();
       }
     } else {
@@ -309,21 +303,15 @@ export function handleWheelImpl(this: AppControllerCtx, event: WheelEvent | Reac
       const { deltaX, deltaY } = event;
       // note that event.ctrlKey is necessary to handle pinch zooming
       if (event.metaKey || event.ctrlKey) {
-        const sign = Math.sign(deltaY);
-        const MAX_STEP = ZOOM_STEP * 100;
-        const absDelta = Math.abs(deltaY);
-        let delta = deltaY;
-        if (absDelta > MAX_STEP) {
-          delta = MAX_STEP * sign;
-        }
-
-        let newZoom = this.state.zoom.value - delta / 100;
-        // increase zoom steps the more zoomed-in we are (applies to >100% only)
-        newZoom +=
-          Math.log10(Math.max(1, this.state.zoom.value)) *
-          -sign *
-          // reduced amplification for small deltas (small movements on a trackpad)
-          Math.min(1, absDelta / 20);
+        // Keep linear steps below 100% and proportional steps above it.
+        // Move in the same scale in both directions so equal and opposite
+        // wheel deltas undo each other, including across the 100% boundary.
+        const current = this.state.zoom.value;
+        const step = Math.max(-ZOOM_STEP, Math.min(ZOOM_STEP, -deltaY / 100));
+        const logScale = Math.log1p(ZOOM_STEP) / ZOOM_STEP;
+        const position = current > 1 ? Math.log(current) / logScale : current - 1;
+        const next = position + step;
+        let newZoom = next > 0 ? Math.exp(next * logScale) : 1 + next;
 
         const minZoom = this.state.scrollConstraints?.lockZoom
           ? this.state.scrollConstraints.zoom
@@ -334,8 +322,8 @@ export function handleWheelImpl(this: AppControllerCtx, event: WheelEvent | Reac
           (state) => ({
             ...getViewportForZoomWithScrollConstraints(
               {
-                viewportX: this.viewport.lastPosition.x,
-                viewportY: this.viewport.lastPosition.y,
+                viewportX: event.clientX,
+                viewportY: event.clientY,
                 nextZoom: getNormalizedZoom(newZoom),
               },
               state,

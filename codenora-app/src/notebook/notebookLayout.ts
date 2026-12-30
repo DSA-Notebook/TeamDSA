@@ -13,6 +13,30 @@ export function blockBounds(block: NotebookBlock): Rect {
   };
 }
 
+// offsetHeight is in scene units even when the notebook stage is scaled.
+export function visibleBlockBounds(
+  blocks: readonly NotebookBlock[],
+  layer: Element | null | undefined,
+): Rect[] {
+  if (!layer) {
+    return blocks.map(blockBounds);
+  }
+  const byId = new Map(blocks.map((block) => [block.id, block]));
+  const boxes: Rect[] = [];
+  layer.querySelectorAll<HTMLElement>("[data-notebook-block]").forEach((el) => {
+    const block = byId.get(el.dataset.notebookBlock!);
+    if (block) {
+      boxes.push({
+        x: block.x,
+        y: block.y,
+        width: el.offsetWidth || block.width,
+        height: el.offsetHeight || getEstimatedBlockHeight(block),
+      });
+    }
+  });
+  return boxes;
+}
+
 export function pageBounds(blocks: readonly NotebookBlock[], width: number) {
   const first = blockBounds(blocks[0]);
   const bounds = blocks.reduce((box, block) => {

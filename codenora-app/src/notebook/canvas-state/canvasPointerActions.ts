@@ -1,3 +1,4 @@
+import { forwardNotebookWheel } from "./notebookWheel";
 import type React from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
@@ -82,28 +83,7 @@ export function createCanvasPointerActions({
     ) {
       return;
     }
-    const { doc, win } = getDocWin();
-    const canvasEl = doc?.querySelector(
-      ".excalidraw__canvas",
-    ) as HTMLCanvasElement | null;
-    const winGlobal = win as (Window & typeof globalThis) | undefined;
-    if (canvasEl && winGlobal?.WheelEvent) {
-      canvasEl.dispatchEvent(
-        new winGlobal.WheelEvent("wheel", {
-          deltaX: e.deltaX,
-          deltaY: e.deltaY,
-          deltaMode: e.deltaMode,
-          clientX: e.clientX,
-          clientY: e.clientY,
-          ctrlKey: e.ctrlKey,
-          metaKey: e.metaKey,
-          shiftKey: e.shiftKey,
-          altKey: e.altKey,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-    }
+    forwardNotebookWheel(e.currentTarget, e.nativeEvent);
   };
 
   // Pointer drag helper (handles both single blocks and Section + contained children + Excalidraw elements)

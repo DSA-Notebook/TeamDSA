@@ -22,7 +22,6 @@ export interface BlockDeleteActionsBox {
 
 export interface ExcalidrawViewportSyncParams {
   excalidrawAPI: ExcalidrawImperativeAPI | null;
-  getDocWin: () => { doc: Document | undefined; win: Window | undefined };
   zoomRef: MutableRefObject<number>;
   panRef: RefObject<HTMLDivElement | null>;
   stageRef: RefObject<HTMLDivElement | null>;
@@ -41,7 +40,6 @@ export interface ExcalidrawViewportSyncParams {
 
 export function useExcalidrawViewportSync({
   excalidrawAPI,
-  getDocWin,
   zoomRef,
   panRef,
   stageRef,
@@ -61,11 +59,6 @@ export function useExcalidrawViewportSync({
   useEffect(() => {
     if (!excalidrawAPI) return;
 
-    const { win } = getDocWin();
-    const cssApi = (win as (Window & typeof globalThis) | undefined)?.CSS;
-    const supportsCssZoom =
-      typeof cssApi?.supports === "function" && cssApi.supports("zoom", "2");
-
     const applyTransform = (scrollX: number, scrollY: number, zoom: number) => {
       const z = zoom || 1;
       zoomRef.current = z;
@@ -73,21 +66,10 @@ export function useExcalidrawViewportSync({
       const stageEl = stageRef.current;
       if (!stageEl || !panEl) return;
 
-      if (supportsCssZoom) {
-        // Native CSS zoom re-rasterizes text, borders, shadows, and KaTeX at
-        // full vector resolution instead of bilinearly stretching a 1x GPU layer.
-        panEl.style.left = `${scrollX * z}px`;
-        panEl.style.top = `${scrollY * z}px`;
-        stageEl.style.transform = "";
-        (stageEl.style as CSSStyleDeclaration & { zoom?: string }).zoom =
-          String(z);
-      } else {
-        panEl.style.left = "0px";
-        panEl.style.top = "0px";
-        stageEl.style.transform = `translate(${scrollX * z}px, ${
-          scrollY * z
-        }px) scale(${z})`;
-      }
+      // Scale the laid-out note as a unit. CSS zoom reflows wrapped text and
+      // changes block heights when the browser rounds fonts and borders.
+      panEl.style.transform = `translate(${scrollX * z}px, ${scrollY * z}px)`;
+      stageEl.style.transform = `scale(${z})`;
     };
 
     const appState = excalidrawAPI.getAppState?.();
@@ -171,7 +153,7 @@ export function useExcalidrawViewportSync({
           setMultiSelectedIds(finalSet);
           setSelectedId(finalIds[0]);
           justFinishedMarqueeRef.current = true;
-          win?.setTimeout(() => {
+          layerRef.current?.ownerDocument.defaultView?.setTimeout(() => {
             justFinishedMarqueeRef.current = false;
           }, 0);
         }

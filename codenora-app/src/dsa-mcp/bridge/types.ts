@@ -1,12 +1,16 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
-import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import type {
+  AppState,
+  ExcalidrawImperativeAPI,
+} from "@excalidraw/excalidraw/types";
 
 import {
   type DsaStateEngine,
   executeDsaMutation,
   type DsaNotebookState,
 } from "../../../../server/dsa/dsaStateModel";
+
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type {
   LearningSessionEngine,
   LearningSessionState,
@@ -76,11 +80,11 @@ export interface UpdateCheckpointStepInput {
   codeBlockId?: string | null;
 }
 
-type BatchNotice = { id:string; tool:string; error?:string };
+type BatchNotice = { id: string; tool: string; error?: string };
 export interface DsaMcpBridgeStatus {
-  batchNotice?:BatchNotice;
-  undoBatch:()=>void;
-  dismissBatch:()=>void;
+  batchNotice?: BatchNotice;
+  undoBatch: () => void;
+  dismissBatch: () => void;
   bridgeConnected: boolean;
   activeMcpClients: number;
   sessionId: string;
@@ -103,6 +107,7 @@ export interface DsaMcpBridgeStatus {
   undoDsa: () => boolean;
   redoDsa: () => boolean;
   restoreDsaSnapshot: (snapshot: DsaNotebookState) => void;
+  getLayoutOverrides: () => DsaLayoutOverrides;
   applyHistorySnapshot: (
     snapshot: DsaNotebookState,
     layout?: DsaLayoutOverrides,
@@ -139,8 +144,12 @@ function getOrCreateSessionId(win?: Window | null): string {
   const storageKey = "dsa_notebook_mcp_session_id";
   try {
     const existing = win?.sessionStorage?.getItem(storageKey);
-    if (existing) return existing;
-    const created = `dsa_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    if (existing) {
+      return existing;
+    }
+    const created = `dsa_${Date.now().toString(36)}_${Math.random()
+      .toString(36)
+      .slice(2, 7)}`;
     win?.sessionStorage?.setItem(storageKey, created);
     return created;
   } catch {

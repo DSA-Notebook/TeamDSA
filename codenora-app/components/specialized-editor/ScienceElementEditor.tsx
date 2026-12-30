@@ -642,5 +642,5 @@ export const ScienceElementEditor: React.FC<SpecializedSectionEditorProps> = ({
       />
     </div>
   );
-    
+
 };

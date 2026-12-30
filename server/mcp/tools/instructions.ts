@@ -52,4 +52,3 @@ export const coreTools = new Set([
   "create_learning_session", "add_learning_step", "get_learning_session", "go_to_learning_step",
   "get_notebook_content", "create_problem_note", "create_notebook_block", "annotate_notebook",
 ]);
-

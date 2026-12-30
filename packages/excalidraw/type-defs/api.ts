@@ -1,5 +1,3 @@
-import type React from "react";
-
 import type {
   EditorInterface,
   IMAGE_MIME_TYPES,
@@ -28,18 +26,15 @@ import type {
   NonDeletedExcalidrawElement,
 } from "@excalidraw/element/types";
 
+import type React from "react";
+
 import type { Action } from "../actions/types";
 import type App from "../components/App";
 import type Library from "../data/library";
 import type { ExternalHistoryController, HistoryDelta } from "../history";
 import type { isOverScrollBars } from "../scene/scrollbars";
 
-import type {
-  AppState,
-  BinaryFileData,
-  BinaryFiles,
-  Zoom,
-} from "./appState";
+import type { AppState, BinaryFileData, BinaryFiles, Zoom } from "./appState";
 import type { AppProps, OnUserFollowedPayload } from "./props";
 
 /** A subset of App class properties that we need to use elsewhere
@@ -236,7 +231,56 @@ export interface ExcalidrawImperativeAPI {
   getName: InstanceType<typeof App>["getName"];
   setViewport: InstanceType<typeof App>["viewport"]["setViewport"];
   getViewportOffsets: InstanceType<typeof App>["viewport"]["getOffsets"];
+  toggleToolLock: () => void;
   registerAction: (action: Action) => void;
+  /** Run a built-in action against the current selection or viewport. */
+  executeCanvasAction: (
+    ...args:
+      | ["changeStrokeColor", Pick<AppState, "currentItemStrokeColor">]
+      | ["changeBackgroundColor", Pick<AppState, "currentItemBackgroundColor">]
+      | ["changeStrokeWidth", AppState["currentItemStrokeWidthKey"]]
+      | ["changeStrokeStyle", ExcalidrawElement["strokeStyle"]]
+      | ["changeSloppiness", ExcalidrawElement["roughness"]]
+      | ["changeOpacity", number]
+      | ["changeFillStyle", ExcalidrawElement["fillStyle"]]
+      | ["changeFontSize", number]
+      | ["changeFontFamily", Pick<AppState, "currentItemFontFamily">]
+      | ["changeTextAlign", "left" | "center" | "right"]
+      | [
+          "changeArrowhead",
+          {
+            position: "start" | "end";
+            type: "arrow" | "bar" | "circle" | "triangle" | null;
+          },
+        ]
+      | [
+          | "duplicateSelection"
+          | "deleteSelectedElements"
+          | "toggleElementLock"
+          | "bringForward"
+          | "sendBackward"
+          | "bringToFront"
+          | "sendToBack"
+          | "copy"
+          | "cut"
+          | "paste"
+          | "copyAsPng"
+          | "copyAsSvg"
+          | "alignLeft"
+          | "alignRight"
+          | "alignTop"
+          | "alignBottom"
+          | "alignHorizontallyCentered"
+          | "alignVerticallyCentered"
+          | "distributeHorizontally"
+          | "distributeVertically"
+          | "group"
+          | "ungroup"
+          | "zoomIn"
+          | "zoomOut"
+          | "resetZoom",
+        ]
+  ) => void;
   refresh: InstanceType<typeof App>["refresh"];
   setToast: InstanceType<typeof App>["setToast"];
   addFiles: (data: BinaryFileData[]) => void;

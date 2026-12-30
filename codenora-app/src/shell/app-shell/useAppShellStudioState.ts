@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
+
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
+
 import type { WhiteboardPageActions } from "../../components/whiteboard/WhiteboardPagesBar";
 import type { AppExperienceMode } from "../types";
 
@@ -31,17 +33,23 @@ export function useAppShellStudioState({
       const saved =
         win?.localStorage?.getItem("dsa-notebook-theme") ||
         win?.localStorage?.getItem("excalidraw-theme");
-      if (saved === "dark" || saved === "light") return saved;
+      if (saved === "dark" || saved === "light") {
+        return saved;
+      }
     } catch {}
     return "light";
   });
   const [gridModeEnabled, setGridModeEnabled] = useState<boolean>(false);
-  const [objectsSnapModeEnabled, setObjectsSnapModeEnabled] = useState<boolean>(true);
-  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+  const [objectsSnapModeEnabled, setObjectsSnapModeEnabled] =
+    useState<boolean>(true);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] =
+    useState<boolean>(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
   const [activeCanvasTool, setActiveCanvasTool] = useState<string>("selection");
   const [zoomPercent, setZoomPercent] = useState<number>(100);
-  const [selectedRawElements, setSelectedRawElements] = useState<readonly ExcalidrawElement[]>([]);
+  const [selectedRawElements, setSelectedRawElements] = useState<
+    readonly ExcalidrawElement[]
+  >([]);
   const [contextMenuState, setContextMenuState] = useState<{
     open: boolean;
     clientX: number;
@@ -64,7 +72,9 @@ export function useAppShellStudioState({
 
   // Sync theme to document root & localStorage cleanly (no FOUC, full Light/Dark parity)
   useEffect(() => {
-    if (!doc) return;
+    if (!doc) {
+      return;
+    }
     doc.documentElement.dataset.theme = appTheme;
     doc.documentElement.style.colorScheme = appTheme;
     doc.documentElement.classList.toggle("dark", appTheme === "dark");
@@ -76,11 +86,17 @@ export function useAppShellStudioState({
 
   // Subscribe to Excalidraw tool, zoom, and selection changes with equality guards (zero render churn)
   useEffect(() => {
-    if (!standaloneApi || mode !== "whiteboard") return;
+    if (!standaloneApi || mode !== "whiteboard") {
+      return;
+    }
     const syncState = () => {
-      if (standaloneApi.isDestroyed) return;
+      if (standaloneApi.isDestroyed) {
+        return;
+      }
       const appState = standaloneApi.getAppState?.();
-      if (!appState) return;
+      if (!appState) {
+        return;
+      }
       const nextTool = appState.activeTool?.type || "selection";
       if (nextTool !== lastToolRef.current) {
         lastToolRef.current = nextTool;
@@ -123,16 +139,24 @@ export function useAppShellStudioState({
       }
     });
     return () => {
-      if (typeof unsubChange === "function") unsubChange();
-      if (typeof unsubScroll === "function") unsubScroll();
+      if (typeof unsubChange === "function") {
+        unsubChange();
+      }
+      if (typeof unsubScroll === "function") {
+        unsubScroll();
+      }
     };
   }, [standaloneApi, mode]);
 
   // Global Command Palette (Ctrl/⌘+K) and Shortcuts (?) listeners
   useEffect(() => {
-    if (mode !== "whiteboard" || !doc) return;
+    if (mode !== "whiteboard" || !doc) {
+      return;
+    }
     const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
+      if (e.isComposing) {
+        return;
+      }
       const mod = e.metaKey || e.ctrlKey;
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -150,6 +174,7 @@ export function useAppShellStudioState({
           return;
         }
         e.preventDefault();
+        e.stopPropagation();
         setIsShortcutsOpen(true);
       }
     };

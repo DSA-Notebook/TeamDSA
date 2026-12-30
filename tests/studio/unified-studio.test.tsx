@@ -15,9 +15,12 @@ function createMockExcalidrawAPI(elements: any[] = []) {
   let scene = [...elements];
   return {
     isDestroyed: false,
+    executeCanvasAction: vi.fn(),
     setActiveTool: vi.fn(),
     updateScene: vi.fn((opts: any) => {
-      if (opts?.elements) scene = [...opts.elements];
+      if (opts?.elements) {
+        scene = [...opts.elements];
+      }
     }),
     getSceneElements: vi.fn(() => scene.filter((e) => !e.isDeleted)),
     getSceneElementsIncludingDeleted: vi.fn(() => scene),
@@ -83,10 +86,17 @@ describe("Unified Studio Experience", () => {
     expect(onInsertSection).not.toHaveBeenCalled();
     expect(onTogglePalette).not.toHaveBeenCalled();
 
+    // The default editor listens in the bubble phase on the owner document.
+    const editorShortcut = vi.fn();
+    input.ownerDocument.addEventListener("keydown", editorShortcut);
+    fireEvent.keyDown(input.ownerDocument.body, { key: "f" });
+    expect(onToggleVarPanel).toHaveBeenCalledWith(true);
     // Outside input, single-key shortcuts fire cleanly
-    fireEvent.keyDown(document.body, { key: "t" });
-    fireEvent.keyDown(document.body, { key: "s" });
-    fireEvent.keyDown(document.body, { key: "d" });
+    fireEvent.keyDown(input.ownerDocument.body, { key: "t" });
+    fireEvent.keyDown(input.ownerDocument.body, { key: "s" });
+    fireEvent.keyDown(input.ownerDocument.body, { key: "d" });
+    input.ownerDocument.removeEventListener("keydown", editorShortcut);
+    expect(editorShortcut).not.toHaveBeenCalled();
     expect(onStartWriting).toHaveBeenCalledTimes(1);
     expect(onInsertSection).toHaveBeenCalledTimes(1);
     expect(onTogglePalette).toHaveBeenCalledWith(true);
@@ -115,26 +125,42 @@ describe("Unified Studio Experience", () => {
     const api = createMockExcalidrawAPI([rawRect, dsaEl]);
 
     const { rerender } = render(
-      <UnifiedShapeStyleBar excalidrawAPI={api} selectedElements={[dsaEl] as any} />,
+      <UnifiedShapeStyleBar
+        excalidrawAPI={api}
+        selectedElements={[dsaEl] as any}
+      />,
     );
     expect(screen.queryByTestId("studio-shape-style-bar")).toBeNull();
 
     rerender(
-      <UnifiedShapeStyleBar excalidrawAPI={api} selectedElements={[rawRect] as any} />,
+      <UnifiedShapeStyleBar
+        excalidrawAPI={api}
+        selectedElements={[rawRect] as any}
+      />,
     );
     expect(screen.getByTestId("studio-shape-style-bar")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("studio-stroke-cobalt"));
-    expect(api.getScene()[0].strokeColor).toBe("#2563eb");
+    expect(api.executeCanvasAction).toHaveBeenCalledWith("changeStrokeColor", {
+      currentItemStrokeColor: "#2563eb",
+    });
 
     fireEvent.click(screen.getByTestId("studio-fill-soft-blue"));
-    expect(api.getScene()[0].backgroundColor).toBe("#dbeafe");
+    expect(api.executeCanvasAction).toHaveBeenCalledWith(
+      "changeBackgroundColor",
+      { currentItemBackgroundColor: "#dbeafe" },
+    );
 
     fireEvent.click(screen.getByTestId("studio-stroke-style-toggle"));
-    expect(api.getScene()[0].strokeStyle).toBe("dashed");
+    expect(api.executeCanvasAction).toHaveBeenCalledWith(
+      "changeStrokeStyle",
+      "dashed",
+    );
 
     fireEvent.click(screen.getByTestId("studio-shape-delete-btn"));
-    expect(api.getScene()[0].isDeleted).toBe(true);
+    expect(api.executeCanvasAction).toHaveBeenCalledWith(
+      "deleteSelectedElements",
+    );
   });
 
   it("UnifiedCornerControls wires undo/redo, pages, and zoom controls", () => {
@@ -172,11 +198,15 @@ describe("Unified Studio Experience", () => {
     fireEvent.click(screen.getByTestId("studio-undo-btn"));
     expect(onUndo).toHaveBeenCalledTimes(1);
 
-    expect(screen.getByTestId("studio-pages-pill-btn")).toHaveTextContent("2/3");
+    expect(screen.getByTestId("studio-pages-pill-btn")).toHaveTextContent(
+      "2/3",
+    );
     fireEvent.click(screen.getByTestId("studio-pages-pill-btn"));
     expect(onToggleOutline).toHaveBeenCalledTimes(1);
 
-    expect(screen.getByTestId("studio-zoom-reset-btn")).toHaveTextContent("125%");
+    expect(screen.getByTestId("studio-zoom-reset-btn")).toHaveTextContent(
+      "125%",
+    );
     fireEvent.click(screen.getByTestId("studio-fit-content-btn"));
     expect(onFitToContent).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId("studio-shortcuts-btn"));
@@ -197,7 +227,12 @@ describe("Unified Studio Experience", () => {
         ownerWindow={window}
         items={[
           { id: "dsa-dup", label: "Duplicate structure", onSelect },
-          { id: "dsa-del", label: "Delete structure", danger: true, onSelect: vi.fn() },
+          {
+            id: "dsa-del",
+            label: "Delete structure",
+            danger: true,
+            onSelect: vi.fn(),
+          },
         ]}
       />,
     );
@@ -220,8 +255,20 @@ describe("Unified Studio Experience", () => {
         onClose={onClose}
         ownerDocument={document}
         commands={[
-          { id: "array", label: "Array", group: "Insert DSA", keywords: "nums", onExecute: onArray },
-          { id: "theme", label: "Switch to dark mode", group: "Canvas & app", keywords: "theme", onExecute: onTheme },
+          {
+            id: "array",
+            label: "Array",
+            group: "Insert DSA",
+            keywords: "nums",
+            onExecute: onArray,
+          },
+          {
+            id: "theme",
+            label: "Switch to dark mode",
+            group: "Canvas & app",
+            keywords: "theme",
+            onExecute: onTheme,
+          },
         ]}
       />,
     );

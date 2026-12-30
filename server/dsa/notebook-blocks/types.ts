@@ -180,4 +180,3 @@ export type NotebookBlock =
   | ProblemBlock
   | ComparisonBlock
   | CheckpointBlock;
-

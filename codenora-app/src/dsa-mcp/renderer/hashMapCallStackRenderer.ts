@@ -485,4 +485,3 @@ export function renderCallStackStructure(
   });
   return elements;
 }
-

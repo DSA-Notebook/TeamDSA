@@ -68,7 +68,7 @@
     "test:app": "vitest",
     "test:code": "eslint --max-warnings=0 --ext .js,.ts,.tsx .",
     "test:other": "yarn prettier --list-different",
-    "test:typecheck": "tsc",
+    "test:typecheck": "node --max-old-space-size=4608 ./node_modules/typescript/bin/tsc",
     "lint": "yarn test:code",
     "prettier:check": "yarn test:other",
     "test:update": "yarn test:app --update --watch=false",

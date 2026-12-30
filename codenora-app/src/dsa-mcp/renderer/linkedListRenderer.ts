@@ -584,4 +584,3 @@ export function renderLinkedListStructure(
 
   return elements;
 }
-

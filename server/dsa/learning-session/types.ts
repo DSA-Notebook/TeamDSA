@@ -65,4 +65,3 @@ export interface LearningProgressSummary {
   isPaused: boolean;
   currentStepModifiedByUser: boolean;
 }
-

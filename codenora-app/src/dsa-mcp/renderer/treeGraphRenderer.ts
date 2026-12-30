@@ -705,4 +705,3 @@ export function renderGraphStructure(
 
   return elements;
 }
-

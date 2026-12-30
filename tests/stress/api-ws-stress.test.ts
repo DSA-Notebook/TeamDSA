@@ -1,13 +1,12 @@
 import http from "node:http";
-import {
-  describe,
-  it,
-  expect,
-  beforeAll,
-  afterAll,
-} from "vitest";
+
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import WebSocket from "ws";
-import { setupStressTestContext, teardownStressTestContext } from "./api-ws-stress.test-helpers";
+
+import {
+  setupStressTestContext,
+  teardownStressTestContext,
+} from "./api-ws-stress.test-helpers";
 
 import type { StressTestContext } from "./api-ws-stress.test-helpers";
 
@@ -25,7 +24,17 @@ describe("Challenger M1-2: API & WebSocket Sync Stress Suite", () => {
 
   beforeAll(async () => {
     ctx = await setupStressTestContext();
-    ({ baseUrl, wsUrl, teacherToken, studentToken, guestToken, teacherId, studentId, sessionId, joinCode } = ctx);
+    ({
+      baseUrl,
+      wsUrl,
+      teacherToken,
+      studentToken,
+      guestToken,
+      teacherId,
+      studentId,
+      sessionId,
+      joinCode,
+    } = ctx);
   });
 
   afterAll(async () => {
@@ -165,7 +174,7 @@ describe("Challenger M1-2: API & WebSocket Sync Stress Suite", () => {
       // Node's HTTP client or raw socket test for > 10MB payload:
       // Router has MAX_BODY_SIZE = 10 * 1024 * 1024.
       // We send 10.5 MB of data via raw http.request to verify rejection.
-      const port = serverInstance.port;
+      const port = ctx.serverInstance.port;
       const oversizedChunkSize = 10.5 * 1024 * 1024;
       const oversizedBuffer = Buffer.alloc(oversizedChunkSize, 65); // 'A's
 

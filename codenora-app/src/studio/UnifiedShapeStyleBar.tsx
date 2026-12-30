@@ -5,7 +5,8 @@
  */
 
 import React, { useMemo } from "react";
-import { CaptureUpdateAction, newElementWith } from "@excalidraw/element";
+import { FONT_FAMILY, getStrokeWidthByKey } from "@excalidraw/common";
+
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 
@@ -14,6 +15,17 @@ export interface UnifiedShapeStyleBarProps {
   selectedElements: readonly ExcalidrawElement[];
   rightPanelOpen?: boolean;
 }
+
+const arrangement = [
+  ["alignLeft", "Align left"],
+  ["alignHorizontallyCentered", "Center horizontally"],
+  ["alignRight", "Align right"],
+  ["alignTop", "Align top"],
+  ["alignVerticallyCentered", "Center vertically"],
+  ["alignBottom", "Align bottom"],
+  ["distributeHorizontally", "Distribute horizontally"],
+  ["distributeVertically", "Distribute vertically"],
+] as const;
 
 const STROKE_COLORS = [
   { value: "#111827", label: "Ink" },
@@ -34,10 +46,12 @@ const FILL_COLORS = [
 ];
 
 const WIDTH_OPTIONS = [
-  { value: 1, label: "S" },
-  { value: 2, label: "M" },
-  { value: 4, label: "L" },
-];
+  { value: "thin", label: "S" },
+  { value: "medium", label: "M" },
+  { value: "bold", label: "L" },
+] as const;
+
+type StyleOption = [label: string, execute: () => void];
 
 export const UnifiedShapeStyleBar: React.FC<UnifiedShapeStyleBarProps> = ({
   excalidrawAPI,
@@ -52,7 +66,8 @@ export const UnifiedShapeStyleBar: React.FC<UnifiedShapeStyleBarProps> = ({
     [selectedElements],
   );
   const hasDsaSelected = useMemo(
-    () => selectedElements.some((el) => !el.isDeleted && el.customData?.isDsaMcp),
+    () =>
+      selectedElements.some((el) => !el.isDeleted && el.customData?.isDsaMcp),
     [selectedElements],
   );
 
@@ -69,82 +84,62 @@ export const UnifiedShapeStyleBar: React.FC<UnifiedShapeStyleBarProps> = ({
       el.type === "freedraw",
   );
   const allLocked = nonDsaSelected.every((el) => el.locked);
-  const selectedIds = new Set(nonDsaSelected.map((el) => el.id));
-
-  const mutateSelected = (patch: Partial<ExcalidrawElement>) => {
-    if (excalidrawAPI.isDestroyed) return;
-    const elements = excalidrawAPI.getSceneElementsIncludingDeleted();
-    const updated = elements.map((el) =>
-      selectedIds.has(el.id) ? newElementWith(el, patch as any) : el,
-    );
-    excalidrawAPI.updateScene({
-      elements: updated,
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-    });
-  };
-
-  const reorderSelected = (direction: "forward" | "backward") => {
-    if (excalidrawAPI.isDestroyed) return;
-    const list = [...excalidrawAPI.getSceneElementsIncludingDeleted()];
-    if (direction === "forward") {
-      for (let i = list.length - 2; i >= 0; i--) {
-        if (selectedIds.has(list[i].id) && !selectedIds.has(list[i + 1].id)) {
-          const tmp = list[i];
-          list[i] = list[i + 1];
-          list[i + 1] = tmp;
-        }
-      }
-    } else {
-      for (let i = 1; i < list.length; i++) {
-        if (selectedIds.has(list[i].id) && !selectedIds.has(list[i - 1].id)) {
-          const tmp = list[i];
-          list[i] = list[i - 1];
-          list[i - 1] = tmp;
-        }
+  const run = excalidrawAPI.executeCanvasAction;
+  const styles: StyleOption[] = [
+    ["Solid stroke", () => run("changeStrokeStyle", "solid")],
+    ["Dashed stroke", () => run("changeStrokeStyle", "dashed")],
+    ["Dotted stroke", () => run("changeStrokeStyle", "dotted")],
+    ["Clean edges", () => run("changeSloppiness", 0)],
+    ["Sketch edges", () => run("changeSloppiness", 1)],
+    ["Rough edges", () => run("changeSloppiness", 2)],
+  ];
+  for (const opacity of [25, 50, 75, 100]) {
+    styles.push([`Opacity ${opacity}%`, () => run("changeOpacity", opacity)]);
+  }
+  if (canFill) {
+    for (const fill of ["solid", "hachure", "cross-hatch", "zigzag"] as const) {
+      styles.push([`Fill · ${fill}`, () => run("changeFillStyle", fill)]);
+    }
+  }
+  if (
+    nonDsaSelected.some(
+      (el) =>
+        el.type === "text" ||
+        el.boundElements?.some((bound) => bound.type === "text"),
+    )
+  ) {
+    for (const family of ["Helvetica", "Excalifont", "Cascadia"] as const) {
+      styles.push([
+        family,
+        () =>
+          run("changeFontFamily", {
+            currentItemFontFamily: FONT_FAMILY[family],
+          }),
+      ]);
+    }
+    for (const size of [16, 20, 28, 36]) {
+      styles.push([`Text · ${size}px`, () => run("changeFontSize", size)]);
+    }
+    for (const align of ["left", "center", "right"] as const) {
+      styles.push([`Text · ${align}`, () => run("changeTextAlign", align)]);
+    }
+  }
+  if (first.type === "arrow") {
+    for (const position of ["start", "end"] as const) {
+      for (const type of [
+        null,
+        "arrow",
+        "circle",
+        "bar",
+        "triangle",
+      ] as const) {
+        styles.push([
+          `Arrow ${position} · ${type ?? "none"}`,
+          () => run("changeArrowhead", { position, type }),
+        ]);
       }
     }
-    excalidrawAPI.updateScene({
-      elements: list,
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-    });
-  };
-
-  const duplicateSelected = () => {
-    if (excalidrawAPI.isDestroyed) return;
-    const existing = excalidrawAPI.getSceneElementsIncludingDeleted();
-    const clones: ExcalidrawElement[] = nonDsaSelected.map((el) => ({
-      ...el,
-      id: `${el.id}_dup_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-      x: el.x + 20,
-      y: el.y + 20,
-      version: el.version + 1,
-      versionNonce: Math.floor(Math.random() * 2147483647),
-      updated: Date.now(),
-      locked: false,
-    }));
-    const nextSel: Record<string, true> = {};
-    clones.forEach((c) => {
-      nextSel[c.id] = true;
-    });
-    excalidrawAPI.updateScene({
-      elements: [...existing, ...clones],
-      appState: { selectedElementIds: nextSel },
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-    });
-  };
-
-  const deleteSelected = () => {
-    if (excalidrawAPI.isDestroyed) return;
-    const elements = excalidrawAPI.getSceneElementsIncludingDeleted();
-    const updated = elements.map((el) =>
-      selectedIds.has(el.id) ? newElementWith(el, { isDeleted: true }) : el,
-    );
-    excalidrawAPI.updateScene({
-      elements: updated,
-      appState: { selectedElementIds: {} },
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-    });
-  };
+  }
 
   return (
     <div
@@ -161,7 +156,12 @@ export const UnifiedShapeStyleBar: React.FC<UnifiedShapeStyleBarProps> = ({
       <div
         role="group"
         aria-label="Stroke color"
-        style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "0 2px" }}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "4px",
+          padding: "0 2px",
+        }}
       >
         {STROKE_COLORS.map((c) => (
           <button
@@ -172,29 +172,43 @@ export const UnifiedShapeStyleBar: React.FC<UnifiedShapeStyleBarProps> = ({
             aria-label={`Stroke ${c.label}`}
             aria-pressed={first.strokeColor === c.value}
             style={{ backgroundColor: c.value, width: 18, height: 18 }}
-            onClick={() => mutateSelected({ strokeColor: c.value })}
+            onClick={() =>
+              run("changeStrokeColor", { currentItemStrokeColor: c.value })
+            }
           />
         ))}
       </div>
 
       {canFill && (
         <>
-          <span className="studio-corner-sep" role="separator" aria-orientation="vertical" />
+          <span
+            className="studio-corner-sep"
+            role="separator"
+            aria-orientation="vertical"
+          />
           <div
             role="group"
             aria-label="Fill color"
-            style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "0 2px" }}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "4px",
+              padding: "0 2px",
+            }}
           >
             {FILL_COLORS.map((c) => (
               <button
                 key={c.value}
                 type="button"
                 className="studio-swatch"
-                data-testid={`studio-fill-${c.label.toLowerCase().replace(/\s+/g, "-")}`}
+                data-testid={`studio-fill-${c.label
+                  .toLowerCase()
+                  .replace(/\s+/g, "-")}`}
                 aria-label={`Fill ${c.label}`}
                 aria-pressed={first.backgroundColor === c.value}
                 style={{
-                  backgroundColor: c.value === "transparent" ? "transparent" : c.value,
+                  backgroundColor:
+                    c.value === "transparent" ? "transparent" : c.value,
                   width: 18,
                   height: 18,
                   backgroundImage:
@@ -202,14 +216,22 @@ export const UnifiedShapeStyleBar: React.FC<UnifiedShapeStyleBarProps> = ({
                       ? "linear-gradient(135deg, transparent 44%, #dc2626 44%, #dc2626 56%, transparent 56%)"
                       : undefined,
                 }}
-                onClick={() => mutateSelected({ backgroundColor: c.value })}
+                onClick={() =>
+                  run("changeBackgroundColor", {
+                    currentItemBackgroundColor: c.value,
+                  })
+                }
               />
             ))}
           </div>
         </>
       )}
 
-      <span className="studio-corner-sep" role="separator" aria-orientation="vertical" />
+      <span
+        className="studio-corner-sep"
+        role="separator"
+        aria-orientation="vertical"
+      />
 
       {/* Stroke width */}
       <div
@@ -222,9 +244,11 @@ export const UnifiedShapeStyleBar: React.FC<UnifiedShapeStyleBarProps> = ({
             key={w.value}
             type="button"
             className="studio-style-btn"
-            aria-pressed={first.strokeWidth === w.value}
+            aria-pressed={
+              first.strokeWidth === getStrokeWidthByKey(first.type, w.value)
+            }
             title={`Stroke width ${w.label}`}
-            onClick={() => mutateSelected({ strokeWidth: w.value })}
+            onClick={() => run("changeStrokeWidth", w.value)}
           >
             {w.label}
           </button>
@@ -238,22 +262,72 @@ export const UnifiedShapeStyleBar: React.FC<UnifiedShapeStyleBarProps> = ({
         aria-pressed={first.strokeStyle === "dashed"}
         title="Toggle dashed stroke"
         onClick={() =>
-          mutateSelected({
-            strokeStyle: first.strokeStyle === "dashed" ? "solid" : "dashed",
-          })
+          run(
+            "changeStrokeStyle",
+            first.strokeStyle === "dashed" ? "solid" : "dashed",
+          )
         }
       >
         {first.strokeStyle === "dashed" ? "Dashed" : "Solid"}
       </button>
 
-      <span className="studio-corner-sep" role="separator" aria-orientation="vertical" />
+      <span
+        className="studio-corner-sep"
+        role="separator"
+        aria-orientation="vertical"
+      />
 
+      <select
+        aria-label="Shape properties"
+        className="studio-style-btn"
+        value=""
+        onChange={(event) => styles[Number(event.currentTarget.value)]?.[1]()}
+      >
+        <option value="" disabled>
+          Style
+        </option>
+        {styles.map(([label], index) => (
+          <option key={label} value={index}>
+            {label}
+          </option>
+        ))}
+      </select>
+      {nonDsaSelected.length > 1 && (
+        <select
+          aria-label="Arrange selected shapes"
+          className="studio-style-btn"
+          value=""
+          onChange={(event) => {
+            const action = arrangement.find(
+              ([id]) => id === event.currentTarget.value,
+            );
+            if (action) {
+              run(action[0]);
+            }
+          }}
+        >
+          <option value="" disabled>
+            Arrange
+          </option>
+          {arrangement.map(([id, label]) => (
+            <option
+              key={id}
+              value={id}
+              disabled={
+                id.startsWith("distribute") && nonDsaSelected.length < 3
+              }
+            >
+              {label}
+            </option>
+          ))}
+        </select>
+      )}
       <button
         type="button"
         className="studio-style-btn"
         title="Bring forward"
         aria-label="Bring forward"
-        onClick={() => reorderSelected("forward")}
+        onClick={() => run("bringForward")}
       >
         ↑
       </button>
@@ -262,7 +336,7 @@ export const UnifiedShapeStyleBar: React.FC<UnifiedShapeStyleBarProps> = ({
         className="studio-style-btn"
         title="Send backward"
         aria-label="Send backward"
-        onClick={() => reorderSelected("backward")}
+        onClick={() => run("sendBackward")}
       >
         ↓
       </button>
@@ -272,7 +346,7 @@ export const UnifiedShapeStyleBar: React.FC<UnifiedShapeStyleBarProps> = ({
         data-testid="studio-shape-lock-btn"
         aria-pressed={allLocked}
         title={allLocked ? "Unlock" : "Lock"}
-        onClick={() => mutateSelected({ locked: !allLocked })}
+        onClick={() => run("toggleElementLock")}
       >
         {allLocked ? "Unlock" : "Lock"}
       </button>
@@ -281,7 +355,7 @@ export const UnifiedShapeStyleBar: React.FC<UnifiedShapeStyleBarProps> = ({
         className="studio-style-btn"
         data-testid="studio-shape-duplicate-btn"
         title="Duplicate"
-        onClick={duplicateSelected}
+        onClick={() => run("duplicateSelection")}
       >
         Duplicate
       </button>
@@ -290,7 +364,7 @@ export const UnifiedShapeStyleBar: React.FC<UnifiedShapeStyleBarProps> = ({
         className="studio-style-btn is-danger"
         data-testid="studio-shape-delete-btn"
         title="Delete"
-        onClick={deleteSelected}
+        onClick={() => run("deleteSelectedElements")}
       >
         Delete
       </button>

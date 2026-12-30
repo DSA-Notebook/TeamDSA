@@ -1,5 +1,19 @@
-import { defaultPreferences, type StudentPreferences } from "../../../../server/dsa/studentPreferences";
-import { backup, studyMarkdown, printStudy } from "../../notebook/notebookTransfer";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+
+import { getSelectedElements } from "@excalidraw/element";
+import { exportToBlob, exportToSvg } from "@excalidraw/excalidraw";
+
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+
+import {
+  defaultPreferences,
+  type StudentPreferences,
+} from "../../../../server/dsa/studentPreferences";
+import {
+  backup,
+  studyMarkdown,
+  printStudy,
+} from "../../notebook/notebookTransfer";
 import { library, lastGoodCopy } from "../../platform/storage/notebookDatabase";
 /**
  * SMART ZERO Platform — Multi-Notebook Workspace Bar & Manager
@@ -11,9 +25,8 @@ import { library, lastGoodCopy } from "../../platform/storage/notebookDatabase";
  * - Guest-to-Account notebook association banner when signed in with guest notebooks
  */
 
-import React, { useState, useEffect, useCallback, useRef } from "react";
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { exportToBlob } from "@excalidraw/excalidraw";
+import { notebookImageLayers } from "../../notebook/notebookImage";
+
 import {
   type NotebookRecord,
   getNotebookById,
@@ -26,6 +39,7 @@ import {
   exportNotebookJsonPayload,
   associateGuestNotebooksWithUser,
 } from "../../platform/storage/notebookStore";
+
 import { NotebookTopbarControls } from "./workspace-bar/NotebookTopbarControls";
 import { NotebookFloatingBar } from "./workspace-bar/NotebookFloatingBar";
 import { NotebookManagerModal } from "./workspace-bar/NotebookManagerModal";
@@ -33,7 +47,7 @@ import { NotebookManagerModal } from "./workspace-bar/NotebookManagerModal";
 export interface NotebookWorkspaceBarProps {
   excalidrawAPI: ExcalidrawImperativeAPI | null;
   activeNotebook: NotebookRecord;
-  onPreferences?: (preferences:StudentPreferences)=>void;
+  onPreferences?: (preferences: StudentPreferences) => void;
   onSelectNotebook: (notebook: NotebookRecord) => void;
   userId?: string | null;
   userToken?: string | null;
@@ -82,24 +96,31 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
   ownerWindow,
 }) => {
   const [confirmClear, setConfirmClear] = useState(false);
-  const win = ownerWindow || (typeof window !== "undefined" ? window : undefined);
-  const doc = ownerDocument || (typeof document !== "undefined" ? document : undefined);
+  const win =
+    ownerWindow || (typeof window !== "undefined" ? window : undefined);
+  const doc =
+    ownerDocument || (typeof document !== "undefined" ? document : undefined);
 
   const database = library(win);
   const [status, setStatus] = useState(database?.status ?? saveStatus);
   useEffect(() => {
-    if (!database) { setStatus(saveStatus); return; }
+    if (!database) {
+      setStatus(saveStatus);
+      return;
+    }
     const update = () => setStatus(database.status);
     database.listeners.add(update);
     update();
-    return () => { database.listeners.delete(update); };
+    return () => {
+      database.listeners.delete(update);
+    };
   }, [database, saveStatus]);
   const [notebooks, setNotebooks] = useState<NotebookRecord[]>(() =>
     listNotebooksForOwner(userId, win),
   );
   const [isManagerOpen, setIsManagerOpen] = useState(false);
-  const [settings,setSettings]=useState(false);
-  const preferences=activeNotebook.preferences??defaultPreferences;
+  const [settings, setSettings] = useState(false);
+  const preferences = activeNotebook.preferences ?? defaultPreferences;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement>(null);
   const [isRenamingTitle, setIsRenamingTitle] = useState(false);
@@ -116,7 +137,9 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
   }, [isMenuOpen]);
 
   useEffect(() => {
-    if (!isMenuOpen || !doc) return;
+    if (!isMenuOpen || !doc) {
+      return;
+    }
     const handlePointerDown = (e: PointerEvent) => {
       if (
         menuContainerRef.current &&
@@ -147,10 +170,14 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
     }
   }, [userId, win]);
 
-  React.useImperativeHandle(managerRef, () => () => {
-    refreshList();
-    setIsManagerOpen(true);
-  }, [refreshList]);
+  React.useImperativeHandle(
+    managerRef,
+    () => () => {
+      refreshList();
+      setIsManagerOpen(true);
+    },
+    [refreshList],
+  );
 
   useEffect(() => {
     setTitleInput(activeNotebook.title);
@@ -194,7 +221,10 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
       if (remaining[0]) {
         onSelectNotebook(remaining[0]);
       } else {
-        const fresh = createNotebook({ title: "Notebook 1", ownerId: userId }, win);
+        const fresh = createNotebook(
+          { title: "Notebook 1", ownerId: userId },
+          win,
+        );
         refreshList();
         onSelectNotebook(fresh);
       }
@@ -202,73 +232,135 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
   };
 
   const importInput = useRef<HTMLInputElement>(null);
-  const [transferError,setTransferError] = useState("");
-  const transfer = async (format:"backup"|"markdown"|"print"|"previous") => {
-    if (!doc || !win) return;
+  const [transferError, setTransferError] = useState("");
+  const transfer = async (
+    format: "backup" | "markdown" | "print" | "previous",
+  ) => {
+    if (!doc || !win) {
+      return;
+    }
     try {
-      const book=format==="previous"?await lastGoodCopy(win,activeNotebook.id):getNotebookById(activeNotebook.id,win) ?? activeNotebook;
-      if(!book) throw new Error("No earlier save available yet.");
+      const book =
+        format === "previous"
+          ? await lastGoodCopy(win, activeNotebook.id)
+          : getNotebookById(activeNotebook.id, win) ?? activeNotebook;
+      if (!book) {
+        throw new Error("No earlier save available yet.");
+      }
       setTransferError("");
-      if(format==="print") return await printStudy(book,win);
-      const md=format==="markdown";
-      const data=md?studyMarkdown(book):backup(book);
-      const link=doc.createElement("a");
-      const realm=win as Window & typeof globalThis;
-      const url=realm.URL.createObjectURL(new realm.Blob([data],{type:md?"text/markdown":"application/json"}));
-      link.href=url;
-      link.download=book.title.replace(/[^a-z0-9-_]+/gi,"_")+(md?".md":".dsanb.json");
+      if (format === "print") {
+        return await printStudy(book, win);
+      }
+      const md = format === "markdown";
+      const data = md ? studyMarkdown(book) : backup(book);
+      const link = doc.createElement("a");
+      const realm = win as Window & typeof globalThis;
+      const url = realm.URL.createObjectURL(
+        new realm.Blob([data], {
+          type: md ? "text/markdown" : "application/json",
+        }),
+      );
+      link.href = url;
+      link.download =
+        book.title.replace(/[^a-z0-9-_]+/gi, "_") +
+        (md ? ".md" : ".dsanb.json");
       link.click();
-      win.setTimeout(()=>realm.URL.revokeObjectURL(url),1000);
-    } catch(error) {setSettings(false);setTransferError(String(error));setIsMenuOpen(true);}
+      win.setTimeout(() => realm.URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setSettings(false);
+      setTransferError(String(error));
+      setIsMenuOpen(true);
+    }
   };
   const handleDownloadJson = (nb: NotebookRecord) => {
-    if (!doc) return;
+    if (!doc) {
+      return;
+    }
     const json = exportNotebookJsonPayload(nb);
     const blob = new Blob([json], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = doc.createElement("a");
     a.href = url;
-    a.download = `${nb.title.replace(/[^a-z0-9-_]+/gi, "_") || "notebook"}.excalidraw`;
+    a.download = `${
+      nb.title.replace(/[^a-z0-9-_]+/gi, "_") || "notebook"
+    }.excalidraw`;
     doc.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
   };
 
-  const handleDownloadPng = async () => {
-    if (!excalidrawAPI || excalidrawAPI.isDestroyed || !doc) return;
+  const handleDownloadImage = async (
+    format: "png" | "svg",
+    selectionOnly = false,
+  ) => {
+    const view = doc?.defaultView;
+    if (!excalidrawAPI || excalidrawAPI.isDestroyed || !doc || !view) {
+      return;
+    }
     try {
-      const elements = excalidrawAPI.getSceneElements();
-      const appState = excalidrawAPI.getAppState();
-      const files = excalidrawAPI.getFiles();
-      const blob = await exportToBlob({
+      setTransferError("");
+      const page = activeNotebook.pages.find(
+        (p) => p.id === activeNotebook.activePageId,
+      );
+      const stage = doc.querySelector('[data-testid="app-shell-main-stage"]');
+      const layers =
+        !selectionOnly && page && stage
+          ? notebookImageLayers(page, stage)
+          : { behind: [], above: [] };
+      const scene = excalidrawAPI.getSceneElements();
+      const elements = selectionOnly
+        ? getSelectedElements(scene, excalidrawAPI.getAppState(), {
+            includeBoundTextElement: true,
+            includeElementsInFrames: true,
+          })
+        : [...layers.behind, ...scene, ...layers.above];
+      if (!elements.length) {
+        throw new Error(
+          selectionOnly
+            ? "Select shapes on the canvas first."
+            : "This page is empty.",
+        );
+      }
+      const options = {
         elements,
-        appState: {
-          ...appState,
-          exportBackground: true,
-        },
-        files,
-        mimeType: "image/png",
-        quality: 0.92,
+        appState: { ...excalidrawAPI.getAppState(), exportBackground: true },
+        files: excalidrawAPI.getFiles(),
         exportPadding: 20,
-      });
-      const url = URL.createObjectURL(blob);
+      };
+      const blob =
+        format === "svg"
+          ? new view.Blob([(await exportToSvg(options)).outerHTML], {
+              type: "image/svg+xml",
+            })
+          : await exportToBlob({
+              ...options,
+              mimeType: "image/png",
+              maxWidthOrHeight: 8192,
+            });
+      const url = view.URL.createObjectURL(blob);
       const a = doc.createElement("a");
       a.href = url;
-      a.download = `${activeNotebook.title.replace(/[^a-z0-9-_]+/gi, "_") || "notebook"}.png`;
+      a.download = `${
+        activeNotebook.title.replace(/[^a-z0-9-_]+/gi, "_") || "notebook"
+      }.${format}`;
       doc.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
-    } catch {
-      // Fallback to JSON export if canvas has no elements
-      handleDownloadJson(activeNotebook);
+      view.setTimeout(() => view.URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setTransferError(
+        `Could not export ${format.toUpperCase()}. ${String(error)}`,
+      );
+      setIsMenuOpen(true);
     }
   };
 
   const handleShareNotebook = async () => {
     const shareUrl = win?.location
-      ? `${win.location.origin}/whiteboard?notebook=${encodeURIComponent(activeNotebook.id)}`
+      ? `${win.location.origin}/whiteboard?notebook=${encodeURIComponent(
+          activeNotebook.id,
+        )}`
       : `/whiteboard?notebook=${encodeURIComponent(activeNotebook.id)}`;
 
     try {
@@ -287,8 +379,15 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
   };
 
   const handleAssociateGuestNotebooks = () => {
-    if (!userId) return;
-    const count = associateGuestNotebooksWithUser(userId, userToken, apiBaseUrl, win);
+    if (!userId) {
+      return;
+    }
+    const count = associateGuestNotebooksWithUser(
+      userId,
+      userToken,
+      apiBaseUrl,
+      win,
+    );
     if (count > 0) {
       refreshList();
       setShareFeedback(`Saved ${count} guest notebook${count > 1 ? "s" : ""}`);
@@ -327,7 +426,7 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
           handleCreateNewNotebook={handleCreateNewNotebook}
           refreshList={refreshList}
           setIsManagerOpen={setIsManagerOpen}
-          handleDownloadPng={handleDownloadPng}
+          handleDownloadImage={handleDownloadImage}
           handleDownloadJson={handleDownloadJson}
           handleShareNotebook={handleShareNotebook}
           onOpenClassroom={onOpenClassroom}
@@ -357,7 +456,7 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
           setTitleInput={setTitleInput}
           handleSaveActiveTitle={handleSaveActiveTitle}
           handleCreateNewNotebook={handleCreateNewNotebook}
-          handleDownloadPng={handleDownloadPng}
+          handleDownloadPng={() => handleDownloadImage("png")}
           handleShareNotebook={handleShareNotebook}
           shareFeedback={shareFeedback}
           guestPendingCount={guestPendingCount}

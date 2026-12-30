@@ -191,7 +191,7 @@ export async function executeNvidiaCompletionCall(
       console.warn(
         `[SMART_ZERO][AI][NVIDIA] Model "${wireModel}" returned HTTP ${rawResponse.status}. Automatically retrying with active production model: "${NVIDIA_FALLBACK_MODEL}"`,
       );
-      return executeNvidiaCompletionCall(config, 
+      return executeNvidiaCompletionCall(config,
         messages,
         timeoutMs,
         requestId,

@@ -691,5 +691,3 @@ export async function handleBridgeHttpRequest(
     res.end(JSON.stringify({ ok: false, error: { code: "NOT_FOUND", message: "Bridge route not found" } }));
     return true;
   }
-
-

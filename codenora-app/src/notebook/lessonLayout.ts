@@ -1,5 +1,7 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+
 import { blockBounds } from "./notebookLayout";
+
 import type { NotebookBlock } from "./notebookTypes";
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -10,8 +12,8 @@ export type LessonLayout = Rect & {
 };
 
 function union(a: Rect, b: Rect): Rect {
-  const x = Math.min(a.x, b.x),
-    y = Math.min(a.y, b.y);
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
   return {
     x,
     y,
@@ -40,33 +42,38 @@ export function placeLesson(
   occupied: Rect[],
   narrow: boolean,
 ): LessonLayout {
-  const width = narrow ? 340 : 390,
-    height = 340,
-    gap = 36;
+  const width = narrow ? 340 : 390;
+  const height = 340;
+  const gap = 32;
   const right = { x: anchor.x + anchor.width + gap, y: anchor.y };
   const below = { x: anchor.x, y: anchor.y + anchor.height + gap };
   const above = { x: anchor.x, y: anchor.y - height - gap };
   const left = { x: anchor.x - width - gap, y: anchor.y };
-  const maxRight = occupied.reduce((m, r) => Math.max(m, r.x + r.width), anchor.x + anchor.width);
-  const maxBottom = occupied.reduce((m, r) => Math.max(m, r.y + r.height), anchor.y + anchor.height);
+  const maxRight = occupied.reduce(
+    (m, r) => Math.max(m, r.x + r.width),
+    anchor.x + anchor.width,
+  );
+  const maxBottom = occupied.reduce(
+    (m, r) => Math.max(m, r.y + r.height),
+    anchor.y + anchor.height,
+  );
   const choices = [
-    ...(narrow ? [below, above, right, left] : [right, below, left, above]),
+    ...(narrow ? [below, above, right, left] : [right, left, below, above]),
     ...occupied
       .map((r) => ({ x: r.x + r.width + gap, y: anchor.y }))
       .sort((a, b) => a.x - b.x),
     { x: maxRight + gap, y: anchor.y },
     { x: anchor.x, y: maxBottom + gap },
   ];
-  const point =
-    choices.find(({ x, y }) =>
-      occupied.every(
-        (r) =>
-          x >= r.x + r.width + gap ||
-          y >= r.y + r.height + gap ||
-          x + width + gap <= r.x ||
-          y + height + gap <= r.y,
-      ),
-    ) ?? { x: maxRight + gap, y: anchor.y };
+  const point = choices.find(({ x, y }) =>
+    occupied.every(
+      (r) =>
+        x >= r.x + r.width + gap ||
+        y >= r.y + r.height + gap ||
+        x + width + gap <= r.x ||
+        y + height + gap <= r.y,
+    ),
+  ) ?? { x: maxRight + gap, y: anchor.y };
   return {
     ...point,
     width,
@@ -128,14 +135,21 @@ export function lessonArea(
   // Frame the most recent problem and its heading alongside the first explanation.
   const problem = [...blocks].reverse().find((b) => b.kind === "problem");
   if (problem && view.width > 980) {
-    const heading = blocks.find((b) => b.kind === "heading" &&
-      b.x === problem.x && b.y < problem.y && problem.y - b.y <= 100);
+    const heading = blocks.find(
+      (b) =>
+        b.kind === "heading" &&
+        b.x === problem.x &&
+        b.y < problem.y &&
+        problem.y - b.y <= 100,
+    );
     const notes = heading
       ? union(blockBounds(heading), blockBounds(problem))
       : blockBounds(problem);
     const withProblem = union(combined, notes);
-    if (withProblem.width * 0.75 <= view.width - 120 &&
-        withProblem.height * 0.75 <= view.height - 184) {
+    if (
+      withProblem.width * 0.75 <= view.width - 120 &&
+      withProblem.height * 0.75 <= view.height - 184
+    ) {
       return { layout, target: withProblem };
     }
   }
