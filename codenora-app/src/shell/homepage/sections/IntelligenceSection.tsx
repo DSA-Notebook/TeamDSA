@@ -25,7 +25,35 @@ import {
 } from "../motion/scrollMotionEngine";
 import DitherVeil from "../reactbits/DitherVeil";
 
+const questions = [
+  [
+    "Search trees",
+    "Visualize a binary search tree.",
+    "Start with 4. Place 2 to its left and 6 to its right. To find 5, follow the right branch at 4 and the left branch at 6.",
+    "4 → 6 → 5",
+  ],
+  [
+    "Sliding window",
+    "Explain the sliding window technique.",
+    "For a window of three values, slide one position by subtracting the outgoing value and adding the incoming one. The sum changes from 15 to 25.",
+    "[2, 5, 8] 12 → 2 [5, 8, 12]",
+  ],
+  [
+    "Recursion",
+    "Show me how recursion uses the call stack.",
+    "Each call waits for the one below it. At the base case return 1, then multiply by 2 and finally by 3 as the calls unwind.",
+    "fact(3) → fact(2) → fact(1) → 1 → 2 → 6",
+  ],
+  [
+    "Debugging",
+    "Why does my binary search get stuck?",
+    "With two values left, the midpoint rounds down to low. Assigning low = mid repeats that interval. Skip the value you just ruled out.",
+    "low = mid + 1",
+  ],
+];
+
 export interface IntelligenceSectionProps {
+  onReady?: () => void;
   scrollRootRef: React.RefObject<HTMLElement | null>;
   sectionDomRef?: React.RefObject<HTMLElement | null>;
   selectedDomainId?: LearningDomainSpec["id"];
@@ -444,7 +472,11 @@ export const IntelligenceSection: React.FC<IntelligenceSectionProps> = ({
   scrollRootRef,
   sectionDomRef,
   selectedDomainId,
+  onReady,
 }) => {
+  React.useLayoutEffect(() => {
+    onReady?.();
+  }, [onReady]);
   const internalRef = useRef<HTMLElement>(null);
   const activeSectionRef = sectionDomRef || internalRef;
   const reducedMotion = usePrefersReducedMotion(activeSectionRef);
@@ -455,6 +487,7 @@ export const IntelligenceSection: React.FC<IntelligenceSectionProps> = ({
     { threshold: 0.12, trackProgress: true },
   );
 
+  const [question, setQuestion] = useState(0);
   const [activeDomainId, setActiveDomainId] = useState<
     LearningDomainSpec["id"]
   >(selectedDomainId || "algorithms");
@@ -493,7 +526,7 @@ export const IntelligenceSection: React.FC<IntelligenceSectionProps> = ({
             as="h2"
             variant="fade-rise"
             theme="dark"
-            text="COMPLEX CONCEPTS."
+            text="FROM CONFUSION"
             active={hasEntered}
             interactiveHover={true}
             style={{
@@ -512,7 +545,7 @@ export const IntelligenceSection: React.FC<IntelligenceSectionProps> = ({
               as="div"
               variant="tech"
               theme="dark"
-              text="MADE VISIBLE."
+              text="TO CLARITY."
               active={hasEntered}
               accentColor="#38BDF8"
               techProps={{
@@ -532,8 +565,8 @@ export const IntelligenceSection: React.FC<IntelligenceSectionProps> = ({
               color: "#CBD5E1",
             }}
           >
-            From algorithms and mathematics to science and engineering, turn
-            difficult ideas into visual understanding.
+            Connect an AI assistant to your notebook to ask questions about the
+            canvas. Try these sample explanations without an AI connection.
           </p>
         </div>
 
@@ -547,154 +580,230 @@ export const IntelligenceSection: React.FC<IntelligenceSectionProps> = ({
             padding: "clamp(20px, 3vw, 32px)",
           }}
         >
-          {/* Domain Selector Chips */}
-          <div
-            role="tablist"
-            aria-label="Supported visual learning domains"
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "10px",
-              marginBottom: "24px",
-            }}
-          >
-            {LEARNING_DOMAINS.map((domain) => {
-              const active = domain.id === activeDomain.id;
-              return (
-                <button
-                  key={domain.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  data-testid={`intel-domain-${domain.id}`}
-                  onClick={() => setActiveDomainId(domain.id)}
-                  className={`sz-intel-domain-chip ${
-                    active ? "is-active" : ""
-                  }`}
-                >
-                  {domain.label}
-                </button>
-              );
-            })}
+          <div className="landing-tabs">
+            {questions.map(([title], i) => (
+              <button
+                key={title}
+                aria-pressed={i === question}
+                onClick={() => setQuestion(i)}
+              >
+                {title}
+              </button>
+            ))}
           </div>
-
-          {/* Active Domain Spatial View */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns:
-                "repeat(auto-fit, minmax(min(280px, 100%), 1fr))",
-              gap: "24px",
-              alignItems: "center",
-            }}
-          >
-            <div
-              style={{ display: "flex", flexDirection: "column", gap: "12px" }}
-            >
-              <span
-                style={{
-                  fontSize: "12px",
-                  fontWeight: 700,
-                  color: activeDomain.accentColor,
-                  fontFamily: "var(--sz-font-mono)",
-                }}
-              >
-                {activeDomain.label}
-              </span>
-
-              <AnimatedHeading
-                key={activeDomain.id}
-                as="h3"
-                variant="fade-rise"
-                theme="dark"
-                text={activeDomain.headline}
-                active={hasEntered}
-                interactiveHover={true}
-                style={{
-                  margin: 0,
-                  fontSize: "24px",
-                  fontWeight: 800,
-                  letterSpacing: "-0.025em",
-                  color: "#F8FAFC",
-                }}
-              />
-
-              <p
-                style={{
-                  margin: 0,
-                  fontSize: "14.5px",
-                  lineHeight: 1.62,
-                  color: "#CBD5E1",
-                }}
-              >
-                {activeDomain.description}
-              </p>
-
-              <code
-                style={{
-                  alignSelf: "flex-start",
-                  marginTop: "6px",
-                  padding: "8px 12px",
-                  borderRadius: "10px",
-                  background: "rgba(15, 23, 42, 0.72)",
-                  border: "1px solid rgba(148, 163, 184, 0.25)",
-                  fontFamily: "var(--sz-font-mono)",
-                  fontSize: "12px",
-                  color: "#7DD3FC",
-                }}
-              >
-                {activeDomain.notation}
-              </code>
+          <div className="sample-explanation">
+            <div className="sample-answer" aria-live="polite">
+              <h3>{questions[question][1]}</h3>
+              <p>{questions[question][2]}</p>
+              <code>{questions[question][3]}</code>
             </div>
-
+            <div className="answer-diagram" aria-hidden="true" key={question}>
+              {question === 0 ? (
+                <svg viewBox="0 0 300 180">
+                  <path
+                    d="M60 90L150 24L240 90L170 154"
+                    fill="none"
+                    stroke="#5b759d"
+                    strokeWidth="2"
+                  />
+                  <path
+                    d="M150 24L240 90L170 154"
+                    fill="none"
+                    stroke="#71dbff"
+                    strokeWidth="3"
+                  />
+                  {[
+                    [4, 150, 24],
+                    [2, 60, 90],
+                    [6, 240, 90],
+                    [5, 170, 154],
+                  ].map(([n, x, y]) => (
+                    <g key={n}>
+                      <circle
+                        cx={x}
+                        cy={y}
+                        r="21"
+                        fill={n === 5 ? "#2563eb" : "#142446"}
+                        stroke="#8edfff"
+                      />
+                      <text textAnchor="middle" x={x} y={y + 6} fill="white">
+                        {n}
+                      </text>
+                    </g>
+                  ))}
+                </svg>
+              ) : question === 2 ? (
+                <div className="call-stack">
+                  {[1, 2, 3].map((n) => (
+                    <span key={n}>fact({n})</span>
+                  ))}
+                </div>
+              ) : (
+                <div className="window-demo">
+                  {(question === 1 ? [2, 5, 8, 12] : [12, 23]).map((v, i) => (
+                    <span key={v} data-active={i > 0}>
+                      {v}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <details open={!!selectedDomainId}>
+            <summary>Explore more visual explanations</summary>
+            {/* Domain Selector Chips */}
             <div
+              role="tablist"
+              aria-label="Supported visual learning domains"
               style={{
                 display: "flex",
-                flexDirection: "column",
-                gap: "12px",
+                flexWrap: "wrap",
+                gap: "10px",
+                marginBottom: "24px",
+              }}
+            >
+              {LEARNING_DOMAINS.map((domain) => {
+                const active = domain.id === activeDomain.id;
+                return (
+                  <button
+                    key={domain.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    data-testid={`intel-domain-${domain.id}`}
+                    onClick={() => setActiveDomainId(domain.id)}
+                    className={`sz-intel-domain-chip ${
+                      active ? "is-active" : ""
+                    }`}
+                  >
+                    {domain.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Active Domain Spatial View */}
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns:
+                  "repeat(auto-fit, minmax(min(280px, 100%), 1fr))",
+                gap: "24px",
+                alignItems: "center",
               }}
             >
               <div
                 style={{
-                  borderRadius: "20px",
-                  padding: "14px",
-                  background: "rgba(7, 13, 31, 0.68)",
-                  border: "1px solid rgba(148, 163, 184, 0.2)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "12px",
                 }}
               >
-                <DomainVisualCanvas domain={activeDomain} />
+                <span
+                  style={{
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    color: activeDomain.accentColor,
+                    fontFamily: "var(--sz-font-mono)",
+                  }}
+                >
+                  {activeDomain.label}
+                </span>
+
+                <AnimatedHeading
+                  key={activeDomain.id}
+                  as="h3"
+                  variant="fade-rise"
+                  theme="dark"
+                  text={activeDomain.headline}
+                  active={hasEntered}
+                  interactiveHover={true}
+                  style={{
+                    margin: 0,
+                    fontSize: "24px",
+                    fontWeight: 800,
+                    letterSpacing: "-0.025em",
+                    color: "#F8FAFC",
+                  }}
+                />
+
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: "14.5px",
+                    lineHeight: 1.62,
+                    color: "#CBD5E1",
+                  }}
+                >
+                  {activeDomain.description}
+                </p>
+
+                <code
+                  style={{
+                    alignSelf: "flex-start",
+                    marginTop: "6px",
+                    padding: "8px 12px",
+                    borderRadius: "10px",
+                    background: "rgba(15, 23, 42, 0.72)",
+                    border: "1px solid rgba(148, 163, 184, 0.25)",
+                    fontFamily: "var(--sz-font-mono)",
+                    fontSize: "12px",
+                    color: "#7DD3FC",
+                  }}
+                >
+                  {activeDomain.notation}
+                </code>
               </div>
 
-              {/* React Bits DitherVeil Optical Lens Specimen */}
-              <div className="sz-intel-dither-card">
-                <div className="sz-intel-dither-stage">
-                  <DitherVeil
-                    src={getDitherArtworkForDomain(activeDomain.id)}
-                    alt={`${activeDomain.label} dither optical veil`}
-                    fit="cover"
-                    pattern="bayer"
-                    pixelSize={3}
-                    levels={3}
-                    inkColor="#070d1f"
-                    paperColor={activeDomain.accentColor}
-                    rimColor="#a78bfa"
-                    rim={0.18}
-                    revealRadius={145}
-                    softness={0.62}
-                    linger={1.1}
-                    wander={false}
-                    clickBurst={true}
-                    paused={!isInView || reducedMotion}
-                    style={{ width: "100%", height: "100%" }}
-                  />
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "12px",
+                }}
+              >
+                <div
+                  style={{
+                    borderRadius: "20px",
+                    padding: "14px",
+                    background: "rgba(7, 13, 31, 0.68)",
+                    border: "1px solid rgba(148, 163, 184, 0.2)",
+                  }}
+                >
+                  <DomainVisualCanvas domain={activeDomain} />
                 </div>
-                <div className="sz-intel-dither-caption">
-                  <span>Halftone Discovery Veil · {activeDomain.label}</span>
-                  <span>Move cursor or click to unveil full structure</span>
+
+                {/* React Bits DitherVeil Optical Lens Specimen */}
+                <div className="sz-intel-dither-card">
+                  <div className="sz-intel-dither-stage">
+                    <DitherVeil
+                      src={getDitherArtworkForDomain(activeDomain.id)}
+                      alt={`${activeDomain.label} dither optical veil`}
+                      fit="cover"
+                      pattern="bayer"
+                      pixelSize={3}
+                      levels={3}
+                      inkColor="#070d1f"
+                      paperColor={activeDomain.accentColor}
+                      rimColor="#a78bfa"
+                      rim={0.18}
+                      revealRadius={145}
+                      softness={0.62}
+                      linger={1.1}
+                      wander={false}
+                      clickBurst={true}
+                      paused={!isInView || reducedMotion}
+                      style={{ width: "100%", height: "100%" }}
+                    />
+                  </div>
+                  <div className="sz-intel-dither-caption">
+                    <span>Halftone Discovery Veil · {activeDomain.label}</span>
+                    <span>Move cursor or click to unveil full structure</span>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          </details>
         </div>
       </div>
     </section>

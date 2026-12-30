@@ -1,18 +1,10 @@
-/**
- * SMART ZERO Platform — Immersive Interactive Homepage Experience
- *
- * Orchestrates selective 3-tier motion across the 6 storytelling sections:
- * 01. Opening Hero (Signature: MicroSlats scoped to Hero + TechText)
- * 02. Product Emergence (Signature: Photosynthesis Whiteboard Demo + subtle ShapeGrid)
- * 03. Two Product Experiences (Quiet/Supporting: Shuffle headings + smooth page transitions)
- * 04. Visual Intelligence (Signature: Deep-navy environment, TechText, DitherVeil specimen, local glyph backdrop)
- * 05. Personalized Workspace (Quiet: Data-driven user notebooks & portals)
- * 06. Final Invitation (Signature: Topography light-mode backdrop + StrokeText + minimal footer)
- */
-
 import React, { Suspense, useCallback, useRef, useState } from "react";
 
 import { SZ_GLASS } from "../platform/constants/liquidGlass";
+
+import "./homepage/landing.scss";
+
+import { StudioPreview, Templates } from "./homepage/sections/StudySections";
 
 import {
   useHomepageAtmosphereSync,
@@ -22,6 +14,8 @@ import { OpeningHero } from "./homepage/sections/OpeningHero";
 import { ProductEmergenceSection } from "./homepage/sections/ProductEmergenceSection";
 import { ProductExperienceSection } from "./homepage/sections/ProductExperienceSection";
 import { WorkspaceSection } from "./homepage/sections/WorkspaceSection";
+
+import type { Starter } from "./homepage/data/notebookStarters";
 
 import type {
   GuestSampleItem,
@@ -42,6 +36,10 @@ const FinalInvitationSection = React.lazy(() =>
 );
 
 export interface HomePageProps {
+  path?: string;
+  landingRequest?: number;
+  missingNotebook?: boolean;
+  onStart?: (starter: Starter) => void;
   notebooks: NotebookRecord[];
   onCreateNotebook: () => void;
   onOpenNotebook: (notebookId: string) => void;
@@ -63,6 +61,10 @@ export interface HomePageProps {
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
+  path = "/",
+  landingRequest,
+  missingNotebook,
+  onStart,
   notebooks,
   onCreateNotebook,
   onOpenNotebook,
@@ -105,6 +107,41 @@ export const HomePage: React.FC<HomePageProps> = ({
     },
     [reducedMotion],
   );
+
+  const [intelligenceReady, setIntelligenceReady] = useState(false);
+  const ready = useCallback(() => setIntelligenceReady(true), []);
+  const start = onStart ?? (() => onCreateNotebook());
+  const waitForLayout =
+    !intelligenceReady &&
+    ["/classroom", "/templates", "/library"].includes(path);
+  React.useLayoutEffect(() => {
+    if (waitForLayout) {
+      return;
+    }
+    const root = scrollRootRef.current;
+    if (!root) {
+      return;
+    }
+    const destinations: Record<string, string> = {
+      "/features": "features",
+      "/classroom": "sz-product-experiences",
+      "/library": "sz-workspace",
+      "/playground": "sz-product-demo",
+      "/templates": "templates",
+    };
+    const target = destinations[path];
+    const section = target && root.querySelector<HTMLElement>(`#${target}`);
+    const top = section
+      ? root.scrollTop +
+        section.getBoundingClientRect().top -
+        root.getBoundingClientRect().top
+      : 0;
+    if (root.scrollTo) {
+      root.scrollTo({ top, behavior: "instant" });
+    } else {
+      root.scrollTop = top;
+    }
+  }, [path, waitForLayout, landingRequest]);
 
   const handleExploreDemo = useCallback(() => {
     setAutoStartDemoToken((t) => t + 1);
@@ -156,22 +193,15 @@ export const HomePage: React.FC<HomePageProps> = ({
         onExploreDemo={handleExploreDemo}
       />
 
-      {/* 02. The Product Emerges (Interactive Photosynthesis Whiteboard + ShapeGrid) */}
+      {/* 02. The Product Emerges (Interactive algorithm trace + ShapeGrid) */}
       <ProductEmergenceSection
         scrollRootRef={scrollRootRef}
         sectionDomRef={demoSectionRef}
-        onCreateNotebook={onCreateNotebook}
+        onStart={start}
         autoStartToken={autoStartDemoToken}
       />
 
-      {/* 03. Two Product Experiences (Quiet/Supporting: Shuffle headings + smooth preview transitions) */}
-      <ProductExperienceSection
-        scrollRootRef={scrollRootRef}
-        sectionDomRef={experiencesSectionRef}
-        onCreateNotebook={onCreateNotebook}
-        onExploreClassroom={handleExploreClassroom}
-      />
-
+      <StudioPreview scrollRootRef={scrollRootRef} onStart={start} />
       {/* 04. Visual Intelligence Section (Lazy Loaded dark chapter + DitherVeil + Glyph backdrop) */}
       <Suspense
         fallback={
@@ -185,14 +215,25 @@ export const HomePage: React.FC<HomePageProps> = ({
         }
       >
         <IntelligenceSection
+          onReady={ready}
           scrollRootRef={scrollRootRef}
           sectionDomRef={intelligenceSectionRef}
           selectedDomainId={selectedIntelDomain}
         />
       </Suspense>
 
+      <Templates onStart={start} />
+      <ProductExperienceSection
+        classroom={path === "/classroom"}
+        scrollRootRef={scrollRootRef}
+        sectionDomRef={experiencesSectionRef}
+        onCreateNotebook={onCreateNotebook}
+        onExploreClassroom={handleExploreClassroom}
+      />
+
       {/* 05. Personalized Workspace (Quiet Pure Liquid Glass Library & Portals) */}
       <WorkspaceSection
+        missingNotebook={missingNotebook}
         scrollRootRef={scrollRootRef}
         notebooks={notebooks}
         onCreateNotebook={onCreateNotebook}

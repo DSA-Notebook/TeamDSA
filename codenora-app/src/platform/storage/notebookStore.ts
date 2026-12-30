@@ -12,6 +12,7 @@ import type { AppState } from "@excalidraw/excalidraw/types";
 import { library, stageLibrary } from "./notebookDatabase";
 
 export interface NotebookPageRecord {
+  starterView?: { x: number; y: number; width: number; height: number };
   problemGroupId?: string;
   approachLabel?: string;
   sharedProblemId?: string;
@@ -195,6 +196,7 @@ export function createNotebook(
     ownerId?: string | null;
     initialElements?: readonly ExcalidrawElement[];
     initialFiles?: NotebookPageRecord["files"];
+    initializePage?: (notebookId: string, page: NotebookPageRecord) => void;
   },
   win?: Window | null,
 ): NotebookRecord {
@@ -209,6 +211,7 @@ export function createNotebook(
     }
   }
 
+  options?.initializePage?.(id, firstPage);
   const defaultTitle = options?.title?.trim() || getNextNotebookTitle(win);
 
   const notebook: NotebookRecord = {

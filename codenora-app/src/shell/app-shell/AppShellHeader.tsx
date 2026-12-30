@@ -1,3 +1,4 @@
+import { landingLinks } from "../homepage/landingRoutes";
 import React from "react";
 
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/element";
@@ -36,6 +37,7 @@ import type { StudentPreferences } from "../../../../server/dsa/studentPreferenc
 import type { AppExperienceMode, AppUserProfile } from "../types";
 
 export interface AppShellHeaderProps {
+  navigate: (path: string) => void;
   mode: AppExperienceMode;
   effectiveUser: AppUserProfile | null;
   activeNotebook: NotebookRecord | null;
@@ -104,7 +106,26 @@ export interface AppShellHeaderProps {
   };
 }
 
+function LandingNav({navigate,open}:{navigate:(path:string)=>void;open:()=>void}){
+  const [expanded,setExpanded]=React.useState(false);
+  return <nav className="landing-nav sz-home-glass-pill" aria-label="Explore DSA Notebook"
+    onKeyDown={event=>{if(event.key==="Escape")setExpanded(false)}}
+    onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setExpanded(false)}}>
+    <button className="landing-menu" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>Menu ⌄</button>
+    <div className="landing-links" data-open={expanded}>
+      {landingLinks.map(([url,label]) => <a key={url} href={url} onClick={event=>{
+        if(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        setExpanded(false);
+        navigate(url);
+      }}>{label}</a>)}
+      <button onClick={open}>Open notebook</button>
+    </div>
+  </nav>
+}
+
 export const AppShellHeader: React.FC<AppShellHeaderProps> = ({
+  navigate,
   mode,
   effectiveUser,
   activeNotebook,
@@ -155,7 +176,7 @@ export const AppShellHeader: React.FC<AppShellHeaderProps> = ({
     data-testid="app-shell-navbar"
     data-notebook={mode === "whiteboard" ? "true" : undefined}
     className={
-      mode === "home" || mode === "whiteboard" ? undefined : "sz-glass-primary"
+      mode === "home" ? "landing-header" : mode === "whiteboard" ? undefined : "sz-glass-primary"
     }
     style={
       mode === "home"
@@ -253,7 +274,7 @@ export const AppShellHeader: React.FC<AppShellHeaderProps> = ({
       <button
         type="button"
         data-testid="app-shell-brand-btn"
-        onClick={() => handleSwitchMode("whiteboard")}
+        onClick={() => mode === "home" ? navigate("/?mode=home") : handleSwitchMode("whiteboard")}
         className={mode === "home" ? "sz-home-glass-pill" : undefined}
         style={{
           display: "flex",
@@ -396,6 +417,7 @@ export const AppShellHeader: React.FC<AppShellHeaderProps> = ({
       )}
     </div>
 
+    {mode === "home" && <LandingNav navigate={navigate} open={()=>handleSwitchMode("whiteboard")} />}
     {/* Center Navigation (Unified Modeless Workspace — no Teach/Practice/Collaborate switcher) */}
     {mode !== "home" && (
       <nav
@@ -764,10 +786,13 @@ export const AppShellHeader: React.FC<AppShellHeaderProps> = ({
           <button
             type="button"
             data-testid="app-shell-signin-btn"
-            aria-haspopup="menu"
-            aria-expanded={isProfileOpen}
-            aria-label="Account menu"
-            onClick={() => setIsProfileOpen((prev) => !prev)}
+            aria-haspopup={mode==="home"?"dialog":"menu"}
+            aria-expanded={mode==="home"?undefined:isProfileOpen}
+            aria-label={mode==="home" ? "Sign in" : "Account menu"}
+            onClick={() => {
+              if(mode==="home"){setAuthModalRole(undefined);setIsAuthModalOpen(true);}
+              else setIsProfileOpen((prev) => !prev);
+            }}
             className="sz-glass-control"
             style={{
               display: "inline-flex",
@@ -808,7 +833,7 @@ export const AppShellHeader: React.FC<AppShellHeaderProps> = ({
                 <circle cx="12" cy="7" r="4" />
               </svg>
             </div>
-            {mode !== "home" && <span>Account</span>}
+            <span>{mode === "home" ? "Sign in" : "Account"}</span>
             <svg
               width="10"
               height="10"

@@ -11,7 +11,6 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
-import { IconArrowRight } from "../../../components/icons/PlatformIcons";
 import { AnimatedHeading } from "../components/AnimatedHeading";
 import {
   PHOTOSYNTHESIS_EDGES,
@@ -26,25 +25,25 @@ import {
   useSectionChoreography,
 } from "../motion/scrollMotionEngine";
 import ShapeGrid from "../reactbits/ShapeGrid";
-import type { DemoTool } from "./product-emergence/demoTheme";
+
+import { AlgorithmPlayground } from "./AlgorithmPlayground";
+
 import { DemoCanvasPane } from "./product-emergence/DemoCanvasPane";
 import { DemoInspectorPanel } from "./product-emergence/DemoInspectorPanel";
+
+import type { DemoTool } from "./product-emergence/demoTheme";
+import type { Starter } from "../data/notebookStarters";
 
 export interface ProductEmergenceSectionProps {
   scrollRootRef: React.RefObject<HTMLElement | null>;
   sectionDomRef?: React.RefObject<HTMLElement | null>;
-  onCreateNotebook: () => void;
+  onStart: (starter: Starter) => void;
   autoStartToken?: number;
 }
 
 export const ProductEmergenceSection: React.FC<
   ProductEmergenceSectionProps
-> = ({
-  scrollRootRef,
-  sectionDomRef,
-  onCreateNotebook,
-  autoStartToken = 0,
-}) => {
+> = ({ scrollRootRef, sectionDomRef, onStart, autoStartToken = 0 }) => {
   const internalRef = useRef<HTMLElement>(null);
   const activeSectionRef = sectionDomRef || internalRef;
   const reducedMotion = usePrefersReducedMotion(activeSectionRef);
@@ -71,15 +70,6 @@ export const ProductEmergenceSection: React.FC<
     originX: number;
     originY: number;
   }>({ active: false, startX: 0, startY: 0, originX: 0, originY: 0 });
-
-  // When visitor explicitly clicks "Explore Interactive Demo" from Hero, start gentle playback
-  useEffect(() => {
-    if (autoStartToken > 0 && !reducedMotion) {
-      setStepIndex(0);
-      setSelectedNodeId(PHOTOSYNTHESIS_STEPS[0].focusNodeId);
-      setIsPlaying(true);
-    }
-  }, [autoStartToken, reducedMotion]);
 
   // Progressive playback timer (pauses automatically when off-screen or complete)
   useEffect(() => {
@@ -179,7 +169,7 @@ export const ProductEmergenceSection: React.FC<
     <section
       id="sz-product-demo"
       ref={activeSectionRef}
-      aria-label="Interactive Whiteboard Demonstration"
+      aria-label="Algorithm playground"
       data-testid="home-product-demo-section"
       data-scroll-state={phase}
       data-scroll-dir={direction}
@@ -218,7 +208,7 @@ export const ProductEmergenceSection: React.FC<
             <AnimatedHeading
               as="h2"
               variant="shuffle"
-              text="Experience the whiteboard before opening a single tab."
+              text="Step through an algorithm."
               active={hasEntered}
               interactiveHover={true}
               className="sz-demo-title"
@@ -230,64 +220,62 @@ export const ProductEmergenceSection: React.FC<
               }}
             />
             <p className="sz-demo-subtitle">
-              Click any node in this Photosynthesis model to inspect chemical
-              roles and relationships, or press play to watch the energy pathway
-              unfold step by step.
+              Choose an example, follow each line, then open the current step in
+              your own notebook.
             </p>
           </div>
-
-          <button
-            type="button"
-            onClick={onCreateNotebook}
-            className="sz-glass-button"
-            style={{
-              padding: "11px 18px",
-              borderRadius: "14px",
-              fontSize: "13.5px",
-            }}
-          >
-            <span>Open Full Whiteboard</span>
-            <IconArrowRight size={14} color="#2563EB" />
-          </button>
         </div>
+        <AlgorithmPlayground
+          token={autoStartToken}
+          inView={isInView}
+          reduced={reducedMotion}
+          onStart={onStart}
+        />
+        <details
+          className="science-sample"
+          onToggle={(e) => {
+            if (!e.currentTarget.open) {
+              setIsPlaying(false);
+            }
+          }}
+        >
+          <summary>More visual lessons · Photosynthesis</summary>
+          <div className="sz-demo-stage" data-testid="home-whiteboard-demo">
+            {/* Interactive Canvas Surface */}
+            <DemoCanvasPane
+              activeTool={activeTool}
+              setActiveTool={setActiveTool}
+              panOffset={panOffset}
+              setPanOffset={setPanOffset}
+              panDragRef={panDragRef}
+              currentStep={currentStep}
+              stepIndex={stepIndex}
+              setStepIndex={setStepIndex}
+              isPlaying={isPlaying}
+              setIsPlaying={setIsPlaying}
+              selectedNode={selectedNode}
+              setSelectedNodeId={setSelectedNodeId}
+              connectedEdges={connectedEdges}
+              nodeById={nodeById}
+              reducedMotion={reducedMotion}
+              handleSelectNode={handleSelectNode}
+              handlePrevStep={handlePrevStep}
+              handleTogglePlay={handleTogglePlay}
+              handleNextStep={handleNextStep}
+              handleResetDemo={handleResetDemo}
+            />
 
-        {/* Full-scale asymmetric whiteboard stage */}
-
-        <div className="sz-demo-stage" data-testid="home-whiteboard-demo">
-          {/* Interactive Canvas Surface */}
-          <DemoCanvasPane
-            activeTool={activeTool}
-            setActiveTool={setActiveTool}
-            panOffset={panOffset}
-            setPanOffset={setPanOffset}
-            panDragRef={panDragRef}
-            currentStep={currentStep}
-            stepIndex={stepIndex}
-            setStepIndex={setStepIndex}
-            isPlaying={isPlaying}
-            setIsPlaying={setIsPlaying}
-            selectedNode={selectedNode}
-            setSelectedNodeId={setSelectedNodeId}
-            connectedEdges={connectedEdges}
-            nodeById={nodeById}
-            reducedMotion={reducedMotion}
-            handleSelectNode={handleSelectNode}
-            handlePrevStep={handlePrevStep}
-            handleTogglePlay={handleTogglePlay}
-            handleNextStep={handleNextStep}
-            handleResetDemo={handleResetDemo}
-          />
-
-          {/* Right Contextual Inspector Panel */}
-          <DemoInspectorPanel
-            selectedNode={selectedNode}
-            hasEntered={hasEntered}
-            connectedEdges={connectedEdges}
-            nodeById={nodeById}
-            handleSelectNode={handleSelectNode}
-            currentStep={currentStep}
-          />
-        </div>
+            {/* Right Contextual Inspector Panel */}
+            <DemoInspectorPanel
+              selectedNode={selectedNode}
+              hasEntered={hasEntered}
+              connectedEdges={connectedEdges}
+              nodeById={nodeById}
+              handleSelectNode={handleSelectNode}
+              currentStep={currentStep}
+            />
+          </div>
+        </details>
       </div>
     </section>
   );

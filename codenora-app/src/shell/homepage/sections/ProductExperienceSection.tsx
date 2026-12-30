@@ -1,3 +1,6 @@
+import React, { useRef, useState } from "react";
+
+import { examples } from "../data/algorithmExamples";
 /**
  * SMART ZERO — Section 03: Two Product Experiences
  *
@@ -9,8 +12,6 @@
  * for touch devices and keyboard users. Connects directly to real notebook creation
  * and classroom entry flows.
  */
-
-import React, { useRef, useState } from "react";
 
 import {
   IconArrowRight,
@@ -30,10 +31,13 @@ import {
   useSectionChoreography,
 } from "../motion/scrollMotionEngine";
 
+import { Diagram } from "./AlgorithmPlayground";
+
 export interface ProductExperienceSectionProps {
   scrollRootRef: React.RefObject<HTMLElement | null>;
   sectionDomRef?: React.RefObject<HTMLElement | null>;
   onCreateNotebook: () => void;
+  classroom?: boolean;
   onExploreClassroom: () => void;
 }
 
@@ -45,6 +49,7 @@ export const ProductExperienceSection: React.FC<
   scrollRootRef,
   sectionDomRef,
   onCreateNotebook,
+  classroom,
   onExploreClassroom,
 }) => {
   const internalRef = useRef<HTMLElement>(null);
@@ -60,8 +65,13 @@ export const ProductExperienceSection: React.FC<
     },
   );
 
-  const [activeExperience, setActiveExperience] =
-    useState<ProductExperienceId>("notebook");
+  const [activeExperience, setActiveExperience] = useState<ProductExperienceId>(
+    classroom ? "classroom" : "notebook",
+  );
+  React.useEffect(
+    () => setActiveExperience(classroom ? "classroom" : "notebook"),
+    [classroom],
+  );
   const [notebookPageIndex, setNotebookPageIndex] = useState<number>(0);
   const [classroomStepIndex, setClassroomStepIndex] = useState<number>(0);
 
@@ -86,7 +96,7 @@ export const ProductExperienceSection: React.FC<
           <AnimatedHeading
             as="h2"
             variant="fade-rise"
-            text="Two ways to think and teach on the same canvas."
+            text="Study on your own or join a classroom."
             active={hasEntered}
             interactiveHover={true}
             style={{
@@ -109,8 +119,10 @@ export const ProductExperienceSection: React.FC<
               aria-pressed={activeExperience === "notebook"}
               data-testid="exp-select-notebook"
               onClick={() => setActiveExperience("notebook")}
-              onMouseEnter={() => setActiveExperience("notebook")}
               onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) {
+                  return;
+                }
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
                   setActiveExperience("notebook");
@@ -211,8 +223,10 @@ export const ProductExperienceSection: React.FC<
               aria-pressed={activeExperience === "classroom"}
               data-testid="exp-select-classroom"
               onClick={() => setActiveExperience("classroom")}
-              onMouseEnter={() => setActiveExperience("classroom")}
               onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) {
+                  return;
+                }
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
                   setActiveExperience("classroom");
@@ -432,75 +446,19 @@ export const ProductExperienceSection: React.FC<
                         <div
                           style={{
                             display: "grid",
-                            gridTemplateColumns:
-                              "minmax(0, 1.3fr) minmax(0, 0.9fr)",
+                            gridTemplateColumns: compact
+                              ? "minmax(0,1fr)"
+                              : "minmax(0, 1.3fr) minmax(0, 0.9fr)",
                             gap: "14px",
                             alignItems: "center",
                           }}
                         >
-                          <svg
-                            viewBox="0 0 320 175"
-                            width="100%"
-                            height="165"
-                            style={{
-                              borderRadius: "14px",
-                              backgroundColor: "#F8FAFC",
-                              backgroundImage:
-                                "radial-gradient(#CBD5E1 1px, transparent 1px)",
-                              backgroundSize: "18px 18px",
-                              border: "1px solid #E2E8F0",
-                            }}
-                          >
-                            {/* Axes */}
-                            <line
-                              x1="28"
-                              y1="145"
-                              x2="296"
-                              y2="145"
-                              stroke="#94A3B8"
-                              strokeWidth="1.5"
+                          <div className="page-sketch">
+                            <Diagram
+                              example={examples[[0, 4, 6][idx]]}
+                              step={[0, 2, 5][idx]}
                             />
-                            <line
-                              x1="28"
-                              y1="20"
-                              x2="28"
-                              y2="145"
-                              stroke="#94A3B8"
-                              strokeWidth="1.5"
-                            />
-                            {/* Smooth Trajectory / Ink Curve */}
-                            <path
-                              d={
-                                idx === 0
-                                  ? "M 32 142 Q 155 18 282 142"
-                                  : idx === 1
-                                  ? "M 42 120 C 96 42, 198 134, 276 48"
-                                  : "M 34 38 C 102 132, 200 132, 286 42"
-                              }
-                              fill="none"
-                              stroke={page.accent}
-                              strokeWidth="3"
-                              strokeLinecap="round"
-                            />
-                            {/* Sketch Nodes */}
-                            <circle
-                              cx="155"
-                              cy={idx === 0 ? 79 : 92}
-                              r="7"
-                              fill="#FFFFFF"
-                              stroke={page.accent}
-                              strokeWidth="2.5"
-                            />
-                            <line
-                              x1="155"
-                              y1={idx === 0 ? 79 : 92}
-                              x2="215"
-                              y2={idx === 0 ? 79 : 66}
-                              stroke="#7C3AED"
-                              strokeWidth="2"
-                              strokeDasharray="4 3"
-                            />
-                          </svg>
+                          </div>
 
                           {/* Floating Visual Sticky Note */}
                           <div

@@ -1,3 +1,5 @@
+import { entryMode } from "./homepage/landingRoutes";
+import { seedNotebook, starterTitle, type Starter } from "./homepage/data/notebookStarters";
 import { useUnifiedHistory } from "../notebook/useUnifiedHistory";
 import { defaultPreferences, type StudentPreferences } from "../../../server/dsa/studentPreferences";
 /**
@@ -129,36 +131,27 @@ const NotebookShell: React.FC<AppShellProps> = ({
     return "";
   }, [router?.pathname, router?.search, win]);
 
-  // Mode state: sync with path, prop, query, or user role
-  const [mode, setMode] = useState<AppExperienceMode>(() => {
-    if (initialMode) return initialMode;
-
-    const currentPath = router?.pathname || win?.location?.pathname || "";
-    if (currentPath.startsWith("/join/")) return "student";
-    if (currentPath.startsWith("/teacher")) return "teacher";
-    if (currentPath.startsWith("/student")) return "student";
-    if (currentPath === "/classroom" || currentPath === "/library") return "home";
-    if (currentPath === "/whiteboard") return "whiteboard";
-
-    const currentSearch = router?.search || win?.location?.search || "";
-    if (currentSearch) {
-      const params = new URLSearchParams(currentSearch);
-      const urlMode = params.get("mode") as AppExperienceMode;
-      if (urlMode === "home" || urlMode === "teacher" || urlMode === "student" || urlMode === "whiteboard") {
-        return urlMode;
-      }
-      if (params.get("code") || params.get("room")) {
-        return "student";
-      }
-      if (params.get("notebook")) {
-        return "whiteboard";
-      }
-    }
-
-    if (currentUser?.role === "student") return "student";
-    if (currentUser?.role === "teacher" || currentUser?.role === "admin") return "teacher";
-    return "whiteboard";
-  });
+  const path = router.pathname || "/";
+  const requestedId = ["/", "/notebook", "/whiteboard"].includes(path)
+    ? router.query.get("notebook") : null;
+  const missingNotebook = useMemo(() => Boolean(requestedId &&
+    !listNotebooksForOwner(effectiveUser?.id, win).some(n => n.id === requestedId)),
+    [requestedId, effectiveUser?.id, win]);
+  // Back should restore the original landing page even after the first save.
+  // A fresh visit still resumes the guest's most recent notebook.
+  const hadNotebookOnEntry = useMemo(
+    () => listNotebooksForOwner(effectiveUser?.id, win).length > 0,
+    [effectiveUser?.id, win],
+  );
+  const [landingRequest, repeatLandingRequest] = React.useReducer(
+    (count: number) => count + 1, 0,
+  );
+  const resolveEntry = () => {
+    if (initialMode && path === "/" && !router.search) return initialMode;
+    if (missingNotebook && !directJoinCodeFromUrl) return "home";
+    return entryMode(path, router.search, effectiveUser?.role, hadNotebookOnEntry);
+  };
+  const [mode, setMode] = useState<AppExperienceMode>(resolveEntry);
 
   const [roomCodeToJoin, setRoomCodeToJoin] = useState<string>(() => {
     if (initialRoomCode) return initialRoomCode;
@@ -212,16 +205,10 @@ const NotebookShell: React.FC<AppShellProps> = ({
 
   // Active multi-notebook state (auto-creates Notebook 1 when entering whiteboard directly)
   const [activeNotebook, setActiveNotebook] = useState<NotebookRecord | null>(() => {
-    const activeId = getActiveNotebookId(win);
-    if (activeId) {
-      const existing = getNotebookById(activeId, win);
-      if (existing) return existing;
-    }
     const list = listNotebooksForOwner(effectiveUser?.id, win);
-    if (list[0]) {
-      setActiveNotebookId(list[0].id, win);
-      return list[0];
-    }
+    const activeId = requestedId || getActiveNotebookId(win);
+    const existing = list.find(n => n.id === activeId) || list[0];
+    if (existing) return existing;
     if (mode === "whiteboard") {
       return createNotebook({ ownerId: effectiveUser?.id }, win);
     }
@@ -242,80 +229,23 @@ const NotebookShell: React.FC<AppShellProps> = ({
 
   // Keep roomCodeToJoin updated if URL route changes
   useEffect(() => {
-    if (directJoinCodeFromUrl && !roomCodeToJoin) {
+    if (directJoinCodeFromUrl && directJoinCodeFromUrl !== roomCodeToJoin) {
       setRoomCodeToJoin(directJoinCodeFromUrl);
       setMode("student");
     }
   }, [directJoinCodeFromUrl, roomCodeToJoin]);
 
-  // Listen to router pathname and search changes
+  // Re-evaluate the destination on navigation, never on an autosave.
   useEffect(() => {
-    const p = router?.pathname || "";
-    if (p.startsWith("/join/")) {
-      setMode("student");
-    } else if (p.startsWith("/teacher")) {
-      setMode("teacher");
-    } else if (p.startsWith("/student")) {
-      setMode("student");
-    } else if (p === "/classroom" || p === "/library") {
-      setMode("home");
-    } else if (p === "/whiteboard") {
-      setMode("whiteboard");
-    } else if (p === "/" || p === "") {
-      const currentSearch = router?.search || win?.location?.search || "";
-      if (currentSearch) {
-        const params = new URLSearchParams(currentSearch);
-        const urlMode = params.get("mode") as AppExperienceMode;
-        if (urlMode === "home" || urlMode === "teacher" || urlMode === "student" || urlMode === "whiteboard") {
-          setMode(urlMode);
-          return;
-        }
-        if (params.get("code") || params.get("room")) {
-          setMode("student");
-          return;
-        }
-        if (params.get("notebook")) {
-          const nbId = params.get("notebook");
-          if (nbId) {
-            const found = getNotebookById(nbId, win);
-            if (found) setActiveNotebook(found);
-          }
-          setMode("whiteboard");
-          return;
-        }
-      }
-      if (initialMode) {
-        setMode(initialMode);
-        return;
-      }
-      if (currentUser?.role === "student") {
-        setMode("student");
-        return;
-      }
-      setMode("whiteboard");
-    }
-  }, [router?.pathname, router?.search, initialMode, win, currentUser?.role]);
-
-  // Update browser URL query without full reloading for backward compatibility
-  useEffect(() => {
-    if (win && win.location && win.history?.replaceState) {
-      try {
-        const url = new URL(win.location.href);
-        if (
-          !url.pathname.startsWith("/join/") &&
-          !url.pathname.startsWith("/teacher") &&
-          !url.pathname.startsWith("/student") &&
-          url.pathname !== "/classroom" &&
-          url.pathname !== "/library" &&
-          url.pathname !== "/whiteboard" &&
-          mode !== "whiteboard"
-        ) {
-          url.searchParams.set("mode", mode);
-          win.history.replaceState({}, "", url.toString());
-        }
-      } catch {}
-    }
-  }, [mode, win]);
+    const destination = resolveEntry();
+    setMode(destination);
+    const list = listNotebooksForOwner(effectiveUser?.id, win);
+    const id = requestedId || getActiveNotebookId(win);
+    const next = list.find(n => n.id === id) || list[0];
+    if (destination === "whiteboard" && next) setActiveNotebookId(next.id, win);
+    setActiveNotebook(current => current?.id === next?.id ? current : next ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, router.search, initialMode, win, effectiveUser?.role, effectiveUser?.id]);
 
   const handleSwitchMode = (newMode: AppExperienceMode) => {
     setMode(newMode);
@@ -323,14 +253,16 @@ const NotebookShell: React.FC<AppShellProps> = ({
       if (newMode === "home") router.navigate("/classroom");
       else if (newMode === "teacher") router.navigate("/teacher");
       else if (newMode === "student") router.navigate("/student");
-      else if (newMode === "whiteboard") router.navigate("/");
+      else if (newMode === "whiteboard") router.navigate("/notebook");
     }
   };
 
-  const handleCreateNotebookAndOpen = () => {
+  const handleCreateNotebookAndOpen = (starter?: Starter) => {
     const created = createNotebook(
       {
         ownerId: effectiveUser?.id,
+        title: starter && starterTitle(starter),
+        initializePage: starter ? (id, page) => seedNotebook(starter, id, page, (win?.innerWidth ?? 1280) <= 800) : undefined,
       },
       win,
     );
@@ -639,6 +571,13 @@ const NotebookShell: React.FC<AppShellProps> = ({
     >
       {/* Header: Floating Liquid Glass pills on Homepage (zero strip); full bar inside workspaces */}
       <AppShellHeader
+        navigate={(url) => {
+          if (url === path + router.search || (url === "/?mode=home" && path === "/" && !missingNotebook)) {
+            repeatLandingRequest();
+          } else {
+            router.navigate(url);
+          }
+        }}
         mode={mode}
         effectiveUser={effectiveUser}
         activeNotebook={activeNotebook}
@@ -708,7 +647,11 @@ const NotebookShell: React.FC<AppShellProps> = ({
           {mode === "home" ? (
             <HomePage
               notebooks={recentNotebooks}
-              onCreateNotebook={handleCreateNotebookAndOpen}
+              onCreateNotebook={() => handleCreateNotebookAndOpen()}
+              onStart={handleCreateNotebookAndOpen}
+              landingRequest={landingRequest}
+              path={missingNotebook ? "/library" : path}
+              missingNotebook={missingNotebook}
               onOpenNotebook={handleResumeNotebook}
               onRenameNotebook={handleRenameHomeNotebook}
               onDeleteNotebook={handleDeleteHomeNotebook}

@@ -21,32 +21,32 @@ export interface NotebookSamplePage {
 export const VISUAL_NOTEBOOK_PAGES: NotebookSamplePage[] = [
   {
     id: "nb-page-1",
-    label: "Page 1 · Kinematics",
-    title: "Projectile Motion Sketch",
-    noteTag: "Vector Decomposition",
+    label: "Page 1 · Binary Search",
+    title: "Search a sorted array",
+    noteTag: "Search boundaries",
     bodyNote:
-      "Split initial velocity v₀ into horizontal (v₀ cos θ) and vertical (v₀ sin θ) components directly on canvas.",
-    equation: "y(t) = v₀·sin(θ)·t − ½gt²",
+      "Compare the middle value to the target, then discard the half that cannot contain it.",
+    equation: "mid = (low + high) // 2",
     accent: "#2563EB",
   },
   {
     id: "nb-page-2",
     label: "Page 2 · Graph Notes",
-    title: "Shortest Path Sketchbook",
+    title: "Breadth-first search",
     noteTag: "Multi-page Note",
     bodyNote:
-      "Pin freehand annotations beside structured nodes, export to .excalidraw or PNG, and switch pages cleanly.",
-    equation: "dist[v] = min(dist[v], dist[u] + w(u,v))",
+      "Visit A, then B and C. Mark each node as seen when it enters the queue.",
+    equation: "queue = [D, E, F]",
     accent: "#7C3AED",
   },
   {
     id: "nb-page-3",
-    label: "Page 3 · Lab Synthesis",
-    title: "Energy Conservation Sheet",
+    label: "Page 3 · Dynamic Programming",
+    title: "Fibonacci recurrence",
     noteTag: "Shape & Ink Layer",
     bodyNote:
-      "Organize sketches, arrows, and callout boxes across pages without losing spatial context.",
-    equation: "ΔE = ΔK + ΔU = 0",
+      "Add the two previous table entries to calculate the next Fibonacci number.",
+    equation: "dp[i] = dp[i-1] + dp[i-2]",
     accent: "#0284C7",
   },
 ];
@@ -171,10 +171,9 @@ export interface GuestSampleItem {
 
 export const GUEST_SAMPLE_EXPLORATIONS: GuestSampleItem[] = [
   {
-    id: "sample-photosynthesis",
-    title: "Photosynthesis Interactive Flow",
-    subtitle:
-      "5-step chloroplast pathway with clickable inputs, carriers & outputs.",
+    id: "sample-binary",
+    title: "Binary Search",
+    subtitle: "Choose a target and follow each comparison.",
     targetSection: "demo",
     badge: "Interactive Canvas",
   },
@@ -187,8 +186,8 @@ export const GUEST_SAMPLE_EXPLORATIONS: GuestSampleItem[] = [
   },
   {
     id: "sample-dijkstra-algo",
-    title: "Algorithms & Scientific Visuals",
-    subtitle: "Inspect graph relaxation, vectors, bonds & biological systems.",
+    title: "Visual explanations",
+    subtitle: "Explore sample questions about algorithms and data structures.",
     targetSection: "intelligence",
     domainId: "algorithms",
     badge: "Visual Intelligence",

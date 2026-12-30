@@ -13,6 +13,7 @@
 import React, { useRef, useState } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+  within,
   render,
   screen,
   fireEvent,
@@ -99,7 +100,7 @@ describe("SMART ZERO Immersive Homepage Experience", () => {
 
     expect(heroSection).toBeInTheDocument();
     expect(
-      screen.getByText("IDEAS AREN'T MEANT TO STAY ON PAPER."),
+      screen.getByText("ALGORITHMS AREN'T MEANT TO STAY ON PAPER."),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("img", { name: "THEY SHOULD COME ALIVE." }),
@@ -154,6 +155,28 @@ describe("SMART ZERO Immersive Homepage Experience", () => {
     expect(props.onCreateNotebook).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the target and trace step when opening a demo and passes the chosen template", () => {
+    const onStart = vi.fn();
+    renderHomePage({ onStart });
+    fireEvent.change(screen.getByLabelText("Search target"), {
+      target: { value: "38" },
+    });
+    fireEvent.click(
+      within(screen.getByTestId("algorithm-playground")).getByRole("button", {
+        name: "Next step",
+      }),
+    );
+    fireEvent.click(screen.getByText("Open in my notebook →"));
+    expect(onStart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        example: expect.objectContaining({ task: "Find 38 in a sorted array" }),
+        step: 1,
+      }),
+    );
+    fireEvent.click(screen.getByText("Interview Preparation"));
+    expect(onStart).toHaveBeenLastCalledWith({ template: "interview" });
+  });
+
   it("supports interactive node selection and deterministic playback in Photosynthesis whiteboard demo", () => {
     renderHomePage();
 
@@ -196,6 +219,11 @@ describe("SMART ZERO Immersive Homepage Experience", () => {
     fireEvent.click(screen.getByTestId("exp-select-classroom"));
     expect(screen.getByText(/Live Classroom Walkthrough/i)).toBeInTheDocument();
 
+    fireEvent.mouseEnter(screen.getByTestId("exp-select-notebook"));
+    expect(screen.getByTestId("exp-select-classroom")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     fireEvent.click(screen.getByTestId("exp-explore-classroom-btn"));
     expect(props.onExploreClassroom).toHaveBeenCalledTimes(1);
   });
@@ -311,7 +339,9 @@ describe("SMART ZERO Immersive Homepage Experience", () => {
       useGlobalHeadingChoreography(ref, { includePortals: false });
       return (
         <div ref={ref} data-testid="choreo-root">
-          <h1 data-testid="hero-h1">IDEAS AREN'T MEANT TO STAY ON PAPER.</h1>
+          <h1 data-testid="hero-h1">
+            ALGORITHMS AREN'T MEANT TO STAY ON PAPER.
+          </h1>
           <div data-sz-heading="true" data-testid="custom-heading">
             CUSTOM HEADING
           </div>

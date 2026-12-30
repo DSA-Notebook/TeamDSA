@@ -7,6 +7,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { AppShell } from "../../codenora-app/src/shell/AppShell";
+import { saveAllNotebooks } from "../../codenora-app/src/platform/storage/notebookStore";
 import { Router } from "../../codenora-app/src/platform/router";
 import { authApi } from "../../codenora-app/src/platform/api/authApi";
 
@@ -38,7 +39,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
     window.history.replaceState({}, "", "/");
   });
 
-  it("launches directly into the DSA Notebook whiteboard on '/' with MCP status and keeps legacy library at '/classroom'", async () => {
+  it("opens the landing page before creating a first notebook on '/' with MCP status and keeps legacy library at '/classroom'", async () => {
     window.localStorage.clear();
     window.history.replaceState({}, "", "/");
 
@@ -49,6 +50,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
     );
 
     expect(await screen.findByText("DSA Notebook")).toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId("home-create-notebook-btn"));
     expect(screen.getByTestId("mock-standalone-canvas")).toBeInTheDocument();
     expect(screen.getByTestId("notebook-workspace-bar")).toBeInTheDocument();
     expect(screen.getByTestId("mcp-status-btn")).toBeInTheDocument();
@@ -66,6 +68,42 @@ describe("SMART ZERO AppShell Experience Router", () => {
     expect(screen.getByTestId("smart-zero-homepage")).toBeInTheDocument();
     expect(screen.getByTestId("home-notebook-grid")).toBeInTheDocument();
     expect(screen.getByText("Notebook 1")).toBeInTheDocument();
+  });
+
+  it("restores the landing page with Back after creating a first notebook", async () => {
+    const { container, rerender } = render(<div />);
+    const win = container.ownerDocument.defaultView!;
+    saveAllNotebooks([], win);
+    rerender(
+      <Router>
+        <AppShell currentUser={null} />
+      </Router>,
+    );
+    fireEvent.click(await screen.findByTestId("home-create-notebook-btn"));
+    expect(win.location.pathname).toBe("/notebook");
+    win.history.back();
+    expect(await screen.findByTestId("home-create-notebook-btn")).toBeInTheDocument();
+    expect(screen.getByText("Notebook 1")).toBeInTheDocument();
+  });
+
+  it("revisits the current landing section without adding another history entry", async () => {
+    const { container, rerender } = render(<div />);
+    const win = container.ownerDocument.defaultView!;
+    saveAllNotebooks([], win);
+    rerender(
+      <Router>
+        <AppShell currentUser={null} />
+      </Router>,
+    );
+    const link = await screen.findByRole("link", { name: "Playground" });
+    fireEvent.click(link);
+    const length = win.history.length;
+    const root = screen.getByTestId("smart-zero-homepage");
+    const scrollTo = vi.fn();
+    root.scrollTo = scrollTo;
+    fireEvent.click(link);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(win.history.length).toBe(length);
   });
 
   it("renders global navbar with brand, role-scoped mode switcher, and user badge for teachers", async () => {
@@ -147,7 +185,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
     );
 
     expect(screen.queryByTestId("switch-mode-teacher-btn")).not.toBeInTheDocument();
-    expect(await screen.findByTestId("mock-student-space")).toBeInTheDocument();
+    expect(await screen.findByTestId("mock-standalone-canvas")).toBeInTheDocument();
   });
 
   it("opens quick join modal and transitions into Student Space with pre-filled room code", async () => {
@@ -170,7 +208,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
     expect(screen.getByTestId("mock-student-space")).toHaveTextContent("Room: 456-789");
   });
 
-  it("defaults to student space when current user has student role", async () => {
+  it("opens a personal notebook for a student without a room link", async () => {
     render(
       <AppShell
         currentUser={{
@@ -182,7 +220,7 @@ describe("SMART ZERO AppShell Experience Router", () => {
       />,
     );
 
-    expect(await screen.findByTestId("mock-student-space")).toBeInTheDocument();
+    expect(await screen.findByTestId("mock-standalone-canvas")).toBeInTheDocument();
   });
 
   it("supports typed authApi client methods for login, registration, and profile", async () => {

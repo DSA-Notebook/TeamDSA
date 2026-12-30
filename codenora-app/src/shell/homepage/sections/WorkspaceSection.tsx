@@ -39,6 +39,7 @@ import { useSectionChoreography } from "../motion/scrollMotionEngine";
 import type { NotebookRecord } from "../../../platform/storage/notebookStore";
 
 export interface WorkspaceSectionProps {
+  missingNotebook?: boolean;
   scrollRootRef: React.RefObject<HTMLElement | null>;
   notebooks: NotebookRecord[];
   onCreateNotebook: () => void;
@@ -81,6 +82,7 @@ function formatUpdatedAt(timestamp: number): string {
 
 export const WorkspaceSection: React.FC<WorkspaceSectionProps> = ({
   scrollRootRef,
+  missingNotebook,
   notebooks,
   onCreateNotebook,
   onOpenNotebook,
@@ -172,6 +174,12 @@ export const WorkspaceSection: React.FC<WorkspaceSectionProps> = ({
       className="sz-workspace-section"
     >
       <div className="sz-home-inner" style={{ position: "relative" }}>
+        {missingNotebook && (
+          <p role="alert">
+            This notebook isn’t available in this browser or account. Open the
+            link where you saved it, or ask the sender for an exported copy.
+          </p>
+        )}
         {/* Header Bar */}
         <div
           className={`sz-reveal ${hasEntered ? "is-visible" : ""}`}

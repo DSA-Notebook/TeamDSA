@@ -337,13 +337,13 @@ export function useNotebookBlockActions({
     if (openedPage.current?.api === standaloneApi && openedPage.current.id === activePageId) return;
     openedPage.current = { api: standaloneApi, id: activePageId };
     if (pendingFocusBlockIdRef.current || currentPage.appState?.zoom ||
-        currentPage.elements?.some(e => !e.isDeleted) || !notebookBlocks.length) return;
+        (!currentPage.starterView && currentPage.elements?.some(e => !e.isDeleted)) || !notebookBlocks.length) return;
     // Wait until Excalidraw has measured the mounted canvas after import.
     const framePage = () => {
       if (openedPage.current?.id !== activePageId || openedPage.current.api !== standaloneApi ||
           standaloneApi.isDestroyed || pendingFocusBlockIdRef.current) return;
       revealNotebookArea(standaloneApi,
-        pageBounds(notebookBlocks, standaloneApi.getAppState().width), { force: true });
+        currentPage.starterView ?? pageBounds(notebookBlocks, standaloneApi.getAppState().width), { force: true });
     };
     if (win?.requestAnimationFrame) win.requestAnimationFrame(framePage);
     else queueMicrotask(framePage);

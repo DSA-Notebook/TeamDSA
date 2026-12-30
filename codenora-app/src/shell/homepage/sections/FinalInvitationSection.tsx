@@ -4,7 +4,7 @@
  * Scoped ownership:
  * - Official React Bits `Topography` organic light-mode contour field scoped strictly
  *   to this closing section (paused off-screen; reduced density on mobile)
- * - Official React Bits `StrokeText` draw-on headline ("YOUR IDEAS DESERVE A CANVAS.")
+ * - Official React Bits `StrokeText` draw-on headline ("UNDERSTAND IT. VISUALIZE IT. REMEMBER IT.")
  * - Calm single-row minimal footer
  */
 
@@ -105,7 +105,7 @@ export const FinalInvitationSection: React.FC<FinalInvitationSectionProps> = ({
           <AnimatedHeading
             as="h2"
             variant="stroke"
-            text="YOUR IDEAS DESERVE A CANVAS."
+            text="UNDERSTAND IT. VISUALIZE IT. REMEMBER IT."
             active={hasEntered}
             interactiveHover={true}
             accentColor="#2563EB"
@@ -136,8 +136,7 @@ export const FinalInvitationSection: React.FC<FinalInvitationSectionProps> = ({
             color: "#475569",
           }}
         >
-          Start creating, exploring and understanding ideas visually with SMART
-          ZERO.
+          Start building your visual programming notebook.
         </p>
 
         <div
@@ -165,7 +164,7 @@ export const FinalInvitationSection: React.FC<FinalInvitationSectionProps> = ({
             }}
           >
             <IconPlus size={16} color="#ffffff" />
-            <span>Create Your Workspace</span>
+            <span>Create your first notebook</span>
           </button>
 
           <button
@@ -188,7 +187,7 @@ export const FinalInvitationSection: React.FC<FinalInvitationSectionProps> = ({
       <footer className="sz-home-inner sz-final-footer">
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <strong style={{ color: "#101828", fontWeight: 700 }}>
-            SMART ZERO
+            DSA Notebook
           </strong>
           <span style={{ color: "#94A3B8" }}>·</span>
           <span>LEARN BY SEEING.</span>

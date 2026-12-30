@@ -136,7 +136,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
         ? "Student Portal"
         : portalRole === "personal"
           ? "Personal Account"
-          : "SMART ZERO";
+          : "DSA Notebook";
 
   const portalSubtitle =
     portalRole === "teacher"
