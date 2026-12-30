@@ -3,6 +3,7 @@
  */
 
 import React from "react";
+import { shortcutLabels } from "./shortcutLabels";
 import { SmartZeroModal } from "../platform/ui/SmartZeroModal";
 
 export interface UnifiedShortcutsModalProps {
@@ -12,13 +13,13 @@ export interface UnifiedShortcutsModalProps {
   ownerWindow?: Window;
 }
 
-const GROUPS = [
+const groups = ({ command, alt }: ReturnType<typeof shortcutLabels>) => [
   {
     title: "Tools",
     items: [
       { label: "Select tool", keys: "V" },
       { label: "Hand / pan", keys: "H" },
-      { label: "Write note", keys: "T / Alt+N" },
+      { label: "Write note", keys: `T / ${alt}+N` },
       { label: "Pen / ink", keys: "P" },
       { label: "Eraser", keys: "E" },
       { label: "Rectangle / Ellipse", keys: "R / O" },
@@ -29,11 +30,11 @@ const GROUPS = [
   {
     title: "Workspace & DSA",
     items: [
-      { label: "Command palette", keys: "Ctrl/⌘ + K" },
+      { label: "Command palette", keys: `${command} + K` },
       { label: "Insert DSA menu", keys: "D" },
       { label: "Variables & trace", keys: "F" },
-      { label: "Undo", keys: "Ctrl/⌘ + Z" },
-      { label: "Redo", keys: "Ctrl/⌘ + Shift + Z" },
+      { label: "Undo", keys: `${command} + Z` },
+      { label: "Redo", keys: `${command} + Shift + Z` },
       { label: "Edit cell or node", keys: "Double-click" },
       { label: "Step selected pointer", keys: "← / →" },
       { label: "Open shortcuts", keys: "?" },
@@ -59,7 +60,7 @@ export const UnifiedShortcutsModal: React.FC<UnifiedShortcutsModalProps> = ({
       ownerWindow={ownerWindow}
     >
       <div className="studio-shortcuts-grid">
-        {GROUPS.map((group) => (
+        {groups(shortcutLabels(ownerWindow ?? ownerDocument?.defaultView)).map((group) => (
           <div key={group.title}>
             <h4>{group.title}</h4>
             <ul>

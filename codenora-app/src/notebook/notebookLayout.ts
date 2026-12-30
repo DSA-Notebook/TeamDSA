@@ -56,13 +56,13 @@ export function pageBounds(blocks: readonly NotebookBlock[], width: number) {
 export function revealNotebookArea(
   api: ExcalidrawImperativeAPI,
   target: Rect,
-  options: { approaches?:boolean; outline?: boolean; panel?: boolean; force?: boolean } = {},
+  options: { guided?:boolean; approaches?:boolean; outline?: boolean; panel?: boolean; force?: boolean } = {},
 ) {
   const view = api.getAppState();
   const compact = view.width <= 980;
   const margin = compact ? 16 : 60;
   const offsets = {
-    top: compact ? 76 : 64,
+    top: compact ? (options.guided ? 152 : 76) : 64,
     bottom: compact ? (options.approaches ? 168 : 132) : 84,
     left: options.outline && !compact ? 320 : margin,
     right: options.panel && !compact ? 396 : margin,

@@ -409,6 +409,61 @@ export function stripInlineMarkdown(text: string): string {
     .trim();
 }
 
+export function notebookBlockLabel(block: NotebookBlock): string {
+  switch (block.kind) {
+    case "divider":
+      return block.label || "Divider";
+    case "heading":
+      return block.text || "Untitled heading";
+    case "richtext":
+      return block.content.split("\n")[0] || "Untitled note";
+    case "sticky":
+      return block.title || block.content.split("\n")[0] || block.category;
+    case "code":
+      return block.title || block.code.trim().split("\n")[0] || block.language;
+    case "checkpoint":
+      return block.title || "Checkpoints";
+    default:
+      return block.title || block.kind;
+  }
+}
+
+export function notebookBlockSearchText(block: NotebookBlock): string {
+  switch (block.kind) {
+    case "problem":
+      return [
+        block.title,
+        block.statement,
+        ...block.tags,
+        ...block.constraints,
+        ...block.examples.flatMap((ex) => [
+          ex.input,
+          ex.output,
+          ex.explanation,
+        ]),
+      ].join(" ");
+    case "section":
+      return [
+        block.title,
+        block.status,
+        block.timeComplexity,
+        block.spaceComplexity,
+      ].join(" ");
+    case "sticky":
+      return [block.title, block.category, block.content].join(" ");
+    case "code":
+      return [block.title, block.language, block.code].join(" ");
+    case "checklist":
+      return [block.title, ...block.items.map((item) => item.text)].join(" ");
+    case "richtext":
+      return block.content;
+    case "comparison":
+      return [block.title, ...Object.values(block.ideas ?? {})].join(" ");
+    default:
+      return notebookBlockLabel(block);
+  }
+}
+
 export function searchNotebookAcrossPages(
   pages: readonly NotebookPageRecord[],
   query: string,
@@ -431,31 +486,21 @@ export function searchNotebookAcrossPages(
     }
 
     for (const block of blocks) {
+      if (q && !notebookBlockSearchText(block).toLowerCase().includes(q))
+        continue;
       if (filter === "bookmarks") {
         if (!block.bookmarked) {
           continue;
         }
-        const label =
-          (block.kind === "divider"
-            ? block.label
-            : block.kind === "heading"
-            ? block.text
-            : block.kind === "richtext"
-            ? block.content
-            : block.title ||
-              (block.kind === "sticky" ? block.content : block.kind)) ||
-          block.kind;
-        if (!q || label.toLowerCase().includes(q)) {
-          hits.push({
-            key: `b:${page.id}:${block.id}`,
-            pageId: page.id,
-            pageName: page.name,
-            blockId: block.id,
-            kind: "note",
-            label,
-            badge: "★",
-          });
-        }
+        hits.push({
+          key: `b:${page.id}:${block.id}`,
+          pageId: page.id,
+          pageName: page.name,
+          blockId: block.id,
+          kind: "note",
+          label: notebookBlockLabel(block),
+          badge: "★",
+        });
         continue;
       }
       if (filter === "problems" && block.kind !== "problem") {
@@ -479,126 +524,55 @@ export function searchNotebookAcrossPages(
         }
       }
 
-      if (block.kind === "problem") {
-        const hay = `${block.title} ${block.statement} ${block.tags.join(
-          " ",
-        )}`.toLowerCase();
-        if (!q || hay.includes(q)) {
-          hits.push({
-            key: `b:${page.id}:${block.id}`,
-            pageId: page.id,
-            pageName: page.name,
-            blockId: block.id,
-            kind: "problem",
-            label: block.title,
-            badge: block.difficulty,
-          });
-        }
-      } else if (block.kind === "section") {
-        const hay = `${block.title} ${block.status ?? ""} ${
-          block.timeComplexity ?? ""
-        }`.toLowerCase();
-        if (!q || hay.includes(q)) {
-          hits.push({
-            key: `b:${page.id}:${block.id}`,
-            pageId: page.id,
-            pageName: page.name,
-            blockId: block.id,
-            kind: "section",
-            label: block.title,
-            badge:
-              block.status === "failed" ? "Did not work" : block.timeComplexity,
-          });
-        }
-      } else if (block.kind === "heading") {
-        if (!q || block.text.toLowerCase().includes(q)) {
-          hits.push({
-            key: `b:${page.id}:${block.id}`,
-            pageId: page.id,
-            pageName: page.name,
-            blockId: block.id,
-            kind: "heading",
-            label: block.text || "Untitled heading",
-          });
-        }
-      } else if (block.kind === "sticky") {
-        const hay = `${block.title ?? ""} ${block.category} ${
-          block.content
-        }`.toLowerCase();
-        if (!q || hay.includes(q)) {
-          const kind =
-            block.category === "mistake"
-              ? "mistake"
-              : block.category === "insight"
-              ? "insight"
-              : block.category === "question"
-              ? "question"
-              : "note";
-          hits.push({
-            key: `b:${page.id}:${block.id}`,
-            pageId: page.id,
-            pageName: page.name,
-            blockId: block.id,
-            kind,
-            label: block.content.split("\n")[0].slice(0, 64) || block.category,
-            badge: block.category === "blank" ? undefined : block.category,
-          });
-        }
-      } else if (block.kind === "code") {
-        const hay = `${block.title ?? ""} ${block.language} ${
-          block.code
-        }`.toLowerCase();
-        if (!q || hay.includes(q)) {
-          hits.push({
-            key: `b:${page.id}:${block.id}`,
-            pageId: page.id,
-            pageName: page.name,
-            blockId: block.id,
-            kind: "code",
-            label: block.title || block.language,
-            badge: block.language,
-          });
-        }
-      } else if (block.kind === "checklist" && q) {
-        const hay = [block.title, ...block.items.map((item) => item.text)].join(
-          " ",
-        );
-        if (hay.toLowerCase().includes(q)) {
-          hits.push({
-            key: `b:${page.id}:${block.id}`,
-            pageId: page.id,
-            pageName: page.name,
-            blockId: block.id,
-            kind: "note",
-            label: block.title || "Checklist",
-            badge: "checklist",
-          });
-        }
-      } else if (block.kind === "richtext" && q) {
-        if (block.content.toLowerCase().includes(q)) {
-          hits.push({
-            key: `b:${page.id}:${block.id}`,
-            pageId: page.id,
-            pageName: page.name,
-            blockId: block.id,
-            kind: "note",
-            label: block.content.split("\n")[0].slice(0, 64),
-          });
-        }
-      } else if (block.kind === "checkpoint" || block.kind === "comparison") {
-        const label = block.title || "Step-by-Step Checkpoints";
-        if (filter === "all" && (!q || label.toLowerCase().includes(q))) {
-          hits.push({
-            key: `b:${page.id}:${block.id}`,
-            pageId: page.id,
-            pageName: page.name,
-            blockId: block.id,
-            kind: "note",
-            label,
-            badge: block.kind === "comparison" ? "comparison" : "steps",
-          });
-        }
+      if (
+        block.kind === "divider" ||
+        (!q && (block.kind === "richtext" || block.kind === "checklist"))
+      )
+        continue;
+
+      const hit: NotebookSearchHit = {
+        key: `b:${page.id}:${block.id}`,
+        pageId: page.id,
+        pageName: page.name,
+        blockId: block.id,
+        kind: "note",
+        label: notebookBlockLabel(block),
+      };
+      switch (block.kind) {
+        case "problem":
+          hit.kind = "problem";
+          hit.badge = block.difficulty;
+          break;
+        case "section":
+          hit.kind = "section";
+          hit.badge =
+            block.status === "failed" ? "Did not work" : block.timeComplexity;
+          break;
+        case "heading":
+          hit.kind = "heading";
+          break;
+        case "sticky":
+          if (
+            block.category === "mistake" ||
+            block.category === "insight" ||
+            block.category === "question"
+          )
+            hit.kind = block.category;
+          if (block.category !== "blank") hit.badge = block.category;
+          break;
+        case "code":
+          hit.kind = "code";
+          hit.badge = block.language;
+          break;
+        case "checklist":
+        case "comparison":
+          hit.badge = block.kind;
+          break;
+        case "checkpoint":
+          hit.badge = "steps";
+          break;
       }
+      hits.push(hit);
     }
   }
 

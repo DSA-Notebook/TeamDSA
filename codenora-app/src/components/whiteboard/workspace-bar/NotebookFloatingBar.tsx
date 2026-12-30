@@ -6,7 +6,6 @@ import {
   IconPlus,
   IconDownload,
   IconShare,
-  IconCheck,
 } from "../../icons/PlatformIcons";
 import type { NotebookRecord } from "../../../platform/storage/notebookStore";
 
@@ -162,7 +161,7 @@ export const NotebookFloatingBar: React.FC<NotebookFloatingBarProps> = ({
             type="button"
             data-testid="download-notebook-btn"
             onClick={handleDownloadPng}
-            title="Download PNG (or JSON)"
+            title="Download page as PNG"
             className="sz-glass-control"
             style={{
               display: "inline-flex",
@@ -182,7 +181,8 @@ export const NotebookFloatingBar: React.FC<NotebookFloatingBarProps> = ({
             type="button"
             data-testid="share-notebook-btn"
             onClick={handleShareNotebook}
-            title="Share Notebook"
+            aria-label="Copy local link"
+            title="Copy local link for this browser only"
             className="sz-glass-control"
             style={{
               display: "inline-flex",
@@ -195,9 +195,9 @@ export const NotebookFloatingBar: React.FC<NotebookFloatingBarProps> = ({
               borderRadius: "9999px",
               ...(shareFeedback
                 ? {
-                    background: "rgba(236, 253, 245, 0.85)",
-                    borderColor: "rgba(16, 185, 129, 0.35)",
-                    color: "#059669",
+                    background: "var(--studio-surface-solid)",
+                    borderColor: "var(--studio-border)",
+                    color: "var(--studio-text)",
                   }
                 : { color: SZ_GLASS.textSecondary }),
               fontSize: "11px",
@@ -207,7 +207,6 @@ export const NotebookFloatingBar: React.FC<NotebookFloatingBarProps> = ({
           >
             {shareFeedback ? (
               <>
-                <IconCheck size={12} color="#059669" />
                 <span>{shareFeedback}</span>
               </>
             ) : (

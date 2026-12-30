@@ -1,11 +1,13 @@
 import { NotebookIcon } from "../notebook/NotebookIcon";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
-import type { ArrayStructure } from "../../../server/dsa/dsaStateModel";
 import { NOTEBOOK_TEMPLATE_LABELS } from "../notebook/notebookTemplates";
-import { buildPalettePayload } from "./component-palette/buildPayload";
+import { createPaletteBuilder } from "./component-palette/buildPayload";
 import { CATALOG_ITEMS } from "./component-palette/catalog";
-import { DSA_COMPONENT_DRAG_MIME, NOTE_KIND_MAP } from "./component-palette/types";
+import {
+  DSA_COMPONENT_DRAG_MIME,
+  NOTE_KIND_MAP,
+} from "./component-palette/types";
 import type {
   CatalogItem,
   DsaComponentPaletteProps,
@@ -46,97 +48,18 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
     return () => ownerDocument.removeEventListener("keydown", onKeyDown);
   }, [isOpen, ownerDocument, onToggleOpen]);
 
-  const arrays = useMemo(
-    () =>
-      Object.values(dsaState?.structures ?? {}).filter(
-        (s): s is ArrayStructure => s.kind === "array",
-      ),
+  const buildPayload = useMemo(
+    () => createPaletteBuilder(dsaState),
     [dsaState],
   );
-
-  const allStructures = useMemo(
-    () => Object.values(dsaState?.structures ?? {}),
-    [dsaState],
-  );
-
-  const selectedArrayTarget = useMemo(() => {
-    const hit = dsaState?.selection?.dsaTargets?.find(
-      (t) => t.kind === "array_element",
-    );
-    if (hit?.structureId) {
-      return { arrayId: hit.structureId, index: hit.index ?? 0 };
-    }
-    if (arrays.length > 0) {
-      return { arrayId: arrays[0].id, index: 0 };
-    }
-    return null;
-  }, [dsaState, arrays]);
-
-  const selectedPointerTarget = useMemo(() => {
-    const hit = dsaState?.selection?.dsaTargets?.find(
-      (t) =>
-        t.kind === "array_element" ||
-        t.kind === "linked_list_node" ||
-        t.kind === "stack_item" ||
-        t.kind === "queue_item" ||
-        t.kind === "tree_node" ||
-        t.kind === "graph_node" ||
-        t.kind === "canvas_node",
-    );
-    if (hit?.kind === "canvas_node" && hit.nodeId) {
-      return { structureId: "__canvas__", nodeId: hit.nodeId };
-    }
-    if (hit?.structureId) {
-      const struct = dsaState?.structures[hit.structureId];
-      if (struct) {
-        if (struct.kind === "tree" || struct.kind === "graph") {
-          const fallbackNode =
-            hit.elementId ??
-            (struct.kind === "tree"
-              ? struct.rootId
-              : Object.keys(struct.nodes)[0]);
-          if (fallbackNode) {
-            return { structureId: struct.id, nodeId: fallbackNode };
-          }
-        } else {
-          return { structureId: struct.id, index: hit.index ?? 0 };
-        }
-      }
-    }
-    if (arrays.length > 0) {
-      return { structureId: arrays[0].id, index: 0 };
-    }
-    for (const s of allStructures) {
-      if (s.kind === "linked_list" && s.nodes.length > 0) {
-        return { structureId: s.id, index: 0 };
-      }
-      if ((s.kind === "stack" || s.kind === "queue") && s.items.length > 0) {
-        return { structureId: s.id, index: 0 };
-      }
-      if (s.kind === "tree" && s.rootId) {
-        return { structureId: s.id, nodeId: s.rootId };
-      }
-      if (s.kind === "graph" && Object.keys(s.nodes).length > 0) {
-        return { structureId: s.id, nodeId: Object.keys(s.nodes)[0] };
-      }
-    }
-    for (const node of Object.values(dsaState?.nodes ?? {})) {
-      return { structureId: "__canvas__", nodeId: node.nodeId };
-    }
-    return null;
-  }, [dsaState, arrays, allStructures]);
-
-  const buildPayload = (
-    kind: PaletteDragPayload["kind"],
-  ): PaletteDragPayload | null =>
-    buildPalettePayload({
-      kind,
-      dsaState,
-      arrays,
-      allStructures,
-      selectedArrayTarget,
-      selectedPointerTarget,
-    });
+  const [recent, setRecent] = useState<CatalogItem[]>([]);
+  const remember = (kind: CatalogItem["kind"]) => {
+    const item = CATALOG_ITEMS.find((entry) => entry.kind === kind);
+    if (item)
+      setRecent((items) =>
+        [item, ...items.filter((entry) => entry !== item)].slice(0, 3),
+      );
+  };
 
   const handleDragStart = (
     e: React.DragEvent<HTMLElement>,
@@ -163,6 +86,7 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
         onInsertNotebookBlock(noteSpec.notebookKind, {
           preset: noteSpec.notebookPreset,
         });
+        remember(kind);
         setNotice(null);
         if (!keepOpen) onToggleOpen(false);
       } else {
@@ -179,6 +103,7 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
     if (!res.ok) {
       setNotice(res.error || "Could not add component");
     } else {
+      remember(kind);
       setNotice(null);
       if (!keepOpen) {
         onToggleOpen(false);
@@ -189,24 +114,6 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
   const visibleItems = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (q) {
-      const tools: CatalogItem[] = [
-        {
-          kind: "pointer",
-          testId: "palette-add-pointer",
-          label: "Pointer",
-          category: "blocks",
-          keywords: "pointer index",
-          icon: <NotebookIcon name="pointer" />,
-        },
-        {
-          kind: "variable",
-          testId: "palette-add-variable",
-          label: "Variable",
-          category: "blocks",
-          keywords: "variable value formula",
-          icon: <NotebookIcon name="variable" />,
-        },
-      ];
       // Prefer the visible tool name over a substring of a keyword such as "leetcode".
       const rank = (item: CatalogItem) => {
         const label = item.label.toLowerCase();
@@ -214,14 +121,17 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
         if (label.startsWith(q)) return 1;
         return label.includes(q) ? 2 : 3;
       };
-      return [...CATALOG_ITEMS, ...tools]
-        .filter(
-          (item) =>
-            item.label.toLowerCase().includes(q) || item.keywords.includes(q),
-        )
-        .sort((a, b) => rank(a) - rank(b));
+      return CATALOG_ITEMS.filter(
+        (item) =>
+          item.label.toLowerCase().includes(q) || item.keywords.includes(q),
+      ).sort((a, b) => rank(a) - rank(b));
     }
-    return CATALOG_ITEMS.filter((item) => item.category === activeTab);
+    return CATALOG_ITEMS.filter(
+      (item) =>
+        item.category === activeTab ||
+        (activeTab === "structures" &&
+          (item.kind === "variable" || item.kind === "pointer")),
+    );
   }, [query, activeTab]);
 
   useEffect(() => {
@@ -231,6 +141,15 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
     }
   }, [isOpen]);
 
+  const guidance = {
+    structures:
+      "Start with an array. Select a cell and choose Edit values or + Pointer.",
+    blocks:
+      "Drag individual nodes onto the canvas. Select a node to connect it to another.",
+    notes: "Add a section to group notes and code in your page outline.",
+    patterns: "Choose a pattern to set up a worked example on the canvas.",
+  };
+
   return (
     <div ref={panelRef}>
       {!hideFloatingTrigger && (
@@ -238,7 +157,9 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
           type="button"
           className="book-trigger book-insert"
           data-testid="dsa-palette-toggle"
-          aria-label={isOpen ? "Close insert menu" : "Insert structure or block"}
+          aria-label={
+            isOpen ? "Close insert menu" : "Insert structure or block"
+          }
           aria-expanded={isOpen}
           title="Insert structures, blocks, notes or patterns"
           onClick={() => onToggleOpen(!isOpen)}
@@ -271,7 +192,7 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
               autoFocus
               data-testid="palette-search-input"
               aria-label="Search structures and blocks"
-              placeholder="Search all tools"
+              placeholder="Search all tools, notes and code"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -298,12 +219,41 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
                     setNotice(null);
                   }}
                 >
-                  {tab[0].toUpperCase() + tab.slice(1)}
+                  {
+                    {
+                      structures: "Structures",
+                      blocks: "Components",
+                      notes: "Notes & Code",
+                      patterns: "Patterns",
+                    }[tab]
+                  }
                 </button>
               ),
             )}
           </nav>
           <div className="book-scroll" key={query.trim() || activeTab}>
+            {!query.trim() && recent.length > 0 && (
+              <div
+                className="book-recent"
+                role="group"
+                aria-label="Recent tools"
+              >
+                <strong>Recent</strong>
+                {recent.map((item) => (
+                  <button
+                    key={item.kind}
+                    type="button"
+                    title={item.hint}
+                    onClick={(e) => handleInsertClick(item.kind, e.shiftKey)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!query.trim() && (
+              <p className="book-guidance">{guidance[activeTab]}</p>
+            )}
             <div
               className="book-tools"
               data-testid={
@@ -317,13 +267,17 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
                   type="button"
                   key={item.kind}
                   data-kind={item.kind}
+                  title={item.hint}
                   data-testid={item.testId}
                   draggable
                   onDragStart={(e) => handleDragStart(e, item.kind)}
                   onClick={(e) => handleInsertClick(item.kind, e.shiftKey)}
                 >
                   <span>{item.icon}</span>
-                  {item.label}
+                  <div>
+                    {item.label}
+                    <small>{item.hint}</small>
+                  </div>
                 </button>
               ))}
             </div>
@@ -352,26 +306,6 @@ export const DsaComponentPalette: React.FC<DsaComponentPaletteProps> = ({
                       </button>
                     ))}
                   </div>
-                </section>
-              )}
-            {!query.trim() &&
-              (activeTab === "structures" || activeTab === "blocks") && (
-                <section className="book-tools">
-                  {(["pointer", "variable"] as const).map((kind) => (
-                    <button
-                      type="button"
-                      key={kind}
-                      data-testid={`palette-add-${kind}`}
-                      draggable
-                      onDragStart={(e) => handleDragStart(e, kind)}
-                      onClick={(e) => handleInsertClick(kind, e.shiftKey)}
-                    >
-                      <span>
-                        <NotebookIcon name={kind} />
-                      </span>
-                      {kind === "pointer" ? "Pointer" : "Variable"}
-                    </button>
-                  ))}
                 </section>
               )}
           </div>

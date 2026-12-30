@@ -14,6 +14,7 @@ import type { NotebookPageRecord } from "../platform/storage/notebookStore";
 import { type NotebookBlock } from "./notebookTypes";
 import {
   buildPageOutline,
+  notebookBlockLabel,
   searchNotebookAcrossPages,
   stripInlineMarkdown,
   type OutlineFilter,
@@ -38,7 +39,7 @@ export interface NotebookOutlineSidebarProps {
     id: string,
     status: import("./notebookTypes").ProblemBlock["status"],
   ) => void;
-  onOrganize?:(preset:"grid"|"teaching")=>void;
+  onOrganize?: (preset: "grid" | "teaching") => void;
   onAddPage: () => void;
   onFocusBlock: (block: NotebookBlock) => void;
   onNavigateToBlock?: (pageId: string, blockId: string) => void;
@@ -113,22 +114,7 @@ export const NotebookOutlineSidebar: React.FC<NotebookOutlineSidebarProps> = ({
   const [folded, setFolded] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
   function row(b: NotebookBlock) {
-    const label =
-      stripInlineMarkdown(
-        b.kind === "heading"
-          ? b.text
-          : b.kind === "richtext"
-          ? b.content
-          : b.kind === "sticky"
-          ? b.title || b.content
-          : b.kind === "code"
-          ? b.title || b.language
-          : b.kind === "checkpoint"
-          ? b.title || "Checkpoints"
-          : b.kind === "divider"
-          ? ""
-          : b.title,
-      ).split("\n")[0] || "Untitled note";
+    const label = stripInlineMarkdown(notebookBlockLabel(b));
     return (
       <button
         key={b.id}
@@ -182,14 +168,33 @@ export const NotebookOutlineSidebar: React.FC<NotebookOutlineSidebarProps> = ({
               <NotebookIcon name="close" />
             </button>
           </header>
-          {onOrganize&&blocks.length>0&&<div className="nb-organize"><label>Organize<select aria-label="Organize workspace" value="" onChange={e=>onOrganize(e.target.value as "grid"|"teaching")}><option value="" disabled>Choose layout</option><option value="grid">Tidy grid</option><option value="teaching">Teaching layout</option></select></label></div>}
+          {onOrganize && blocks.length > 0 && (
+            <div className="nb-organize">
+              <label>
+                Organize
+                <select
+                  aria-label="Organize workspace"
+                  value=""
+                  onChange={(e) =>
+                    onOrganize(e.target.value as "grid" | "teaching")
+                  }
+                >
+                  <option value="" disabled>
+                    Choose layout
+                  </option>
+                  <option value="grid">Tidy grid</option>
+                  <option value="teaching">Teaching layout</option>
+                </select>
+              </label>
+            </div>
+          )}
           <label className="book-search">
             <NotebookIcon name="search" />
             <input
               type="search"
               data-testid="notebook-outline-search"
               aria-label="Search all pages"
-              placeholder="Search all pages"
+              placeholder="Search pages, notes and code"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -210,13 +215,28 @@ export const NotebookOutlineSidebar: React.FC<NotebookOutlineSidebarProps> = ({
           <div className="book-scroll">
             {isSearchOrFilterActive ? (
               <section data-testid="outline-search-results">
+                <h3>
+                  {crossPageHits.length}{" "}
+                  {crossPageHits.length === 1 ? "result" : "results"}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery("");
+                      setFilter("all");
+                    }}
+                  >
+                    Show pages
+                  </button>
+                </h3>
                 {!crossPageHits.length && (
                   <p>No results. Try another phrase or filter.</p>
                 )}
                 {crossPageHits.map((hit) => {
                   const items =
-                    pages.find((p) => p.id === hit.pageId)?.notebookBlocks ??
-                    [];
+                    hit.pageId === activePageId
+                      ? blocks
+                      : pages.find((p) => p.id === hit.pageId)
+                          ?.notebookBlocks ?? [];
                   const problem =
                     filter === "problems" &&
                     items.find((b) => b.id === hit.blockId);
@@ -294,7 +314,7 @@ export const NotebookOutlineSidebar: React.FC<NotebookOutlineSidebarProps> = ({
               <>
                 <section>
                   <h3>
-                    Pages
+                    Pages ({pages.length})
                     <button
                       type="button"
                       data-testid="outline-add-page-btn"
@@ -306,7 +326,11 @@ export const NotebookOutlineSidebar: React.FC<NotebookOutlineSidebarProps> = ({
                   </h3>
                   <div className="book-pages">
                     {pages.map((page) => (
-                      <div key={page.id} className="book-page-row">
+                      <div
+                        key={page.id}
+                        className="book-page-row"
+                        data-active={page.id === activePageId}
+                      >
                         {editingPageId === page.id ? (
                           <input
                             type="text"
@@ -338,7 +362,9 @@ export const NotebookOutlineSidebar: React.FC<NotebookOutlineSidebarProps> = ({
                             <button
                               type="button"
                               className="book-row"
-                              aria-current={page.id === activePageId ? "page" : false}
+                              aria-current={
+                                page.id === activePageId ? "page" : false
+                              }
                               data-testid={`outline-page-${page.id}`}
                               onClick={() => onSelectPage(page.id)}
                               onDoubleClick={() => {
@@ -346,12 +372,18 @@ export const NotebookOutlineSidebar: React.FC<NotebookOutlineSidebarProps> = ({
                                 setEditingPageId(page.id);
                                 setPageDraft(page.name);
                               }}
-                              title={onRenamePage ? `${page.name} (double-click to rename)` : page.name}
+                              title={
+                                onRenamePage
+                                  ? `${page.name} (double-click to rename)`
+                                  : page.name
+                              }
                             >
                               <NotebookIcon name="page" />
                               <span>{page.name}</span>
                             </button>
-                            {(onRenamePage || onDuplicatePage || (onDeletePage && pages.length > 1)) && (
+                            {(onRenamePage ||
+                              onDuplicatePage ||
+                              (onDeletePage && pages.length > 1)) && (
                               <span className="book-page-actions">
                                 {onRenamePage && (
                                   <button

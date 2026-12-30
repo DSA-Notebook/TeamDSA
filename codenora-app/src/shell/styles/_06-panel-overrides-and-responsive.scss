@@ -65,45 +65,55 @@
   }
 }
 
+[data-testid="studio-more-tools"] {
+  display: none;
+}
+
 @media (max-width: 560px) {
   .studio-dock-wrap {
-    bottom: 12px;
-    max-width: calc(100% - 12px);
+    bottom: 10px;
+    max-width: calc(100% - 8px);
   }
 
   .studio-dock {
     gap: 2px;
-    padding: 4px;
+    padding: 3px;
   }
 
-  .studio-dock-btn {
-    height: 32px;
-    min-width: 30px;
-    padding: 0 6px;
+  .studio-dock-btn,
+  .studio-dock-btn.is-icon-only,
+  .studio-dock-btn.is-primary {
+    height: 42px;
+    width: clamp(38px, 12vw, 46px);
+    padding: 0;
 
-    span {
-      display: none;
-    }
-
-    &.is-primary {
-      padding: 0 8px;
-    }
+    span { display: none; }
+    svg { width: 18px; height: 18px; }
   }
 
-  .studio-dock-caret {
-    width: 14px;
-    min-width: 14px;
-    height: 32px;
-    margin-left: -3px;
-  }
-
-  .studio-dock-sep {
-    height: 18px;
-    margin: 0 1px;
-  }
-
-  [data-testid="studio-dock-cmd-btn"] {
+  .studio-dock-caret,
+  .studio-dock-sep,
+  [data-testid="studio-tool-hand"],
+  [data-testid="studio-tool-section"] {
     display: none;
+  }
+
+  [data-testid="studio-more-tools"] {
+    display: inline-flex;
+  }
+
+  .studio-flyout-item { min-height: 40px; }
+  .studio-swatch { width: 30px; height: 30px; }
+  .studio-dock-flyout {
+    max-height: calc(100dvh - 130px);
+    overflow: auto;
+  }
+
+  .studio-empty-hint {
+    flex-direction: column;
+    border-radius: 14px;
+    button { min-height: 38px; }
+    button:last-child { position: absolute; left: 100%; top: 0; }
   }
 }
 

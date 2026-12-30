@@ -1,5 +1,7 @@
-import { ComparisonView } from "./ApproachViews";
 import React, { useMemo } from "react";
+
+import { useMixedSelection } from "./canvas-state/useMixedSelection";
+import { ComparisonView } from "./ApproachViews";
 import {
   buildSectionAroundRects,
   computeUnionBounds,
@@ -15,7 +17,6 @@ import {
   useNotebookInteractions,
   type NotebookCanvasLayerProps,
 } from "./useNotebookInteractions";
-export type { NotebookCanvasLayerProps } from "./useNotebookInteractions";
 import { ProblemBlockView } from "./ProblemBlockView";
 import { SectionBlockView } from "./SectionBlockView";
 import { HeadingBlockView } from "./HeadingBlockView";
@@ -27,6 +28,7 @@ import { CheckpointBlockView } from "./CheckpointBlockView";
 import { DividerBlockView } from "./DividerBlockView";
 import { listenForNotebookZoom } from "./canvas-state/notebookWheel";
 import "./NotebookBlocks.scss";
+export type { NotebookCanvasLayerProps } from "./useNotebookInteractions";
 export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
   props,
 ) => {
@@ -75,7 +77,9 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
 
     for (const id of multiSelectedIds) {
       const b = blocks.find((blk) => blk.id === id && blk.kind !== "section");
-      if (!b) continue;
+      if (!b) {
+        continue;
+      }
       count += 1;
       rects.push({
         x: b.x,
@@ -88,7 +92,9 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
     if (excalidrawSelectedIds.length > 0 && excalidrawAPI) {
       const selSet = new Set(excalidrawSelectedIds);
       for (const el of excalidrawAPI.getSceneElements()) {
-        if (el.isDeleted || !selSet.has(el.id)) continue;
+        if (el.isDeleted || !selSet.has(el.id)) {
+          continue;
+        }
         rects.push({ x: el.x, y: el.y, width: el.width, height: el.height });
         const groupKey = el.customData?.dsaStructureId
           ? `s:${el.customData.dsaStructureId}`
@@ -107,6 +113,7 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
     return { count, rects, union: computeUnionBounds(rects) };
   }, [multiSelectedIds, excalidrawSelectedIds, blocks, excalidrawAPI]);
 
+  const mixed = useMixedSelection(props, actions, multiSelectionInfo.count);
   const handleCreateSectionFromSelection = () => {
     const section = buildSectionAroundRects(
       multiSelectionInfo.rects,
@@ -115,7 +122,9 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
       sectionDraftTint,
       generateNotebookBlockId,
     );
-    if (!section) return;
+    if (!section) {
+      return;
+    }
     onChangeBlocks([section, ...blocksRef.current]);
     setSelectedId(section.id);
     setMultiSelectedIds(new Set([section.id]));
@@ -123,7 +132,11 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
     setSectionDraftTitle("Approach");
     try {
       excalidrawAPI?.updateScene({
-        appState: { selectedElementIds: {} } as any,
+        appState: {
+          selectedElementIds: {},
+          selectedGroupIds: {},
+          editingGroupId: null,
+        },
       });
     } catch {}
   };
@@ -158,13 +171,15 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
     <div
       ref={layerRef}
       data-testid="notebook-canvas-layer"
-      className={`nb-layer ${
+      className={`nb-layer ${mixed.active ? "nb-layer--mixed" : ""} ${
         activeTool !== "selection" ? "nb-layer--passthrough" : ""
       }`}
     >
       {deleted && (
         <div className="nb-delete-notice" role="status">
-          {deleted.items.length > 1
+          {deleted.selectionCount
+            ? `${deleted.selectionCount} items deleted`
+            : deleted.items.length > 1
             ? `${deleted.items.length} blocks deleted`
             : deleted.items[0]?.block.kind === "section"
             ? "Section removed"
@@ -178,97 +193,159 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
           </button>
         </div>
       )}
-      {multiSelectionInfo.count >= 2 && (
-        <div
-          className="nb-multi-section-bar"
-          data-testid="nb-create-section-bar"
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          {showCreateSectionPopover ? (
-            <div className="nb-multi-section-form">
-              <input
-                type="text"
-                autoFocus
-                data-testid="nb-create-section-input"
-                className="nb-inline-input"
-                style={{
-                  width: 150,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  padding: "2px 6px",
-                }}
-                value={sectionDraftTitle}
-                placeholder="Section name"
-                onChange={(e) => setSectionDraftTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleCreateSectionFromSelection();
-                  if (e.key === "Escape") setShowCreateSectionPopover(false);
-                }}
-              />
-              <div style={{ display: "flex", gap: 3 }}>
-                {SECTION_TINTS.slice(0, 5).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    aria-label={`${SECTION_TINT_META[t].label} tint`}
-                    className={`nb-tint-swatch ${
-                      sectionDraftTint === t ? "nb-tint-swatch--active" : ""
-                    }`}
-                    style={{
-                      width: 14,
-                      height: 14,
-                      backgroundColor: SECTION_TINT_META[t].dot,
-                    }}
-                    onClick={() => setSectionDraftTint(t)}
-                  />
-                ))}
-              </div>
-              <button
-                type="button"
-                data-testid="nb-create-section-confirm"
-                className="nb-icon-btn nb-icon-btn--active"
-                onClick={handleCreateSectionFromSelection}
-              >
-                Create
-              </button>
-              <button
-                type="button"
-                className="nb-icon-btn"
-                onClick={() => setShowCreateSectionPopover(false)}
-              >
-                ×
-              </button>
-            </div>
-          ) : (
-            <div className="nb-multi-section-form" style={{ gap: 4, padding: "3px 6px" }}>
-              <button
-                type="button"
-                data-testid="nb-create-section-pill"
-                className="nb-multi-section-btn"
-                style={{ border: "none", boxShadow: "none", height: 28, padding: "0 10px" }}
-                onClick={() => setShowCreateSectionPopover(true)}
-              >
-                <span>◇ Create Section</span>
-                <span className="nb-multi-section-count">
-                  {multiSelectionInfo.count} selected
-                </span>
-              </button>
-              {multiSelectedIds.size >= 2 && (
+      {multiSelectedIds.size > 0 &&
+        multiSelectionInfo.count >= 2 &&
+        !editingId && (
+          <div
+            role="toolbar"
+            aria-label="Selection"
+            className="nb-multi-section-bar"
+            data-testid="nb-create-section-bar"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            {showCreateSectionPopover ? (
+              <div className="nb-multi-section-form">
+                <input
+                  type="text"
+                  autoFocus
+                  data-testid="nb-create-section-input"
+                  className="nb-inline-input"
+                  style={{
+                    width: 150,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    padding: "2px 6px",
+                  }}
+                  value={sectionDraftTitle}
+                  placeholder="Section name"
+                  onChange={(e) => setSectionDraftTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      handleCreateSectionFromSelection();
+                    }
+                    if (e.key === "Escape") {
+                      setShowCreateSectionPopover(false);
+                    }
+                  }}
+                />
+                <div style={{ display: "flex", gap: 3 }}>
+                  {SECTION_TINTS.slice(0, 5).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-label={`${SECTION_TINT_META[t].label} tint`}
+                      className={`nb-tint-swatch ${
+                        sectionDraftTint === t ? "nb-tint-swatch--active" : ""
+                      }`}
+                      style={{
+                        width: 14,
+                        height: 14,
+                        backgroundColor: SECTION_TINT_META[t].dot,
+                      }}
+                      onClick={() => setSectionDraftTint(t)}
+                    />
+                  ))}
+                </div>
                 <button
                   type="button"
-                  data-testid="nb-multi-delete-btn"
-                  className="nb-icon-btn nb-icon-btn--danger"
-                  style={{ height: 28, padding: "0 10px", fontSize: 12 }}
-                  title="Delete selected blocks (Delete / Backspace)"
-                  onClick={() => deleteBlocks(Array.from(multiSelectedIds))}
+                  data-testid="nb-create-section-confirm"
+                  className="nb-icon-btn nb-icon-btn--active"
+                  onClick={handleCreateSectionFromSelection}
                 >
-                  Delete
+                  Create
                 </button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+                <button
+                  type="button"
+                  className="nb-icon-btn"
+                  onClick={() => setShowCreateSectionPopover(false)}
+                >
+                  ×
+                </button>
+              </div>
+            ) : (
+              <div
+                className="nb-multi-section-form"
+                style={{ gap: 4, padding: "3px 6px" }}
+              >
+                <button
+                  type="button"
+                  data-testid="nb-create-section-pill"
+                  className="nb-multi-section-btn"
+                  style={{
+                    border: "none",
+                    boxShadow: "none",
+                    height: 28,
+                    padding: "0 10px",
+                  }}
+                  onClick={() => setShowCreateSectionPopover(true)}
+                >
+                  <span>◇ Create Section</span>
+                  <span className="nb-multi-section-count">
+                    {multiSelectionInfo.count} selected
+                  </span>
+                </button>
+                {mixed.active &&
+                  (mixed.reason ? (
+                    <span role="status">{mixed.reason}</span>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="nb-icon-btn"
+                        disabled={mixed.disabled}
+                        onClick={mixed.duplicate}
+                      >
+                        Duplicate
+                      </button>
+                      <button
+                        type="button"
+                        className="nb-icon-btn"
+                        disabled={mixed.disabled}
+                        onClick={mixed.copy}
+                      >
+                        Copy
+                      </button>
+                      {mixed.canPaste && (
+                        <button
+                          type="button"
+                          className="nb-icon-btn"
+                          onClick={mixed.paste}
+                        >
+                          Paste
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="nb-icon-btn"
+                        onClick={mixed.toggleLock}
+                      >
+                        {mixed.locked ? "Unlock" : "Lock"}
+                      </button>
+                    </>
+                  ))}
+                {(mixed.active
+                  ? !mixed.reason
+                  : multiSelectedIds.size >= 2) && (
+                  <button
+                    type="button"
+                    data-testid="nb-multi-delete-btn"
+                    className="nb-icon-btn nb-icon-btn--danger"
+                    style={{ height: 28, padding: "0 10px", fontSize: 12 }}
+                    title="Delete selection (Delete / Backspace)"
+                    disabled={mixed.active && mixed.disabled}
+                    onClick={
+                      mixed.active
+                        ? mixed.remove
+                        : () => deleteBlocks(Array.from(multiSelectedIds))
+                    }
+                  >
+                    Delete
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       {renderedSelection && !editingId && onExecuteDsaAction && (
         <div
           className="nb-rendered-convert-pill"
@@ -304,19 +381,35 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
       <div key="pan" ref={panRef} className="nb-pan">
         <div ref={stageRef} className="nb-stage">
           {lesson}
+          {mixed.drag && multiSelectionInfo.union && (
+            <div
+              className="nb-mixed-drag"
+              style={{
+                left: multiSelectionInfo.union.x + mixed.drag.dx,
+                top: multiSelectionInfo.union.y + mixed.drag.dy,
+                width: multiSelectionInfo.union.width,
+                height: multiSelectionInfo.union.height,
+              }}
+            />
+          )}
           <svg className="nb-attachments-svg" aria-hidden="true">
             {blocks.map((block) => {
-              if (block.kind !== "sticky" && block.kind !== "richtext")
+              if (block.kind !== "sticky" && block.kind !== "richtext") {
                 return null;
+              }
               if (
                 props.workspace?.related &&
                 !props.workspace.related.has(block.id)
-              )
+              ) {
                 return null;
-              if (!block.attachment || hiddenByCollapsedSection.has(block.id))
+              }
+              if (!block.attachment || hiddenByCollapsedSection.has(block.id)) {
                 return null;
+              }
               const anchor = resolveAttachmentAnchor(block.attachment);
-              if (!anchor) return null;
+              if (!anchor) {
+                return null;
+              }
               const bh = getEstimatedBlockHeight(block);
               const bx = block.x + block.width / 2;
               const by = block.y + bh / 2;
@@ -356,7 +449,9 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
             {dragAttachHint &&
               (() => {
                 const db = blocks.find((b) => b.id === dragAttachHint.blockId);
-                if (!db) return null;
+                if (!db) {
+                  return null;
+                }
                 const { anchor } = dragAttachHint.suggestion;
                 const bh = getEstimatedBlockHeight(db);
                 const sx =
@@ -412,7 +507,7 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
               !hiddenByCollapsedSection.has(block.id) && (
                 <button
                   type="button"
-                  key={"star-" + block.id}
+                  key={`star-${block.id}`}
                   className="nb-bookmark"
                   style={{ left: block.x - 26, top: block.y }}
                   aria-pressed={!!block.bookmarked}
@@ -432,9 +527,10 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
             if (
               props.workspace?.related &&
               !props.workspace.related.has(block.id)
-            )
+            ) {
               return null;
-            if (block.kind === "section")
+            }
+            if (block.kind === "section") {
               return (
                 <SectionBlockView
                   key={block.id}
@@ -442,7 +538,10 @@ export const NotebookCanvasLayer: React.FC<NotebookCanvasLayerProps> = (
                   actions={actions}
                 />
               );
-            if (hiddenByCollapsedSection.has(block.id)) return null;
+            }
+            if (hiddenByCollapsedSection.has(block.id)) {
+              return null;
+            }
             switch (block.kind) {
               case "heading":
                 return (

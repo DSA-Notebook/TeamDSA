@@ -44,6 +44,14 @@ describe("DSA landing", () => {
         seedNotebook({ example, step }, "test", page);
         expect(page.dsaState?.pageId).toBe(page.id);
         expect(page.dsaState?.notebookId).toBe("test");
+        expect(page.learningSession?.currentStepIndex).toBe(step);
+        expect(page.learningSession?.steps).toHaveLength(example.frames.length);
+        expect(page.learningSession?.steps[step]).toMatchObject({
+          explanation: frame.note,
+          codeLine: frame.line,
+          codeBlockId: page.notebookBlocks?.find((b) => b.kind === "code")?.id,
+          currentSnapshot: page.dsaState,
+        });
         expect(page.elements.length).toBeGreaterThan(0);
         expect(
           page.notebookBlocks?.find((b) => b.kind === "code"),

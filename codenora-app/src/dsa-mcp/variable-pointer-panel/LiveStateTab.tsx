@@ -87,7 +87,7 @@ export const LiveStateTab: React.FC<LiveStateTabProps> = ({
   onExecuteAction,
 }) => (
     <div className="book-scroll book-live">
-      <Operations ops={dsaState?.ops} reset={()=>onExecuteAction("reset_operations",{})}/>
+
       {/* Pointers */}
       <section>
         <h3>Pointers</h3>
@@ -536,6 +536,9 @@ export const LiveStateTab: React.FC<LiveStateTabProps> = ({
           ))}
         </div>
       </section>
+      <details className="trace-operations"><summary>Operation counts</summary>
+      <Operations ops={dsaState?.ops} reset={()=>onExecuteAction("reset_operations",{})}/>
+      </details>
       {notice && <div role="status">{notice}</div>}
     </div>
 );

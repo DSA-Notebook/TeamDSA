@@ -1,10 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 
-import type {
-  ArrayStructure,
-  DsaNotebookState,
-} from "../../../server/dsa/dsaStateModel";
 import { NotebookIcon } from "../notebook/NotebookIcon";
+
 import {
   isLikelyFormulaExpression,
   parsePrimitiveInput,
@@ -17,11 +14,17 @@ import {
   NULL_TARGET_KEY,
   summarizeSnapshotForTimeline,
 } from "./variable-pointer-panel/types";
+
+import { buildVariableFormulaPresets } from "./variableFormulaPresets";
+
 import type {
   DsaVariablePointerPanelProps,
   TraceEntry,
 } from "./variable-pointer-panel/types";
-import { buildVariableFormulaPresets } from "./variableFormulaPresets";
+import type {
+  ArrayStructure,
+  DsaNotebookState,
+} from "../../../server/dsa/dsaStateModel";
 
 export type { DsaVariablePointerPanelProps };
 
@@ -29,6 +32,8 @@ export const DsaVariablePointerPanel: React.FC<
   DsaVariablePointerPanelProps
 > = ({
   codeRequest,
+  codeBlocks = [],
+  onChangeCode,
   isOpen,
   onToggleOpen,
   hideFloatingTrigger = false,
@@ -49,6 +54,7 @@ export const DsaVariablePointerPanel: React.FC<
       setIsEditingCode(false);
     }
   }, [codeRequest]);
+  const [expanded, setExpanded] = useState(false);
   const [varName, setVarName] = useState("");
   const [varInput, setVarInput] = useState("");
   const [varIsAssertion, setVarIsAssertion] = useState(false);
@@ -78,19 +84,37 @@ export const DsaVariablePointerPanel: React.FC<
   const traceScopeKey = `${dsaState?.notebookId ?? "default"}::${
     dsaState?.pageId ?? "page-1"
   }`;
-  const {
-    preset: codePreset,
-    text: codeText,
-    line: activeCodeLine,
-  } = codeByPage[traceScopeKey] ?? { preset: "", text: "", line: null };
+  const binding = codeByPage[traceScopeKey];
+  const linkedBlock = codeBlocks.find(
+    (block) => binding?.preset === `block:${block.id}`,
+  );
+  const codePreset = linkedBlock
+    ? binding!.preset
+    : binding?.preset.startsWith("block:")
+    ? ""
+    : binding?.preset ?? "";
+  const codeText = linkedBlock?.code ?? (codePreset ? binding?.text ?? "" : "");
+  const activeCodeLine = codePreset ? binding?.line ?? null : null;
   const bindCode = (
     preset: string,
     text: string,
     line: number | null = null,
   ) => {
+    if (
+      linkedBlock &&
+      preset === codePreset &&
+      text !== linkedBlock.code &&
+      !linkedBlock.locked
+    ) {
+      onChangeCode?.(linkedBlock.id, text);
+    }
     setCodeByPage((prev) => ({
       ...prev,
-      [traceScopeKey]: { preset, text, line },
+      [traceScopeKey]: {
+        preset,
+        text: preset.startsWith("block:") ? "" : text,
+        line,
+      },
     }));
   };
 
@@ -108,7 +132,9 @@ export const DsaVariablePointerPanel: React.FC<
   }, [traceScopeKey]);
 
   useEffect(() => {
-    if (!isOpen || activeTab !== "trace") setIsPlayingTrace(false);
+    if (!isOpen || activeTab !== "trace") {
+      setIsPlayingTrace(false);
+    }
   }, [isOpen, activeTab]);
 
   const traceEntries: TraceEntry[] = useMemo(() => {
@@ -149,10 +175,24 @@ export const DsaVariablePointerPanel: React.FC<
   const activeUnifiedStepKey = activeUnifiedStep
     ? `${learningSession?.id}:${activeUnifiedStep.id}:${
         activeUnifiedStep.codeLine ?? ""
-      }:${activeUnifiedStep.code ?? ""}`
+      }:${activeUnifiedStep.codeBlockId ?? ""}:${activeUnifiedStep.code ?? ""}`
     : "";
   useEffect(() => {
-    if (!isUnifiedTimeline || !activeUnifiedStep) return;
+    if (!isUnifiedTimeline || !activeUnifiedStep) {
+      return;
+    }
+    if (activeUnifiedStep.codeBlockId) {
+      const preset = `block:${activeUnifiedStep.codeBlockId}`;
+      setCodeByPage((prev) => ({
+        ...prev,
+        [traceScopeKey]: {
+          preset,
+          text: "",
+          line: activeUnifiedStep.codeLine ?? null,
+        },
+      }));
+      return;
+    }
     setCodeByPage((prev) => {
       const cur = prev[traceScopeKey] ?? { preset: "", text: "", line: null };
       if (activeUnifiedStep.code) {
@@ -175,7 +215,9 @@ export const DsaVariablePointerPanel: React.FC<
         };
       }
       if (activeUnifiedStep.codeLine != null && cur.text) {
-        if (cur.line === activeUnifiedStep.codeLine) return prev;
+        if (cur.line === activeUnifiedStep.codeLine) {
+          return prev;
+        }
         return {
           ...prev,
           [traceScopeKey]: { ...cur, line: activeUnifiedStep.codeLine },
@@ -192,7 +234,9 @@ export const DsaVariablePointerPanel: React.FC<
   }, [isUnifiedTimeline, activeUnifiedStepKey, traceScopeKey]);
 
   useEffect(() => {
-    if (!isOpen || !ownerDocument) return;
+    if (!isOpen || !ownerDocument) {
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (editingVarName) {
@@ -208,7 +252,9 @@ export const DsaVariablePointerPanel: React.FC<
 
   // Apply snapshots outside React state updaters so replay runs once per tick.
   useEffect(() => {
-    if (!isPlayingTrace) return;
+    if (!isPlayingTrace) {
+      return;
+    }
     const win = ownerDocument?.defaultView;
     const next = activeTraceIdx + 1;
     if (!win || !traceEntries[next]) {
@@ -440,7 +486,9 @@ export const DsaVariablePointerPanel: React.FC<
 
   const handleRetargetPointer = (pointerId: string, targetKey: string) => {
     const chosen = availableTargets.find((t) => t.key === targetKey);
-    if (!chosen) return;
+    if (!chosen) {
+      return;
+    }
     const res = onExecuteAction("move_pointer", {
       pointerId,
       ...chosen.args,
@@ -453,11 +501,17 @@ export const DsaVariablePointerPanel: React.FC<
   };
 
   const handleRecordStep = () => {
-    if (!dsaState) return;
+    if (!dsaState) {
+      return;
+    }
     if (isUnifiedTimeline && onRecordStep) {
       onRecordStep({
         codeLine: activeCodeLine,
-        ...(activeCodeLine ? { code: codeText, codePreset } : {}),
+        ...(linkedBlock
+          ? { codeBlockId: linkedBlock.id }
+          : activeCodeLine
+          ? { code: codeText, codePreset }
+          : {}),
       });
       setNotice(null);
       return;
@@ -490,7 +544,9 @@ export const DsaVariablePointerPanel: React.FC<
 
   const jumpToTraceIndex = (idx: number) => {
     const entry = traceEntries[idx];
-    if (!entry) return;
+    if (!entry) {
+      return;
+    }
     if (isUnifiedTimeline && onNavigateLearning) {
       onNavigateLearning("goto", idx);
     } else {
@@ -509,7 +565,9 @@ export const DsaVariablePointerPanel: React.FC<
   };
 
   const handleCopyTraceMarkdown = async () => {
-    if (traceEntries.length === 0) return;
+    if (traceEntries.length === 0) {
+      return;
+    }
     const lines = [
       "| Step | Source | Line | Pointers | Variables | Summary |",
       "| ---: | :---: | :---: | :--- | :--- | :--- |",
@@ -548,9 +606,17 @@ export const DsaVariablePointerPanel: React.FC<
   };
 
   const handleExportTraceJson = () => {
-    if (traceEntries.length === 0 || !ownerDocument) return;
+    if (traceEntries.length === 0 || !ownerDocument) {
+      return;
+    }
     const win = ownerDocument.defaultView;
-    const codedEntries = traceEntries.filter((e) => e.code);
+    const steps = traceEntries.map((entry, index) => {
+      const id =
+        isUnifiedTimeline && learningSession?.steps[index]?.codeBlockId;
+      const linked = id && codeBlocks.find((block) => block.id === id);
+      return linked ? { ...entry, code: linked.code } : entry;
+    });
+    const codedEntries = steps.filter((e) => e.code);
     const sharedCode =
       codedEntries.length > 0 &&
       codedEntries.every((e) => e.code === codedEntries[0].code)
@@ -563,7 +629,7 @@ export const DsaVariablePointerPanel: React.FC<
             exportedAt: new Date().toISOString(),
             title: isUnifiedTimeline ? learningSession?.title : undefined,
             code: sharedCode,
-            steps: traceEntries,
+            steps,
           },
           null,
           2,
@@ -572,7 +638,9 @@ export const DsaVariablePointerPanel: React.FC<
       { type: "application/json" },
     );
     const url = win?.URL?.createObjectURL?.(blob);
-    if (!url) return;
+    if (!url) {
+      return;
+    }
     const a = ownerDocument.createElement("a");
     a.href = url;
     a.download = "dsa-trace-walkthrough.json";
@@ -607,12 +675,24 @@ export const DsaVariablePointerPanel: React.FC<
       {isOpen && (
         <aside
           className="book-panel book-inspector"
+          data-expanded={expanded}
           data-testid="dsa-var-ptr-panel"
           aria-label="Dynamic variables and pointers"
         >
           <header>
             <NotebookIcon name="variable" size={19} />
-            <strong>Dry run</strong>
+            <strong>Algorithm trace</strong>
+            <button
+              type="button"
+              className="trace-size"
+              aria-expanded={expanded}
+              aria-label={
+                expanded ? "Reduce trace panel" : "Expand trace panel"
+              }
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? "⌄" : "⌃"}
+            </button>
             <button
               type="button"
               className="book-primary"
@@ -633,7 +713,7 @@ export const DsaVariablePointerPanel: React.FC<
               <NotebookIcon name="close" />
             </button>
           </header>
-          <nav className="book-tabs" aria-label="Dry run tools">
+          <nav className="book-tabs" aria-label="Algorithm trace tools">
             {(["live", "trace", "code"] as const).map((tab) => (
               <button
                 type="button"
@@ -645,7 +725,7 @@ export const DsaVariablePointerPanel: React.FC<
                 {tab === "live"
                   ? "Live state"
                   : tab === "code"
-                  ? "Code sync"
+                  ? "Linked code"
                   : traceEntries.length
                   ? `Timeline (${traceEntries.length})`
                   : "Timeline"}
@@ -709,6 +789,8 @@ export const DsaVariablePointerPanel: React.FC<
           )}
           {activeTab === "code" && (
             <CodeSyncTab
+              codeBlocks={codeBlocks}
+              locked={linkedBlock?.locked}
               codePreset={codePreset}
               codeText={codeText}
               codeLines={codeLines}

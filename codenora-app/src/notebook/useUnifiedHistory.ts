@@ -471,6 +471,7 @@ export function useUnifiedHistory({
   );
 
   return {
+    subscribe: manager.subscribe,
     canUndo: flags.canUndo,
     canRedo: flags.canRedo,
     undo,

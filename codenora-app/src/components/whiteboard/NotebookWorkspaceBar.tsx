@@ -357,25 +357,15 @@ export const NotebookWorkspaceBar: React.FC<NotebookWorkspaceBarProps> = ({
   };
 
   const handleShareNotebook = async () => {
-    const shareUrl = win?.location
-      ? `${win.location.origin}/whiteboard?notebook=${encodeURIComponent(
-          activeNotebook.id,
-        )}`
-      : `/whiteboard?notebook=${encodeURIComponent(activeNotebook.id)}`;
-
+    if (!win) return;
+    const url = `${win.location.origin}/whiteboard?notebook=${encodeURIComponent(activeNotebook.id)}`;
     try {
-      if (win?.navigator?.clipboard?.writeText) {
-        await win.navigator.clipboard.writeText(shareUrl);
-        setShareFeedback("Link copied");
-      } else {
-        handleDownloadJson(activeNotebook);
-        setShareFeedback("Exported JSON");
-      }
+      await win.navigator.clipboard.writeText(url);
+      setShareFeedback("Local link copied");
     } catch {
-      handleDownloadJson(activeNotebook);
-      setShareFeedback("Exported JSON");
+      setShareFeedback("Couldn’t copy link");
     }
-    setTimeout(() => setShareFeedback(null), 2200);
+    win.setTimeout(() => setShareFeedback(null), 2600);
   };
 
   const handleAssociateGuestNotebooks = () => {

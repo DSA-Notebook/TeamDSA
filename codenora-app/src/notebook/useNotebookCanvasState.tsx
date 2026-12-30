@@ -1,3 +1,4 @@
+import { copyBlocks } from "./canvas-state/copyBlocks";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { inside } from "../../../server/dsa/workspaceLayout";
 import { blockBounds, revealNotebookArea } from "./notebookLayout";
@@ -35,6 +36,7 @@ export { findBlocksInMarquee };
 
 export function useNotebookCanvasState({
   excalidrawAPI,
+  history,
   blocks,
   dsaState,
   learningSession,
@@ -167,6 +169,7 @@ export function useNotebookCanvasState({
   } | null>(null);
 
   const selectBlock = (blockId: string, shiftKey = false) => {
+    if (!shiftKey && multiSelectedIds.has(blockId) && excalidrawSelectedIds.length) return;
     setSelectedId(blockId);
     if (!shiftKey && excalidrawAPI && !excalidrawAPI.isDestroyed) {
       const appState = excalidrawAPI.getAppState?.();
@@ -187,8 +190,8 @@ export function useNotebookCanvasState({
     }
     if (shiftKey) {
       getDocWin().win?.getSelection?.()?.removeAllRanges();
-      setMultiSelectedIds((prev) => {
-        const next = new Set(prev);
+      {
+        const next = new Set(multiSelectedIds);
         if (selectedId && selectedId !== blockId && !next.has(selectedId)) {
           next.add(selectedId);
         }
@@ -197,8 +200,9 @@ export function useNotebookCanvasState({
         } else {
           next.add(blockId);
         }
-        return next;
-      });
+        setSelectedId(next.has(blockId) ? blockId : next.values().next().value ?? null);
+        setMultiSelectedIds(next);
+      }
     } else {
       if (
         multiSelectedIdsRef.current.size > 1 &&
@@ -376,6 +380,7 @@ export function useNotebookCanvasState({
   };
 
   const [deleted, setDeleted] = useState<{
+    selectionCount?: number;
     items: Array<{ block: NotebookBlock; index: number }>;
   } | null>(null);
   useEffect(() => {
@@ -385,8 +390,22 @@ export function useNotebookCanvasState({
     return () => win.clearTimeout(timer);
   }, [deleted, ownerWindow]);
 
+  useEffect(() => {
+    if (!deleted) return;
+    if (deleted.items.some(({block}) => blocks.some(b => b.id === block.id))) {
+      setDeleted(null);
+      return;
+    }
+    return history?.subscribe(() => setDeleted(null));
+  }, [deleted, blocks, history?.subscribe]);
+
   const restoreDeleted = () => {
     if (!deleted || deleted.items.length === 0) return;
+    if (history) {
+      setDeleted(null);
+      history.undo();
+      return;
+    }
     const items = [...deleted.items].sort((a, b) => a.index - b.index);
     setDeleted(null);
     const next = [...blocksRef.current];
@@ -426,14 +445,10 @@ export function useNotebookCanvasState({
   };
 
   const duplicateBlock = (block: NotebookBlock) => {
-    const now = Date.now();
     const current = blocksRef.current;
     const children =
       block.kind === "section" ? getBlocksInsideSection(current, block.id) : [];
     const originals = [block, ...children];
-    const ids = new Map(
-      originals.map((b) => [b.id, generateNotebookBlockId(b.kind.slice(0, 3))]),
-    );
     // Keep the whole copy outside existing sections. Membership is geometric,
     // so an overlapping copy would also respond to the original's collapse.
     const occupied = [...current, ...(excalidrawAPI?.getSceneElements() ?? [])];
@@ -443,40 +458,7 @@ export function useNotebookCanvasState({
     );
     const left = originals.reduce((edge, b) => Math.min(edge, b.x), block.x);
     const dx = right + 32 - left;
-    const copies = originals.map((source): NotebookBlock => {
-      const copy: NotebookBlock = {
-        ...source,
-        id: ids.get(source.id)!,
-        x: source.x + dx,
-        author: "user",
-        createdAt: now,
-        updatedAt: now,
-      };
-      if (copy.kind === "section") {
-        copy.title += " (Copy)";
-        copy.orderIndex = current.filter((b) => b.kind === "section").length;
-      } else if (copy.kind === "checklist") {
-        copy.items = copy.items.map((item) => ({
-          ...item,
-          id: generateNotebookBlockId("ci"),
-        }));
-      } else if (copy.kind === "problem") {
-        copy.examples = copy.examples.map((ex) => ({
-          ...ex,
-          id: generateNotebookBlockId("ex"),
-        }));
-      } else if (
-        (copy.kind === "sticky" || copy.kind === "richtext") &&
-        copy.attachment?.kind === "code_line"
-      ) {
-        const line = copy.attachment;
-        copy.attachment = {
-          ...line,
-          codeBlockId: ids.get(line.codeBlockId) ?? line.codeBlockId,
-        };
-      }
-      return copy;
-    });
+    const copies = copyBlocks(originals, current, dx, 0);
     if (block.kind === "section" && excalidrawAPI && onExecuteDsaAction) {
       const structures = new Set<string>();
       for (const el of excalidrawAPI.getSceneElements()) {
@@ -651,6 +633,7 @@ export function useNotebookCanvasState({
     sectionChildCounts,
     updateBlock,
     deleted,
+    setDeleted,
     restoreDeleted,
     deleteBlock,
     deleteBlocks,

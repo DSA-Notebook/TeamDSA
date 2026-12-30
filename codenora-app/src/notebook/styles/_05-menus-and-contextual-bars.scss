@@ -393,3 +393,34 @@
     opacity: 1;
   }
 }
+
+.nb-layer--mixed {
+  .nb-mini-toolbar, .nb-card-actions, .nb-bookmark, .nb-resize-handle {
+    display: none !important;
+  }
+  .nb-multi-section-bar {
+    max-width: calc(100% - 20px);
+    font-size: 12px;
+  }
+  .nb-multi-section-form {
+    box-sizing: border-box;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 16px;
+    .nb-icon-btn {
+      width: auto;
+      padding: 0 7px;
+      font-size: 12px;
+      &:disabled { cursor: default; opacity: 0.45; }
+    }
+  }
+}
+
+.nb-mixed-drag {
+  position: absolute;
+  pointer-events: none;
+  outline: 2px dashed #2563eb;
+  background: rgba(37, 99, 235, 0.08);
+  z-index: 15;
+}

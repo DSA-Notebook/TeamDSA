@@ -826,7 +826,6 @@ const NotebookShell: React.FC<AppShellProps> = ({
                   isLessonDismissed={isLessonDismissed}
                   setIsLessonDismissed={setIsLessonDismissed}
                   lessonOffscreen={lessonOffscreen}
-                  setIsMcpModalOpen={setIsMcpModalOpen}
                   codeRequest={codeRequest}
                   hasCanvasContent={hasCanvasContent}
                   notebookBlocks={notebookBlocks}

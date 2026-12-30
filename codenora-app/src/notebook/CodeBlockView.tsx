@@ -1,4 +1,5 @@
 import React from "react";
+import { CodeFocus } from "./CodeFocus";
 import { formatCodeLineLabel } from "./slashCommands";
 import {
   CODE_LANGUAGE_LABELS,
@@ -263,6 +264,8 @@ export function CodeBlockView({
             flexShrink: 0,
           }}
         >
+          <CodeFocus block={block} line={activeStepLine ?? undefined}
+            update={(code)=>updateBlock(block.id,{code})} />
           <button
             type="button"
             className={`nb-icon-btn ${isEditing ? "nb-icon-btn--active" : ""}`}
@@ -399,7 +402,9 @@ export function CodeBlockView({
             <div className="nb-code-view">
               {lines.map((line, idx) => {
                 const ln = idx + 1;
-                const isHl = highlighted.has(ln);
+                const isHl = highlighted.has(ln) && !(
+                  learningSession?.id.startsWith("playground-") && activeStepLinesSet.size
+                );
                 const isActiveStepLine =
                   activeStepLinesSet.has(ln) || activeStepLine === ln;
                 const isSelectedLine = selLinesSet.has(ln);

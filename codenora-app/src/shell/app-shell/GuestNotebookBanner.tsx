@@ -32,16 +32,16 @@ export const GuestNotebookBanner: React.FC<GuestNotebookBannerProps> = ({
               gap: "12px",
               marginTop: mode === "home" ? "64px" : 0,
               padding: "8px 20px",
-              backgroundColor: "#eff6ff",
-              borderBottom: "1px solid #bfdbfe",
+              backgroundColor: "var(--studio-accent-soft)",
+              borderBottom: "1px solid var(--studio-accent-border)",
               fontSize: "12.5px",
-              color: "#1e3a8a",
+              color: "var(--studio-text)",
               flexShrink: 0,
             }}
           >
             <span>
               You have {pendingGuestNotebooksCount} local guest notebook
-              {pendingGuestNotebooksCount > 1 ? "s" : ""} on this device. Associate them with your account?
+              {pendingGuestNotebooksCount > 1 ? "s" : ""} in this browser. Add {pendingGuestNotebooksCount > 1 ? "them" : "it"} to your account?
             </span>
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
               <button
@@ -77,7 +77,7 @@ export const GuestNotebookBanner: React.FC<GuestNotebookBannerProps> = ({
                   cursor: "pointer",
                 }}
               >
-                Save to Account
+                Add to account
               </button>
               <button
                 type="button"
@@ -86,7 +86,7 @@ export const GuestNotebookBanner: React.FC<GuestNotebookBannerProps> = ({
                   padding: "4px 8px",
                   fontSize: "12px",
                   fontWeight: 500,
-                  color: "#64748b",
+                  color: "var(--studio-text-secondary)",
                   backgroundColor: "transparent",
                   border: "none",
                   cursor: "pointer",

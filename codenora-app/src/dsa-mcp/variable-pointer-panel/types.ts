@@ -12,6 +12,8 @@ import type {
 
 export interface DsaVariablePointerPanelProps {
   codeRequest?: number;
+  codeBlocks?: import("../../notebook/notebookTypes").CodeCanvasBlock[];
+  onChangeCode?: (id: string, code: string) => void;
   isOpen: boolean;
   onToggleOpen: (open: boolean) => void;
   hideFloatingTrigger?: boolean;

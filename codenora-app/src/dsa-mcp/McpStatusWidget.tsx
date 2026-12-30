@@ -85,12 +85,12 @@ export const McpStatusWidget: React.FC<McpStatusWidgetProps> = ({
         ? "#16a34a"
         : "#2563eb";
   const labelText = !status.bridgeConnected
-    ? "Offline"
+    ? "AI disconnected"
     : status.aiWritesPaused
       ? "AI paused"
       : isAgentActive
         ? "AI connected"
-        : "AI ready";
+        : "Connect AI";
 
   const stdioSnippet = JSON.stringify(
     {
@@ -139,7 +139,13 @@ export const McpStatusWidget: React.FC<McpStatusWidgetProps> = ({
         data-testid="mcp-status-btn"
         aria-label={`AI status: ${labelText}`}
         onClick={() => setIsOpen(true)}
-        title="Connect an external AI agent via MCP"
+        title={
+          !status.bridgeConnected
+            ? "AI bridge disconnected. Open connection settings"
+            : isAgentActive
+              ? "View the connected AI agent and permissions"
+              : "Connect an external AI agent via MCP"
+        }
         style={{
           display: "inline-flex",
           alignItems: "center",

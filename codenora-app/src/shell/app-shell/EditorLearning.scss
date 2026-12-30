@@ -1,0 +1,224 @@
+.example-playback {
+  position: absolute;
+  top: 12px;
+  right: 18px;
+  z-index: 8;
+  max-width: min(440px, calc(100% - 28px));
+  padding: 8px 12px;
+  border: 1px solid var(--studio-border);
+  background: var(--studio-surface-solid);
+  color: var(--studio-text);
+  border-radius: 18px;
+  box-shadow: var(--studio-shadow-lg);
+  font: 500 13px/1.5 var(--sz-font-sans, system-ui);
+  button {
+    border: none;
+    border-radius: 10px;
+    padding: 6px 10px;
+    color: var(--studio-accent-text);
+    background: var(--studio-accent-soft);
+    font: inherit;
+    cursor: pointer;
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    &:hover:not(:disabled) {
+      background: var(--studio-hover);
+    }
+  }
+  .example-transport {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    justify-content: space-between;
+    strong {
+      padding: 0 5px;
+    }
+  }
+  .example-play {
+    background: #2459d6;
+    color: white;
+    &:hover:not(:disabled) {
+      background: #1747b9;
+    }
+  }
+  div[aria-live] {
+    margin-top: 5px;
+  }
+}
+.dsa-canvas-dropzone:has(.nb-block--selected, .nb-textarea, .dsa-ctx-toolbar)
+  .example-playback {
+  display: none;
+}
+.book-inspector {
+  .trace-size {
+    display: none;
+  }
+  .trace-operations {
+    margin-top: 12px;
+    border-top: 1px solid var(--studio-border);
+    padding-top: 10px;
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      padding: 5px;
+    }
+  }
+  .run-code > button.book-primary {
+    margin-top: 12px;
+    min-height: 34px;
+  }
+}
+.nb-block--code .nb-code-header .nb-card-actions {
+  opacity: 1;
+}
+.nb-code-focus {
+  width: min(920px, 94vw);
+  padding: 0;
+  color: var(--studio-text, #142345);
+  background: var(--studio-surface-solid, #fff);
+  border: 1px solid var(--studio-border, #e1e5ee);
+  border-radius: 16px;
+  &::backdrop {
+    background: #10193388;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px;
+    font: 14px system-ui;
+    strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    button {
+      margin-left: auto;
+      padding: 9px 14px;
+      cursor: pointer;
+      background: #2158d8;
+      color: white;
+      border: none;
+      border-radius: 10px;
+    }
+  }
+  textarea {
+    display: block;
+    width: 100%;
+    height: min(70dvh, 680px);
+    box-sizing: border-box;
+    resize: none;
+    border: 0;
+    border-top: 1px solid var(--studio-border, #dce3f2);
+    font: 16px/24px monospace;
+    tab-size: 2;
+    background: var(--studio-surface-subtle, #f6f8fd);
+    color: inherit;
+    padding: 20px;
+    outline-offset: -3px;
+  }
+}
+@media (max-width: 980px) {
+  .dsa-canvas-dropzone .book-panel.book-inspector {
+    top: auto;
+    bottom: 115px;
+    max-height: calc(100% - 126px);
+    height: min(43dvh, 400px);
+    border-radius: 19px;
+    &[data-expanded="true"] {
+      height: calc(100% - 126px);
+    }
+    .trace-size {
+      display: block;
+      min-width: 34px;
+      font-size: 19px;
+    }
+    header {
+      padding: 8px;
+      gap: 5px;
+      strong {
+        font-size: 14px;
+      }
+    }
+    .book-tabs button {
+      min-height: 40px;
+    }
+  }
+}
+@media (max-width: 767px) {
+  .dsa-canvas-dropzone .example-playback {
+    top: 60px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: max-content;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    text-align: center;
+    font-size: 12px;
+    button {
+      min-height: 36px;
+      padding: 5px 8px;
+    }
+    .example-transport {
+      gap: 3px;
+      strong {
+        padding: 0 1px;
+      }
+    }
+  }
+  .dsa-canvas-dropzone[data-tools-open="false"][data-contents-open="false"]
+    .starter-focus {
+    background: var(--studio-surface-solid);
+    border-color: var(--studio-border);
+    button {
+      color: var(--studio-accent-text);
+      height: 44px;
+    }
+  }
+}
+@media (max-width: 380px) {
+  .book-panel.book-inspector header > svg {
+    display: none;
+  }
+}
+.editor-insert-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 48px);
+  padding: 10px 15px;
+  border: 1px solid var(--studio-border);
+  border-radius: 16px;
+  box-shadow: var(--studio-shadow-sm);
+  color: var(--studio-text);
+  background: var(--studio-surface-solid);
+  font: 500 13px/1.5 system-ui;
+  pointer-events: none;
+  z-index: 15;
+  @media (max-width: 980px) {
+    bottom: 120px;
+  }
+}
+.dsa-canvas-dropzone:has([data-testid="dsa-contextual-toolbar"], .studio-place-note, .nb-block--selected)
+  .example-playback {
+  display: none;
+}
+@media (max-width: 380px) {
+  .dsa-canvas-dropzone[data-tools-open="false"][data-contents-open="false"]
+    .starter-focus
+    button {
+    padding: 0 8px;
+  }
+  .studio-empty-hint {
+    white-space: normal;
+    max-width: calc(100% - 24px);
+    width: max-content;
+    button {
+      padding: 6px 8px;
+    }
+  }
+}

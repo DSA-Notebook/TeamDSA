@@ -19,6 +19,84 @@ export interface BuildPalettePayloadArgs {
     | null;
 }
 
+export function createPaletteBuilder(dsaState: DsaNotebookState | null) {
+  const allStructures = Object.values(dsaState?.structures ?? {});
+  const arrays = allStructures.filter(
+    (s): s is ArrayStructure => s.kind === "array",
+  );
+  const cell = dsaState?.selection?.dsaTargets?.find(
+    (t) => t.kind === "array_element",
+  );
+  const arrayId = cell?.structureId ?? arrays[0]?.id;
+  const selectedArrayTarget = arrayId
+    ? { arrayId, index: cell?.index ?? 0 }
+    : null;
+
+  function getPointerTarget(): BuildPalettePayloadArgs["selectedPointerTarget"] {
+    const hit = dsaState?.selection?.dsaTargets?.find(
+      (t) =>
+        t.kind === "array_element" ||
+        t.kind === "linked_list_node" ||
+        t.kind === "stack_item" ||
+        t.kind === "queue_item" ||
+        t.kind === "tree_node" ||
+        t.kind === "graph_node" ||
+        t.kind === "canvas_node",
+    );
+    if (hit?.kind === "canvas_node" && hit.nodeId) {
+      return { structureId: "__canvas__", nodeId: hit.nodeId };
+    }
+    if (hit?.structureId) {
+      const struct = dsaState?.structures[hit.structureId];
+      if (struct) {
+        if (struct.kind === "tree" || struct.kind === "graph") {
+          const fallbackNode =
+            hit.elementId ??
+            (struct.kind === "tree"
+              ? struct.rootId
+              : Object.keys(struct.nodes)[0]);
+          if (fallbackNode) {
+            return { structureId: struct.id, nodeId: fallbackNode };
+          }
+        } else {
+          return { structureId: struct.id, index: hit.index ?? 0 };
+        }
+      }
+    }
+    if (arrays.length > 0) {
+      return { structureId: arrays[0].id, index: 0 };
+    }
+    for (const s of allStructures) {
+      if (s.kind === "linked_list" && s.nodes.length > 0) {
+        return { structureId: s.id, index: 0 };
+      }
+      if ((s.kind === "stack" || s.kind === "queue") && s.items.length > 0) {
+        return { structureId: s.id, index: 0 };
+      }
+      if (s.kind === "tree" && s.rootId) {
+        return { structureId: s.id, nodeId: s.rootId };
+      }
+      if (s.kind === "graph" && Object.keys(s.nodes).length > 0) {
+        return { structureId: s.id, nodeId: Object.keys(s.nodes)[0] };
+      }
+    }
+    for (const node of Object.values(dsaState?.nodes ?? {})) {
+      return { structureId: "__canvas__", nodeId: node.nodeId };
+    }
+    return null;
+  }
+  const selectedPointerTarget = getPointerTarget();
+  return (kind: PaletteDragPayload["kind"]) =>
+    buildPalettePayload({
+      kind,
+      dsaState,
+      arrays,
+      allStructures,
+      selectedArrayTarget,
+      selectedPointerTarget,
+    });
+}
+
 export function buildPalettePayload({
   kind,
   dsaState,
@@ -100,8 +178,7 @@ export function buildPalettePayload({
         args: { template: "circular_linked_list", values: [10, 20, 30] },
       };
     case "stack": {
-      const count =
-        allStructures.filter((s) => s.kind === "stack").length + 1;
+      const count = allStructures.filter((s) => s.kind === "stack").length + 1;
       return {
         kind,
         toolName: "create_stack",
@@ -112,8 +189,7 @@ export function buildPalettePayload({
       };
     }
     case "queue": {
-      const count =
-        allStructures.filter((s) => s.kind === "queue").length + 1;
+      const count = allStructures.filter((s) => s.kind === "queue").length + 1;
       return {
         kind,
         toolName: "create_queue",
@@ -167,9 +243,8 @@ export function buildPalettePayload({
     }
     case "hashmap": {
       const count =
-        allStructures.filter(
-          (s) => s.kind === "hashmap" && s.variant === "map",
-        ).length + 1;
+        allStructures.filter((s) => s.kind === "hashmap" && s.variant === "map")
+          .length + 1;
       return {
         kind,
         toolName: "create_hashmap",
@@ -185,9 +260,8 @@ export function buildPalettePayload({
     }
     case "hashset": {
       const count =
-        allStructures.filter(
-          (s) => s.kind === "hashmap" && s.variant === "set",
-        ).length + 1;
+        allStructures.filter((s) => s.kind === "hashmap" && s.variant === "set")
+          .length + 1;
       return {
         kind,
         toolName: "create_hashmap",

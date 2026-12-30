@@ -343,7 +343,7 @@ export function useNotebookBlockActions({
       if (openedPage.current?.id !== activePageId || openedPage.current.api !== standaloneApi ||
           standaloneApi.isDestroyed || pendingFocusBlockIdRef.current) return;
       revealNotebookArea(standaloneApi,
-        currentPage.starterView ?? pageBounds(notebookBlocks, standaloneApi.getAppState().width), { force: true });
+        currentPage.starterView ?? pageBounds(notebookBlocks, standaloneApi.getAppState().width), { force: true, guided: currentPage.learningSession?.id.startsWith("playground-") });
     };
     if (win?.requestAnimationFrame) win.requestAnimationFrame(framePage);
     else queueMicrotask(framePage);

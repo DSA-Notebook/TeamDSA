@@ -111,7 +111,7 @@ export const FreeformAndScalarSections: React.FC<FreeformAndScalarSectionsProps>
           }
           style={toolbarBtnStyle()}
         >
-          + Ptr
+          + Pointer
         </button>
         {canvasNodeHasSim && (
           <button

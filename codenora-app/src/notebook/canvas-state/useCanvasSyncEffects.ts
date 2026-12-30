@@ -324,7 +324,7 @@ export function useCanvasGlobalListeners({
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (justFinishedMarqueeRef.current) return;
+      if (justFinishedMarqueeRef.current || (e.shiftKey && (e.target as Element)?.closest?.("canvas"))) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&

@@ -1,6 +1,7 @@
 import { getCommonBounds } from "@excalidraw/element";
 
 import { renderDsaStateToElements } from "../../../dsa-mcp/renderer/renderState";
+import { LearningSessionEngine } from "../../../../../server/dsa/learningSessionModel";
 import { DsaStateEngine } from "../../../../../server/dsa/dsaStateModel";
 
 import { buildNotebookTemplate } from "../../../notebook/notebookTemplates";
@@ -135,8 +136,74 @@ export function seedNotebook(
   }
   const { example, step } = starter;
   const frame = example.frames[step];
+  const states = example.frames.map((_, index) =>
+    buildFrame(example, index, notebookId, page.id),
+  );
+  page.dsaState = states[step];
+  page.elements = renderDsaStateToElements(page.dsaState);
+  page.name = example.title;
+  // Keep the current step and its code together without covering wider graphs.
+  const [, , right, bottom] = getCommonBounds(page.elements);
+  const x = compact ? 90 : Math.max(740, right + 56);
+  const y = compact ? bottom + 42 : 140;
+  const width = compact ? Math.max(480, right - x) : 440;
+  const code = createNotebookBlock("code", { x, y });
+  if (code.kind !== "code") {
+    throw new Error("Expected a code block");
+  }
+  const lesson = new LearningSessionEngine();
+  lesson.createSession({
+    id: `playground-${code.id}`,
+    title: example.title,
+    mode: "practice",
+  });
+  example.frames.forEach((item, index) => {
+    lesson.addStep({
+      title: `${example.title} · ${index + 1}`,
+      explanation: item.note,
+      source: "user",
+      codeBlockId: code.id,
+      codeLine: item.line,
+      snapshot: states[index],
+    });
+  });
+  page.learningSession = lesson.getState()!;
+  page.learningSession.currentStepIndex = step;
+  page.notebookBlocks = [
+    heading(example.task),
+    {
+      ...code,
+      code: example.code,
+      highlightedLines: [frame.line],
+      width: compact ? code.width : width,
+      height: 318,
+    },
+    note(
+      `### Walkthrough\n\n${example.frames
+        .map((f, i) => `${i + 1}. ${f.note}`)
+        .join("\n")}`,
+      x,
+      y + 346,
+      width,
+    ),
+  ];
+  page.starterView = {
+    x: 70,
+    y: 40,
+    width: x + width - 60,
+    height: Math.max(bottom, y + 412 + example.frames.length * 22) - 30,
+  };
+}
+
+function buildFrame(
+  example: Example,
+  step: number,
+  notebookId: string,
+  pageId: string,
+) {
+  const frame = example.frames[step];
   const values = frame.values ?? example.values;
-  const engine = new DsaStateEngine(notebookId, page.id);
+  const engine = new DsaStateEngine(notebookId, pageId);
   const label = example.title;
   if (example.id === "tree") {
     const { tree } = engine.createTree({ values, label });
@@ -194,46 +261,5 @@ export function seedNotebook(
     }
     engine.highlightElements({ arrayId: array.id, indices: frame.active });
   }
-  page.dsaState = engine.getSnapshot();
-  page.elements = renderDsaStateToElements(page.dsaState);
-  page.name = label;
-  // Keep the current step and its code together without covering wider graphs.
-  const [, , right, bottom] = getCommonBounds(page.elements);
-  const x = compact ? 90 : Math.max(740, right + 56);
-  const y = compact ? bottom + 42 : 60;
-  const width = compact ? Math.max(480, right - x) : 440;
-  const code = createNotebookBlock("code", { x, y: y + 140 });
-  if (code.kind !== "code") {
-    throw new Error("Expected a code block");
-  }
-  page.notebookBlocks = [
-    heading(example.task),
-    note(
-      `### Step ${step + 1} of ${example.frames.length}\n\n${frame.note}`,
-      x,
-      y,
-      width,
-    ),
-    {
-      ...code,
-      code: example.code,
-      highlightedLines: [frame.line],
-      width: compact ? code.width : width,
-      height: 318,
-    },
-    note(
-      `### Walkthrough\n\n${example.frames
-        .map((f, i) => `${i + 1}. ${f.note}`)
-        .join("\n")}`,
-      x,
-      y + 486,
-      width,
-    ),
-  ];
-  page.starterView = {
-    x: 70,
-    y: 40,
-    width: x + width - 60,
-    height: Math.max(bottom, y + 552 + example.frames.length * 22) - 30,
-  };
+  return engine.getSnapshot();
 }

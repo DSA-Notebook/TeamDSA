@@ -184,6 +184,8 @@ export const NotebookTopbarControls: React.FC<NotebookTopbarControlsProps> = ({
     <span
       data-testid="workspace-save-status"
       data-state={status}
+      data-feedback={Boolean(shareFeedback)}
+      title="Local storage in this browser. Download a notebook backup to keep a copy elsewhere."
       aria-live="polite"
       style={{
         fontSize: "11px",
@@ -211,7 +213,7 @@ export const NotebookTopbarControls: React.FC<NotebookTopbarControlsProps> = ({
       ) : status === "syncing" ? (
         "Saving..."
       ) : (
-        "Saved"
+        "Saved locally"
       )}
     </span>
 
@@ -246,6 +248,7 @@ export const NotebookTopbarControls: React.FC<NotebookTopbarControlsProps> = ({
       type="button"
       data-testid="workspace-actions-menu-btn"
       aria-label="Workspace actions"
+      title="Notebook files, export and canvas settings"
       aria-haspopup="menu"
       aria-expanded={isMenuOpen && !settings}
       onClick={() => {
@@ -333,25 +336,11 @@ export const NotebookTopbarControls: React.FC<NotebookTopbarControlsProps> = ({
         role="menu"
         data-testid="workspace-actions-menu"
         aria-label="Workspace actions"
-        style={{
-          position: "absolute",
-          top: "calc(100% + 6px)",
-          left: 0,
-          minWidth: "238px",
-          maxHeight: "75vh",
-          overflowY: "auto",
-          padding: "5px",
-          borderRadius: "10px",
-          border: "1px solid #e4e4e7",
-          background: "#ffffff",
-          boxShadow: "0 8px 24px rgba(9, 9, 11, 0.1)",
-          zIndex: SZ_LAYERS.PANELS,
-          display: "flex",
-          flexDirection: "column",
-          gap: "2px",
-        }}
+        className="nb-workspace-menu"
+        style={{ zIndex: SZ_LAYERS.PANELS }}
       >
         {transferError && <p role="alert">{transferError}</p>}
+        <small className="nb-menu-label">Notebook</small>
         <button
           type="button"
           role="menuitem"
@@ -359,16 +348,6 @@ export const NotebookTopbarControls: React.FC<NotebookTopbarControlsProps> = ({
           onClick={() => {
             setIsMenuOpen(false);
             handleCreateNewNotebook();
-          }}
-          style={{
-            textAlign: "left",
-            padding: "7px 10px",
-            borderRadius: "6px",
-            border: "none",
-            background: "transparent",
-            color: "#18181b",
-            fontSize: "12.5px",
-            cursor: "pointer",
           }}
         >
           New notebook
@@ -382,121 +361,41 @@ export const NotebookTopbarControls: React.FC<NotebookTopbarControlsProps> = ({
             refreshList();
             setIsManagerOpen(true);
           }}
-          style={{
-            textAlign: "left",
-            padding: "7px 10px",
-            borderRadius: "6px",
-            border: "none",
-            background: "transparent",
-            color: "#18181b",
-            fontSize: "12.5px",
-            cursor: "pointer",
-          }}
         >
-          Manage notebooks...
+          Manage notebooks…
         </button>
-        <hr
-          aria-hidden="true"
-          style={{
-            border: "none",
-            borderTop: "1px solid #f4f4f5",
-            margin: "3px 0",
-          }}
-        />
-        <small className="nb-menu-label">Notebook files</small>
-        {(["backup", "import", "previous", "markdown", "print"] as const).map(
-          (format, i) =>
-            format === "previous" && !database?.db ? null : (
-              <button
-                key={format}
-                type="button"
-                role="menuitem"
-                className="nb-transfer-item"
-                onClick={() => {
-                  if (format === "import") {
-                    importInput.current?.click();
-                    return;
-                  }
-                  setIsMenuOpen(false);
-                  void transfer(format);
-                }}
-              >
-                {
-                  [
-                    "Back up notebook (.dsanb.json)",
-                    "Import backup or .excalidraw as copy",
-                    "Download previous save",
-                    "Export Markdown",
-                    "Export printable PDF",
-                  ][i]
-                }
-              </button>
-            ),
+        {guestPendingCount > 0 && userId && (
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="associate-guest-notebooks-btn"
+            onClick={() => {
+              setIsMenuOpen(false);
+              handleAssociateGuestNotebooks();
+            }}
+          >
+            Add {guestPendingCount} guest notebook
+            {guestPendingCount > 1 ? "s" : ""} to account
+          </button>
         )}
-        <small className="nb-menu-label">Canvas and sharing</small>
+        <small className="nb-menu-label">Backup and sharing</small>
         <button
           type="button"
           role="menuitem"
-          className="nb-transfer-item"
           onClick={() => {
             setIsMenuOpen(false);
-            void handleDownloadImage("svg");
+            void transfer("backup");
           }}
         >
-          Export SVG
+          Back up notebook (.dsanb.json)
+          <small>Send this file to share an editable copy of all pages.</small>
         </button>
         <button
           type="button"
           role="menuitem"
-          className="nb-transfer-item"
-          onClick={() => {
-            setIsMenuOpen(false);
-            void handleDownloadImage("png", true);
-          }}
+          onClick={() => importInput.current?.click()}
         >
-          Export selected shapes as PNG
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          data-testid="download-notebook-btn"
-          onClick={() => {
-            setIsMenuOpen(false);
-            void handleDownloadImage("png");
-          }}
-          style={{
-            textAlign: "left",
-            padding: "7px 10px",
-            borderRadius: "6px",
-            border: "none",
-            background: "transparent",
-            color: "#18181b",
-            fontSize: "12.5px",
-            cursor: "pointer",
-          }}
-        >
-          Export PNG
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          data-testid="export-notebook-json-btn"
-          onClick={() => {
-            setIsMenuOpen(false);
-            handleDownloadJson(activeNotebook);
-          }}
-          style={{
-            textAlign: "left",
-            padding: "7px 10px",
-            borderRadius: "6px",
-            border: "none",
-            background: "transparent",
-            color: "#18181b",
-            fontSize: "12.5px",
-            cursor: "pointer",
-          }}
-        >
-          Export JSON
+          Import backup or .excalidraw as copy
         </button>
         <button
           type="button"
@@ -506,288 +405,170 @@ export const NotebookTopbarControls: React.FC<NotebookTopbarControlsProps> = ({
             setIsMenuOpen(false);
             void handleShareNotebook();
           }}
-          style={{
-            textAlign: "left",
-            padding: "7px 10px",
-            borderRadius: "6px",
-            border: "none",
-            background: "transparent",
-            color: "#18181b",
-            fontSize: "12.5px",
-            cursor: "pointer",
-          }}
         >
-          Copy share link
+          Copy local link
+          <small>Opens only in this browser profile.</small>
         </button>
+        <details>
+          <summary>Export and recovery</summary>
+          {database?.db && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setIsMenuOpen(false);
+                void transfer("previous");
+              }}
+            >
+              Download previous save
+            </button>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setIsMenuOpen(false);
+              void transfer("markdown");
+            }}
+          >
+            Export notes as Markdown
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setIsMenuOpen(false);
+              void transfer("print");
+            }}
+          >
+            Print notes or save as PDF
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="download-notebook-btn"
+            onClick={() => {
+              setIsMenuOpen(false);
+              void handleDownloadImage("png");
+            }}
+          >
+            Export page as PNG
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setIsMenuOpen(false);
+              void handleDownloadImage("svg");
+            }}
+          >
+            Export page as SVG
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setIsMenuOpen(false);
+              void handleDownloadImage("png", true);
+            }}
+          >
+            Export selected shapes as PNG
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="export-notebook-json-btn"
+            onClick={() => {
+              setIsMenuOpen(false);
+              handleDownloadJson(activeNotebook);
+            }}
+          >
+            Export drawing (.excalidraw)
+            <small>
+              Excalidraw opens the current page’s shapes. Use a backup to
+              restore all notebook content.
+            </small>
+          </button>
+        </details>
+        <details>
+          <summary>Canvas and view</summary>
+          {(
+            [
+              ["Dark mode", "theme", theme === "dark", onToggleTheme],
+              ["Show grid", "grid", gridModeEnabled, onToggleGrid],
+              ["Snap to objects", "snap", objectsSnapModeEnabled, onToggleSnap],
+              [
+                "Developer inspector",
+                "inspector",
+                isDevInspectorOpen,
+                onToggleDevInspector,
+              ],
+            ] as const
+          ).map(
+            ([label, id, checked, toggle]) =>
+              toggle && (
+                <button
+                  type="button"
+                  key={id}
+                  role="menuitemcheckbox"
+                  aria-checked={checked}
+                  data-testid={
+                    id === "inspector"
+                      ? "toggle-dev-inspector-btn"
+                      : `menu-toggle-${id}-btn`
+                  }
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    toggle();
+                  }}
+                >
+                  {label}
+                  {checked && <span aria-hidden="true">✓</span>}
+                </button>
+              ),
+          )}
+        </details>
+        {onOpenShortcuts && (
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="menu-shortcuts-btn"
+            onClick={() => {
+              setIsMenuOpen(false);
+              onOpenShortcuts();
+            }}
+          >
+            Keyboard shortcuts
+          </button>
+        )}
         {onOpenClassroom && (
           <button
             type="button"
             role="menuitem"
-            onClick={onOpenClassroom}
-            style={{
-              textAlign: "left",
-              padding: "7px 10px",
-              border: "none",
-              background: "transparent",
-              fontSize: "12.5px",
-              cursor: "pointer",
+            onClick={() => {
+              setIsMenuOpen(false);
+              onOpenClassroom();
             }}
           >
             Classroom
           </button>
         )}
-        {onToggleDevInspector && (
-          <>
-            {(onToggleTheme ||
-              onToggleGrid ||
-              onToggleSnap ||
-              onOpenShortcuts ||
-              onClearPage) && (
-              <>
-                <hr
-                  aria-hidden="true"
-                  style={{
-                    border: "none",
-                    borderTop: "1px solid var(--studio-border, #f4f4f5)",
-                    margin: "3px 0",
-                  }}
-                />
-                <small className="nb-menu-label">Canvas &amp; view</small>
-                {onToggleTheme && (
-                  <button
-                    type="button"
-                    role="menuitemcheckbox"
-                    aria-checked={theme === "dark"}
-                    data-testid="menu-toggle-theme-btn"
-                    onClick={() => {
-                      setIsMenuOpen(false);
-                      onToggleTheme();
-                    }}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      textAlign: "left",
-                      padding: "7px 10px",
-                      borderRadius: "6px",
-                      border: "none",
-                      background: "transparent",
-                      color: "var(--studio-text, #18181b)",
-                      fontSize: "12.5px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <span>Dark mode</span>
-                    {theme === "dark" && (
-                      <span
-                        style={{
-                          color: "var(--studio-accent, #2563eb)",
-                          fontWeight: 700,
-                        }}
-                      >
-                        ✓
-                      </span>
-                    )}
-                  </button>
-                )}
-                {onToggleGrid && (
-                  <button
-                    type="button"
-                    role="menuitemcheckbox"
-                    aria-checked={gridModeEnabled}
-                    data-testid="menu-toggle-grid-btn"
-                    onClick={() => {
-                      setIsMenuOpen(false);
-                      onToggleGrid();
-                    }}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      textAlign: "left",
-                      padding: "7px 10px",
-                      borderRadius: "6px",
-                      border: "none",
-                      background: "transparent",
-                      color: "var(--studio-text, #18181b)",
-                      fontSize: "12.5px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <span>Show grid</span>
-                    {gridModeEnabled && (
-                      <span
-                        style={{
-                          color: "var(--studio-accent, #2563eb)",
-                          fontWeight: 700,
-                        }}
-                      >
-                        ✓
-                      </span>
-                    )}
-                  </button>
-                )}
-                {onToggleSnap && (
-                  <button
-                    type="button"
-                    role="menuitemcheckbox"
-                    aria-checked={objectsSnapModeEnabled}
-                    data-testid="menu-toggle-snap-btn"
-                    onClick={() => {
-                      setIsMenuOpen(false);
-                      onToggleSnap();
-                    }}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      textAlign: "left",
-                      padding: "7px 10px",
-                      borderRadius: "6px",
-                      border: "none",
-                      background: "transparent",
-                      color: "var(--studio-text, #18181b)",
-                      fontSize: "12.5px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <span>Snap to objects</span>
-                    {objectsSnapModeEnabled && (
-                      <span
-                        style={{
-                          color: "var(--studio-accent, #2563eb)",
-                          fontWeight: 700,
-                        }}
-                      >
-                        ✓
-                      </span>
-                    )}
-                  </button>
-                )}
-                {onOpenShortcuts && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-testid="menu-shortcuts-btn"
-                    onClick={() => {
-                      setIsMenuOpen(false);
-                      onOpenShortcuts();
-                    }}
-                    style={{
-                      textAlign: "left",
-                      padding: "7px 10px",
-                      borderRadius: "6px",
-                      border: "none",
-                      background: "transparent",
-                      color: "var(--studio-text, #18181b)",
-                      fontSize: "12.5px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    Keyboard shortcuts
-                  </button>
-                )}
-                {onClearPage && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-testid="menu-clear-page-btn"
-                    onClick={() => {
-                      if (!confirmClear) {
-                        setConfirmClear(true);
-                        return;
-                      }
-                      setConfirmClear(false);
-                      setIsMenuOpen(false);
-                      onClearPage();
-                    }}
-                    style={{
-                      textAlign: "left",
-                      padding: "7px 10px",
-                      borderRadius: "6px",
-                      border: "none",
-                      background: confirmClear
-                        ? "var(--studio-danger-soft, #fef2f2)"
-                        : "transparent",
-                      color: "var(--studio-danger, #dc2626)",
-                      fontSize: "12.5px",
-                      fontWeight: confirmClear ? 600 : 400,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {confirmClear ? "Confirm clear page" : "Clear page"}
-                  </button>
-                )}
-              </>
-            )}
-            <hr
-              aria-hidden="true"
-              style={{
-                border: "none",
-                borderTop: "1px solid var(--studio-border, #f4f4f5)",
-                margin: "3px 0",
-              }}
-            />
-            <button
-              type="button"
-              role="menuitemcheckbox"
-              aria-checked={isDevInspectorOpen}
-              data-testid="toggle-dev-inspector-btn"
-              onClick={() => {
-                setIsMenuOpen(false);
-                onToggleDevInspector();
-              }}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                textAlign: "left",
-                padding: "7px 10px",
-                borderRadius: "6px",
-                border: "none",
-                background: "transparent",
-                color: "var(--studio-text-secondary, #52525b)",
-                fontSize: "12.5px",
-                cursor: "pointer",
-              }}
-            >
-              <span>Developer inspector</span>
-              {isDevInspectorOpen && (
-                <span
-                  style={{
-                    color: "var(--studio-accent, #2563eb)",
-                    fontWeight: 700,
-                  }}
-                >
-                  ✓
-                </span>
-              )}
-            </button>
-          </>
-        )}
-        {guestPendingCount > 0 && userId && (
+        {onClearPage && (
           <button
             type="button"
             role="menuitem"
-            data-testid="associate-guest-notebooks-btn"
+            data-testid="menu-clear-page-btn"
             onClick={() => {
+              if (!confirmClear) {
+                setConfirmClear(true);
+                return;
+              }
+              setConfirmClear(false);
               setIsMenuOpen(false);
-              void handleAssociateGuestNotebooks();
-            }}
-            style={{
-              textAlign: "left",
-              padding: "7px 10px",
-              borderRadius: "6px",
-              border: "none",
-              background: "#eff6ff",
-              color: "#2563eb",
-              fontSize: "12px",
-              fontWeight: 600,
-              cursor: "pointer",
+              onClearPage();
             }}
           >
-            Save {guestPendingCount} guest note
-            {guestPendingCount > 1 ? "s" : ""}
+            {confirmClear ? "Confirm clear page" : "Clear page"}
           </button>
         )}
       </div>

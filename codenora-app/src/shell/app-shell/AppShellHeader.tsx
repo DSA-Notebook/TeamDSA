@@ -25,6 +25,7 @@ import {
   type DsaNotebookState,
 } from "../../../../server/dsa/dsaStateModel";
 
+import { shortcutLabels } from "../../studio/shortcutLabels";
 import { McpStatusWidget } from "../../dsa-mcp/McpStatusWidget";
 
 import { revealNotebookArea } from "../../notebook/notebookLayout";
@@ -339,7 +340,10 @@ export const AppShellHeader: React.FC<AppShellHeaderProps> = ({
           flexShrink: 0,
         }}
       >
-        <SmartZeroMark size={mode === "home" ? 30 : 22} />
+        <SmartZeroMark
+          size={mode === "home" ? 30 : 22}
+          color={mode === "home" ? undefined : "var(--studio-text, #0f172a)"}
+        />
         <span
           style={{
             fontSize: mode === "home" ? "15px" : "13.5px",
@@ -633,7 +637,7 @@ export const AppShellHeader: React.FC<AppShellHeaderProps> = ({
             className="studio-header-cmd-btn"
             data-testid="studio-cmd-trigger"
             aria-label="Open command palette"
-            title="Search commands, structures & pages (Ctrl/⌘+K)"
+            title={`Search commands, structures & pages (${shortcutLabels(win).command}+K)`}
             onClick={() => setIsCommandPaletteOpen(true)}
           >
             <svg
@@ -651,7 +655,7 @@ export const AppShellHeader: React.FC<AppShellHeaderProps> = ({
               <line x1="20" y1="20" x2="16.2" y2="16.2" />
             </svg>
             <span>Search</span>
-            <kbd>⌘K</kbd>
+            <kbd>{shortcutLabels(win).command}+K</kbd>
           </button>
           <button
             type="button"

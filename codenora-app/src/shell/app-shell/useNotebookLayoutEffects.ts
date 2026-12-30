@@ -195,7 +195,9 @@ export function useNotebookLayoutEffects({
   }, [toolEvent, dsaMcpStatus.learningSession, layout, attached, standaloneApi, saveLessonLayout]);
 
   // Frame a lesson on entry or reattachment.
-  const walkthroughId = dsaMcpStatus.learningSession?.id;
+  // Playground sessions use compact playback instead of an attached lesson card.
+  const sessionId = dsaMcpStatus.learningSession?.id;
+  const walkthroughId = sessionId?.startsWith("playground-") ? undefined : sessionId;
   useEffect(() => {
     if (!win || !standaloneApi || !walkthroughId || isLessonDismissed ||
         !showOnCanvas) return;

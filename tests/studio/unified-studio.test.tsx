@@ -44,11 +44,12 @@ describe("Unified Studio Experience", () => {
     const onInsertSection = vi.fn();
     const onTogglePalette = vi.fn();
     const onToggleVarPanel = vi.fn();
-    const onOpenCommandPalette = vi.fn();
+    const onPlaceWriting = vi.fn();
 
     render(
       <div>
         <input data-testid="typing-target" />
+        <div data-testid="editable-target" contentEditable="plaintext-only" />
         <UnifiedBottomDock
           excalidrawAPI={api}
           activeToolType="selection"
@@ -58,7 +59,7 @@ describe("Unified Studio Experience", () => {
           onToggleVarPanel={onToggleVarPanel}
           onStartWriting={onStartWriting}
           onInsertSection={onInsertSection}
-          onOpenCommandPalette={onOpenCommandPalette}
+          onPlaceWriting={onPlaceWriting}
           ownerDocument={document}
           ownerWindow={window}
         />
@@ -68,6 +69,33 @@ describe("Unified Studio Experience", () => {
     expect(screen.getByTestId("studio-bottom-dock")).toBeInTheDocument();
     expect(screen.getByTestId("notebook-write")).toBeInTheDocument();
     expect(screen.getByTestId("dsa-palette-toggle")).toBeInTheDocument();
+
+    const write = screen.getByTestId("notebook-write");
+    fireEvent.click(write);
+    expect(write).toHaveAttribute("aria-pressed", "true");
+    expect(onStartWriting).not.toHaveBeenCalled();
+    const doc = write.ownerDocument;
+    fireEvent.keyDown(doc.body, { key: "s" });
+    expect(onInsertSection).not.toHaveBeenCalled();
+    fireEvent.keyDown(doc.body, { key: "Escape" });
+    expect(screen.queryByTestId("studio-place-note")).toBeNull();
+    expect(onPlaceWriting).not.toHaveBeenCalled();
+    api.getAppState.mockReturnValue({
+      zoom: { value: 2 },
+      offsetLeft: 40,
+      offsetTop: 100,
+      scrollX: -14,
+      scrollY: 25,
+    });
+    fireEvent.click(write);
+    const target = screen.getByTestId("studio-place-note");
+    fireEvent.pointerDown(target);
+    fireEvent.click(target, { clientX: 240, clientY: 300 });
+    expect(onPlaceWriting).toHaveBeenCalledWith({ x: 114, y: 75 });
+    expect(screen.queryByTestId("studio-place-note")).toBeNull();
+    expect(write).toHaveAttribute("aria-pressed", "false");
+    fireEvent.keyDown(screen.getByTestId("editable-target"), { key: "s" });
+    fireEvent.keyDown(doc.body, { key: "s", repeat: true });
 
     // Clicking Pen & flyout
     fireEvent.click(screen.getByTestId("studio-tool-ink"));

@@ -1,18 +1,31 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
+import { createPaletteBuilder } from "../../dsa-mcp/component-palette/buildPayload";
+import { CATALOG_ITEMS } from "../../dsa-mcp/component-palette/catalog";
+import { NOTEBOOK_TEMPLATE_LABELS } from "../../notebook/notebookTemplates";
+import {
+  notebookBlockLabel,
+  notebookBlockSearchText,
+  stripInlineMarkdown,
+} from "../../notebook/notebookUtils";
 import { revealNotebookArea } from "../../notebook/notebookLayout";
 
 import type React from "react";
 import type { StudioCommandItem } from "../../studio/UnifiedCommandPalette";
 import type { useDsaMcpBridge } from "../../dsa-mcp/useDsaMcpBridge";
 import type { NotebookRecord } from "../../platform/storage/notebookStore";
-import type { NotebookBlockKind } from "../../notebook/notebookTypes";
+import type {
+  NotebookBlock,
+  NotebookBlockKind,
+} from "../../notebook/notebookTypes";
 import type { NotebookTemplateId } from "../../notebook/notebookTemplates";
 
 export interface BuildCommandPaletteItemsParams {
   activeNotebook: NotebookRecord;
   activePageId: string;
-  dsaMcpStatus: ReturnType<typeof useDsaMcpBridge>;
+  notebookBlocks: readonly NotebookBlock[];
+  handleNavigateToBlock: (pageId: string, blockId: string) => void;
+  dsaMcpStatus: Pick<ReturnType<typeof useDsaMcpBridge>, "dsaState">;
   standaloneApi: ExcalidrawImperativeAPI | null;
   insertComponent: ReturnType<typeof useDsaMcpBridge>["executeDsaAction"];
   startWriting: () => void;
@@ -40,6 +53,8 @@ export interface BuildCommandPaletteItemsParams {
 export function buildCommandPaletteItems({
   activeNotebook,
   activePageId,
+  notebookBlocks,
+  handleNavigateToBlock,
   dsaMcpStatus,
   standaloneApi,
   insertComponent,
@@ -61,195 +76,81 @@ export function buildCommandPaletteItems({
   setIsPaletteOpen,
   setIsShortcutsOpen,
 }: BuildCommandPaletteItemsParams): StudioCommandItem[] {
-  const list: StudioCommandItem[] = [
-    {
-      id: "ins-array",
-      label: "Array",
-      group: "Insert DSA",
-      keywords: "list nums",
-      onExecute: () =>
-        insertComponent("create_array", {
-          values: [2, 7, 11, 15],
-          label: "nums",
-        }),
-    },
-    {
-      id: "ins-ll",
-      label: "Linked list",
-      group: "Insert DSA",
-      keywords: "node singly",
-      onExecute: () =>
-        insertComponent("create_linked_list", {
-          values: [1, 2, 3, 4],
-          label: "list",
-        }),
-    },
-    {
-      id: "ins-dll",
-      label: "Doubly linked list",
-      group: "Insert DSA",
-      keywords: "prev next",
-      onExecute: () =>
-        insertComponent("create_linked_list", {
-          values: [1, 2, 3],
-          doubly: true,
-          label: "dll",
-        }),
-    },
-    {
-      id: "ins-stack",
-      label: "Stack",
-      group: "Insert DSA",
-      keywords: "lifo push pop",
-      onExecute: () =>
-        insertComponent("create_stack", {
-          values: [10, 20, 30],
-          label: "stack",
-        }),
-    },
-    {
-      id: "ins-queue",
-      label: "Queue",
-      group: "Insert DSA",
-      keywords: "fifo bfs",
-      onExecute: () =>
-        insertComponent("create_queue", {
-          values: [10, 20, 30],
-          label: "queue",
-        }),
-    },
-    {
-      id: "ins-tree",
-      label: "Binary tree",
-      group: "Insert DSA",
-      keywords: "bst root node",
-      onExecute: () =>
-        insertComponent("create_tree", {
-          values: [10, 5, 15, 2, 7],
-          label: "tree",
-        }),
-    },
-    {
-      id: "ins-graph",
-      label: "Graph",
-      group: "Insert DSA",
-      keywords: "vertex edge bfs dfs",
-      onExecute: () =>
-        insertComponent("create_graph", {
-          nodes: ["A", "B", "C", "D"],
-          edges: [
-            { from: "A", to: "B" },
-            { from: "A", to: "C" },
-            { from: "B", to: "D" },
-          ],
-          label: "graph",
-        }),
-    },
-    {
-      id: "ins-dp",
-      label: "DP table",
-      group: "Insert DSA",
-      keywords: "dynamic programming matrix grid",
-      onExecute: () =>
-        insertComponent("create_dp_table", { rows: 4, cols: 4, label: "dp" }),
-    },
-    {
-      id: "ins-hashmap",
-      label: "Hash map",
-      group: "Insert DSA",
-      keywords: "dict map count",
-      onExecute: () =>
-        insertComponent("create_hashmap", {
-          entries: [
-            { key: "a", value: 1 },
-            { key: "b", value: 2 },
-          ],
-          label: "map",
-        }),
-    },
-    {
-      id: "pat-two-ptr",
-      label: "Pattern: Two pointers",
-      group: "Insert DSA",
-      keywords: "pattern template",
-      onExecute: () =>
-        insertComponent("load_pattern", { pattern: "two_pointers" }),
-    },
-    {
-      id: "pat-bsearch",
-      label: "Pattern: Binary search",
-      group: "Insert DSA",
-      keywords: "pattern low mid high",
-      onExecute: () =>
-        insertComponent("load_pattern", { pattern: "binary_search" }),
-    },
-    {
-      id: "pat-window",
-      label: "Pattern: Sliding window",
-      group: "Insert DSA",
-      keywords: "pattern subarray",
-      onExecute: () =>
-        insertComponent("load_pattern", { pattern: "sliding_window" }),
-    },
-    {
-      id: "note-write",
-      label: "Write note",
+  const buildPayload = createPaletteBuilder(dsaMcpStatus.dsaState);
+  const list: StudioCommandItem[] = CATALOG_ITEMS.map((item) => {
+    const payload = buildPayload(item.kind);
+    return {
+      id: item.kind.startsWith("note_")
+        ? item.kind.replace("_", "-")
+        : `ins-${item.kind}`,
+      label: item.label,
+      group: item.category === "notes" ? "Notes & templates" : "Insert DSA",
+      keywords: `${item.keywords} ${item.hint}`,
+      meta: payload ? item.hint : "Add a structure or node first",
+      disabled: !payload,
+      shortcut: item.kind === "note_section" ? "S" : undefined,
+      onExecute: () => {
+        if (!payload) return;
+        if (payload.notebookKind) {
+          handleInsertNotebookBlock(payload.notebookKind, {
+            preset: payload.notebookPreset,
+          });
+        } else {
+          insertComponent(payload.toolName, payload.args);
+        }
+      },
+    };
+  });
+  list.push({
+    id: "note-write",
+    label: "Write note",
+    group: "Notes & templates",
+    shortcut: "T",
+    onExecute: startWriting,
+  });
+  for (const id of Object.keys(
+    NOTEBOOK_TEMPLATE_LABELS,
+  ) as NotebookTemplateId[]) {
+    list.push({
+      id: `tpl-${id}`,
+      label: `Template: ${NOTEBOOK_TEMPLATE_LABELS[id]}`,
       group: "Notes & templates",
-      shortcut: "T",
-      onExecute: startWriting,
-    },
-    {
-      id: "note-problem",
-      label: "Problem statement",
-      group: "Notes & templates",
-      keywords: "leetcode prompt",
-      onExecute: () => handleInsertNotebookBlock("problem"),
-    },
-    {
-      id: "note-code",
-      label: "Code block",
-      group: "Notes & templates",
-      keywords: "python java cpp js",
-      onExecute: () => handleInsertNotebookBlock("code"),
-    },
-    {
-      id: "note-section",
-      label: "Section frame",
-      group: "Notes & templates",
-      shortcut: "S",
-      keywords: "approach group",
-      onExecute: () => handleInsertNotebookBlock("section"),
-    },
-    {
-      id: "note-mistake",
-      label: "Mistake note",
-      group: "Notes & templates",
-      keywords: "bug sticky error",
-      onExecute: () =>
-        handleInsertNotebookBlock("sticky", { preset: "mistake" }),
-    },
-    {
-      id: "note-checklist",
-      label: "Checklist",
-      group: "Notes & templates",
-      keywords: "todo edge cases",
-      onExecute: () => handleInsertNotebookBlock("checklist"),
-    },
-    {
-      id: "tpl-problem",
-      label: "Template: Problem sheet",
-      group: "Notes & templates",
-      onExecute: () => handleInsertNotebookTemplate("problem_sheet"),
-    },
-  ];
+      onExecute: () => handleInsertNotebookTemplate(id),
+    });
+  }
   for (const p of activeNotebook.pages) {
     list.push({
       id: `page-${p.id}`,
-      label: `Page: ${p.name}`,
+      label: p.name,
+      keywords: "page",
       group: "Navigate",
-      meta: p.id === activePageId ? "Current" : "Switch",
+      meta: p.id === activePageId ? "Current page" : "Page",
       onExecute: () => switchPageRef.current?.(p.id),
     });
+    const blocks =
+      p.id === activePageId ? notebookBlocks : p.notebookBlocks ?? [];
+    for (const block of blocks) {
+      if (block.kind === "divider" && !block.label) continue;
+      const label = notebookBlockLabel(block);
+      const kind =
+        block.kind === "code"
+          ? `${block.language} code`
+          : block.kind === "richtext"
+          ? "note"
+          : block.kind;
+      list.push({
+        id: `block-${p.id}-${block.id}`,
+        label: (block.kind === "code"
+          ? label
+          : stripInlineMarkdown(label)
+        ).slice(0, 90),
+        keywords: `${kind} ${notebookBlockSearchText(block)}`,
+        group: "Navigate",
+        meta: `${kind} · ${p.name}`,
+        searchOnly: true,
+        onExecute: () => handleNavigateToBlock(p.id, block.id),
+      });
+    }
   }
   if (standaloneApi && !standaloneApi.isDestroyed) {
     const tool = standaloneApi.getAppState().activeTool;

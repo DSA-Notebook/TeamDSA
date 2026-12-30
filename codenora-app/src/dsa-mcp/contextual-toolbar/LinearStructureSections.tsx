@@ -72,7 +72,7 @@ export const LinearStructureSections: React.FC<LinearStructureSectionsProps> = (
           }
           style={toolbarBtnStyle(activePopover === "values")}
         >
-          Edit
+          Edit values
         </button>
         <button
           type="button"
@@ -101,7 +101,7 @@ export const LinearStructureSections: React.FC<LinearStructureSectionsProps> = (
           }
           style={toolbarBtnStyle()}
         >
-          + Ptr
+          + Pointer
         </button>
         {multiSelectedArrayIndices.length === 2 && (
           <>

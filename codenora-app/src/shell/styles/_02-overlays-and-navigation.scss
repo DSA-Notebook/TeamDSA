@@ -275,7 +275,18 @@ select.studio-style-btn {
     color: var(--studio-accent);
   }
 
+  &:disabled {
+    cursor: default;
+    color: var(--studio-text-muted);
+  }
+  > span:first-child, .studio-cmd-meta span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   .studio-cmd-meta {
+    max-width: 48%;
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -376,7 +387,11 @@ select.studio-style-btn {
   &:hover,
   &:focus-within {
     background: var(--hover);
+  }
 
+  &:hover,
+  &:focus-within,
+  &[data-active="true"] {
     .book-page-actions {
       opacity: 1;
       pointer-events: auto;
@@ -397,6 +412,11 @@ select.studio-style-btn {
   opacity: 0;
   pointer-events: none;
   transition: opacity 110ms ease;
+
+  @media (hover: none) {
+    opacity: 1;
+    pointer-events: auto;
+  }
 
   button {
     min-height: 24px;

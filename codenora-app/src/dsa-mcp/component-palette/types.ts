@@ -82,6 +82,7 @@ export interface CatalogItem {
   testId: string;
   label: string;
   keywords: string;
+  hint: string;
   category: "structures" | "blocks" | "notes" | "patterns";
   icon: React.ReactNode;
 }

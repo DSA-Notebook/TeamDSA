@@ -19,6 +19,8 @@ import {
 } from "../notebookUtils";
 
 export interface NotebookCanvasLayerProps {
+  history?: Pick<ReturnType<typeof import("../useUnifiedHistory").useUnifiedHistory>, "recordCompound" | "undo" | "subscribe">;
+  onMixedSelectionChange?: (active: boolean) => void;
   workspace?: ReturnType<typeof import("../useWorkspaceTools").useWorkspaceTools>;
   excalidrawAPI: ExcalidrawImperativeAPI | null;
   blocks: readonly NotebookBlock[];

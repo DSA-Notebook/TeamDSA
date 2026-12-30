@@ -149,10 +149,10 @@ export interface WhiteboardBottomPromptsProps {
   layout: LessonLayout | undefined;
   hasCanvasContent: boolean;
   isPaletteOpen: boolean;
-  setIsPaletteOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  onStartProblem: () => void;
   isVarPanelOpen: boolean;
-  setIsVarPanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  setIsMcpModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  onStartExample: () => void;
+  startWriting: () => void;
 }
 
 export const WhiteboardBottomPrompts: React.FC<WhiteboardBottomPromptsProps> = ({
@@ -167,11 +167,12 @@ export const WhiteboardBottomPrompts: React.FC<WhiteboardBottomPromptsProps> = (
   layout,
   hasCanvasContent,
   isPaletteOpen,
-  setIsPaletteOpen,
+  onStartProblem,
   isVarPanelOpen,
-  setIsVarPanelOpen,
-  setIsMcpModalOpen,
+  onStartExample,
+  startWriting,
 }) => {
+  const [dismissed, setDismissed] = React.useState(false);
   const workspace = { related: workspaceRelated };
   return (
     <>
@@ -220,77 +221,15 @@ export const WhiteboardBottomPrompts: React.FC<WhiteboardBottomPromptsProps> = (
                     </div>
                   )}
 
-                  {/* Whisper-quiet Non-blocking Empty-State Prompt */}
-                  {!hasCanvasContent && !isPaletteOpen && !isVarPanelOpen && !dsaMcpStatus.learningSession && (
-                    <div
-                      data-testid="dsa-empty-state"
-                      style={{
-                        position: "absolute",
-                        bottom: "70px",
-                        left: "50%",
-                        transform: "translateX(-50%)",
-                        pointerEvents: "none",
-                        zIndex: SZ_LAYERS.FLOATING_CONTROLS - 1,
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "10px",
-                          padding: "6px 8px 6px 14px",
-                          borderRadius: "9999px",
-                          border: "1px solid #e4e4e7",
-                          background: "rgba(255, 255, 255, 0.92)",
-                          backdropFilter: "blur(8px)",
-                          pointerEvents: "auto",
-                          boxShadow: "0 2px 10px rgba(9, 9, 11, 0.06)",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        <span style={{ fontSize: "12px", color: "#52525b" }}>
-                          Blank canvas
-                        </span>
-                        <button
-                          type="button"
-                          data-testid="empty-state-open-palette-btn"
-                          onClick={() => {
-                            setIsVarPanelOpen(false);
-                            setIsPaletteOpen(true);
-                          }}
-                          style={{
-                            padding: "5px 12px",
-                            fontSize: "12px",
-                            fontWeight: 500,
-                            color: "#ffffff",
-                            backgroundColor: "#2563eb",
-                            border: "none",
-                            borderRadius: "9999px",
-                            cursor: "pointer",
-                          }}
-                        >
-                          + Insert
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="empty-state-connect-mcp-btn"
-                          onClick={() => setIsMcpModalOpen(true)}
-                          style={{
-                            padding: "5px 10px",
-                            fontSize: "12px",
-                            fontWeight: 500,
-                            color: "#52525b",
-                            backgroundColor: "transparent",
-                            border: "none",
-                            borderRadius: "9999px",
-                            cursor: "pointer",
-                          }}
-                        >
-                          Connect AI
-                        </button>
-                      </div>
-                    </div>
-                  )}
+      {!dismissed && !workspaceRelated && !hidingSolution && !hasCanvasContent &&
+        !isPaletteOpen && !isVarPanelOpen && !dsaMcpStatus.learningSession && (
+          <div className="studio-empty-hint" data-testid="dsa-empty-state">
+            <button type="button" onClick={startWriting}>Write a note</button>
+            <button type="button" onClick={onStartProblem}>Solve a problem</button>
+            <button type="button" onClick={onStartExample}>Try binary search</button>
+            <button type="button" aria-label="Dismiss canvas tips" onClick={() => setDismissed(true)}>×</button>
+          </div>
+        )}
     </>
   );
 };
